@@ -39,6 +39,7 @@ import {
   SUPABASE_UNITS_MIGRATION_SQL 
 } from '../lib/unitService';
 import { cn, maskPhone, maskCEP, maskCNPJ } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { getUnitColorTheme, UNIT_COLOR_THEMES, UnitColorKey } from '../lib/unitColors';
 
 interface UnitsSettingsTabProps {
@@ -351,7 +352,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
             type="button"
             onClick={handleForceSync}
             disabled={syncing}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold uppercase tracking-wider transition-all border border-slate-200 cursor-pointer disabled:opacity-50"
+            className={cn(SYS_BTN.doc, "px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider")}
             title="Forçar sincronização de polos com o Supabase"
           >
             <RefreshCw size={14} className={cn(syncing && "animate-spin text-blue-600")} />
@@ -362,7 +363,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
             type="button"
             title="Cadastrar uma nova filial ou polo educacional"
             onClick={handleOpenCreate}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-all shadow-xs active:scale-95 shrink-0 cursor-pointer"
+            className={cn(SYS_BTN.new, "px-4 py-2.5 text-xs font-bold uppercase tracking-wider shrink-0")}
           >
             <Plus size={16} />
             Nova Filial / Polo
@@ -412,7 +413,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
               setIsSqlModalOpen(true);
             }
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-blue-600 hover:text-blue-700 border border-blue-200 rounded-lg text-xs font-bold shadow-2xs transition-all cursor-pointer shrink-0"
+          className={cn(SYS_BTN.doc, "px-3 py-1.5 text-xs font-bold shrink-0")}
         >
           <Server size={13} />
           <span>Script SQL Supabase</span>
@@ -592,7 +593,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                     type="button"
                     title="Editar informações desta unidade ou polo"
                     onClick={() => handleOpenEdit(unit)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer border border-slate-200/80 bg-white"
+                    className={cn(SYS_BTN.editSoft, "px-3 py-1.5 text-xs font-semibold")}
                   >
                     <Edit2 size={13} />
                     Editar
@@ -604,10 +605,9 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                       onClick={() => handleRequestDelete(unit)}
                       disabled={deletingId === unit.id}
                       className={cn(
-                        "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50",
                         hasLinked 
-                          ? "text-slate-400 bg-slate-50 border border-slate-200 hover:bg-slate-100" 
-                          : "text-red-600 hover:text-red-700 hover:bg-red-50 border border-red-200/80 bg-white"
+                          ? "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50 text-slate-400 bg-slate-50 border border-slate-200 hover:bg-slate-100" 
+                          : cn(SYS_BTN.delete, "px-3 py-1.5 text-xs font-semibold")
                       )}
                       title={hasLinked ? "Esta unidade possui dados vinculados e não pode ser excluída (apenas desativada)" : "Excluir unidade permanentemente"}
                     >
@@ -652,7 +652,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                 type="button"
                 title="Fechar diálogo de confirmação"
                 onClick={() => setConfirmModal(prev => ({ ...prev, isOpen: false }))}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 rounded-lg hover:bg-slate-100 cursor-pointer"
+                className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold")}
               >
                 {confirmModal.type === 'blocked' ? 'Entendido' : 'Cancelar'}
               </button>
@@ -662,7 +662,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                   type="button"
                   title="Confirmar exclusão definitiva da unidade"
                   onClick={handleConfirmDelete}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs active:scale-95"
+                  className={cn(SYS_BTN.deleteConfirm, "px-4 py-2 text-xs font-bold uppercase tracking-wider")}
                 >
                   Excluir Unidade
                 </button>
@@ -741,7 +741,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                   type="button"
                   title="Fechar janela do script SQL"
                   onClick={() => setIsSqlModalOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 rounded-lg hover:bg-slate-100 cursor-pointer"
+                  className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold")}
                 >
                   Fechar
                 </button>
@@ -749,7 +749,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                   type="button"
                   title="Copiar o script SQL completo para a área de transferência"
                   onClick={handleCopySql}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs active:scale-95"
+                  className={cn(SYS_BTN.save, "px-4 py-2 text-xs font-bold uppercase tracking-wider")}
                 >
                   {copiedSql ? <Check size={14} /> : <Copy size={14} />}
                   {copiedSql ? 'Copiado!' : 'Copiar Script SQL'}
@@ -1039,7 +1039,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                   type="button"
                   title="Cancelar edição e fechar janela"
                   onClick={() => { setIsModalOpen(false); setEditingUnit(null); }}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800 rounded-lg hover:bg-slate-100 cursor-pointer"
+                  className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold")}
                 >
                   Cancelar
                 </button>
@@ -1047,7 +1047,7 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                   type="submit"
                   disabled={saving}
                   title="Salvar dados da unidade ou polo"
-                  className="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                  className={cn(SYS_BTN.save, "px-5 py-2 text-xs font-bold uppercase tracking-wider")}
                 >
                   {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                   Salvar Unidade

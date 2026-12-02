@@ -63,6 +63,7 @@ import { useUnits } from '../contexts/UnitContext';
 import { getUnitColorTheme } from '../lib/unitColors';
 import { getItemUnitId, isItemInUnit } from '../lib/unitService';
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { financialConfigService } from '../services/financialConfigService';
 import { getStudentContributionPlan } from '../lib/contributionRules';
 
@@ -421,6 +422,8 @@ export function FinancialDashboard() {
     const currentYear = now.getFullYear();
     const currentMonth = now.getMonth() + 1;
     const isCurrentYear = targetYear === currentYear;
+    const targetMonthIdx = Math.min(Math.max(1, selectedComparisonMonth), 12) - 1;
+    const targetMonthNum = targetMonthIdx + 1;
 
     // Alunos elegíveis no escopo selecionado (ativos ou com janela histórica datada no ano)
     const targetStudents = scopedStudents.filter(s => {
@@ -680,7 +683,6 @@ export function FinancialDashboard() {
     };
 
     // 4. Mês Selecionado vs. Antecessor e Posterior
-    const targetMonthIdx = Math.min(Math.max(1, selectedComparisonMonth), 12) - 1;
     const selectedMonth = monthlyPoints[targetMonthIdx];
     const prevMonth = targetMonthIdx > 0 ? monthlyPoints[targetMonthIdx - 1] : null;
     const nextMonth = targetMonthIdx < 11 ? monthlyPoints[targetMonthIdx + 1] : null;
@@ -749,7 +751,6 @@ export function FinancialDashboard() {
     const monthlyChartPoints = monthlyChartScope === 'trio' ? trioPoints : monthlyAllPoints;
 
     // Métricas de Alunos em Dia e Inadimplência do Mês Selecionado
-    const targetMonthNum = selectedMonth.monthNum;
     const targetStudentIdSet = new Set(targetStudents.map(s => s.id));
     const payingStudentIdsInSelectedMonth = new Set<string>();
     relevantContributions.forEach(c => {
@@ -1506,10 +1507,10 @@ export function FinancialDashboard() {
             type="button"
             onClick={() => loadData(true)}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold", SYS_BTN.doc)}
             title="Atualizar dados financeiros"
           >
-            <RefreshCw size={13} className={cn("text-slate-500", isRefreshing && "animate-spin text-emerald-600")} />
+            <RefreshCw size={13} className={cn("text-slate-500", isRefreshing && "animate-spin text-blue-600")} />
             <span>{isRefreshing ? 'Atualizando...' : 'Atualizar'}</span>
           </button>
 
@@ -1517,7 +1518,7 @@ export function FinancialDashboard() {
             type="button"
             onClick={() => navigate('/contributions', { state: { viewMode: 'individual', tab: 'individual' } })}
             title="Abrir tela de lançamento individual de contribuição"
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            className={cn("flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold", SYS_BTN.new)}
           >
             <PlusCircle size={14} />
             <span>Lançar Contribuição</span>
@@ -1527,7 +1528,7 @@ export function FinancialDashboard() {
             type="button"
             onClick={() => navigate('/financial-report')}
             title="Abrir relatório financeiro detalhado"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold", SYS_BTN.doc)}
           >
             <FileText size={13} className="text-slate-500" />
             <span>Relatório</span>
@@ -1537,7 +1538,7 @@ export function FinancialDashboard() {
             type="button"
             onClick={() => navigate('/pix-conference')}
             title="Abrir conferência de recebimentos via PIX"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold", SYS_BTN.doc)}
           >
             <CreditCard size={13} className="text-slate-500" />
             <span>Conferência Pix</span>
@@ -1547,7 +1548,7 @@ export function FinancialDashboard() {
             type="button"
             onClick={() => navigate('/receipts')}
             title="Abrir módulo de emissão e gerenciamento de recibos"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+            className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold", SYS_BTN.doc)}
           >
             <Printer size={13} className="text-slate-500" />
             <span>Recibos</span>
@@ -1622,13 +1623,13 @@ export function FinancialDashboard() {
               <button
                 type="button"
                 onClick={() => handleOpenWhatsAppCentral()}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[10px] font-black uppercase tracking-wide backdrop-blur-xs transition-all shadow-xs cursor-pointer border border-emerald-400/50"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 active:scale-95 text-white text-[10px] font-black uppercase tracking-wide backdrop-blur-xs transition-all shadow-xs cursor-pointer border border-white/35"
                 title="Abrir Central de Notificações WhatsApp por Turma"
               >
-                <MessageCircle size={12} className={cn("text-emerald-100 shrink-0", delinquencyMonthlyData.pendingStudentsList.length > 0 && "animate-pulse")} />
+                <MessageCircle size={12} className={cn("text-white shrink-0", delinquencyMonthlyData.pendingStudentsList.length > 0 && "animate-pulse")} />
                 <span>WhatsApp por Turma</span>
                 {delinquencyMonthlyData.pendingStudentsList.length > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-emerald-950/70 text-[9px] font-black text-emerald-200">
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-slate-950/40 text-[9px] font-black text-white">
                     {delinquencyMonthlyData.pendingStudentsList.length}
                   </span>
                 )}

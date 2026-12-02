@@ -23,6 +23,7 @@ import { fetchAll } from '../lib/database';
 import { Student, Class, Contribution } from '../types';
 import { financialService } from '../services/financialService';
 import { cn, formatDateForDisplay, filterStudentsForClass, formatRegistrationNumber, normalizeClass, matchesStudentSearch, calculateStudentSearchRank, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { motion, AnimatePresence } from 'motion/react';
 import { useSearchParams } from 'react-router-dom';
@@ -734,7 +735,7 @@ export function Impressos() {
           onClick={handlePrint}
           disabled={isPrintDisabled}
           title={isPrintDisabled ? "Selecione os dados obrigatórios na barra lateral para habilitar a impressão" : "Abrir janela de impressão para o documento configurado"}
-          className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed disabled:shadow-none text-white rounded-lg font-bold text-[10px] uppercase tracking-wider transition-all flex items-center gap-1.5 active:scale-95 shadow-2xs"
+          className={cn(SYS_BTN.printPrimary, "px-3.5 py-1.5 rounded-lg font-bold text-[10px] uppercase tracking-wider flex items-center gap-1.5")}
         >
           <Printer size={13} />
           Imprimir Documento

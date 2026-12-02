@@ -29,6 +29,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import { cn, maskDate, formatDateForDisplay, parseDateToDB, formatSubjectDisplayName, filterStudentsForClass, formatRegistrationNumber, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { detectSubjectSemester, isDateInSubjectSemester, isMonthInSubjectSemester, getSemesterDateRange, filterSchoolDaysForSubject, getClassWeekdays, resolveAcademicSettingsForUnit, normalizeScheduleDate } from '../lib/academicUtils';
 import { getClassSubjects, doesSubjectYearMatchClass, normalizeClass, normalizeSubject, isSubjectActive } from '../lib/classSubjectUtils';
 import { fetchAll, saveData, deleteData, fetchQuery, saveBatch } from '../lib/database';
@@ -2223,7 +2224,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                       disabled={saving || closing || !selectedSubject || !selectedDate || !isDateValidForSubject}
                       onClick={saveAttendance}
                       title="Salvar alterações atuais da chamada sem finalizar os lançamentos"
-                      className="group relative flex items-center gap-2 h-10 px-4 bg-slate-100 text-slate-700 border border-slate-350 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-white transition-all active:scale-95 disabled:opacity-50"
+                      className={cn(SYS_BTN.doc, "h-10 px-4 text-[10px] font-bold uppercase tracking-widest")}
                     >
                       {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                       <span>Salvar Rascunho</span>
@@ -2232,7 +2233,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                       disabled={saving || closing || !selectedSubject || !selectedDate || !isDateValidForSubject}
                       onClick={closeAttendance}
                       title="Salvar e finalizar os lançamentos de frequência desta data"
-                      className="group relative flex items-center gap-2 h-10 px-5 bg-slate-800 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-slate-900 border border-slate-800 transition-all active:scale-95 disabled:opacity-50"
+                      className={cn(SYS_BTN.save, "h-10 px-5 text-[10px] font-bold uppercase tracking-widest")}
                     >
                       {closing ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
                       <span>Fechar Lançamentos</span>
@@ -2256,18 +2257,18 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           }
                           setReopenConfirm(true);
                         }}
-                        className="group flex items-center gap-1.5 h-10 px-4 bg-rose-50 text-rose-700 hover:bg-rose-100/80 border border-rose-200 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all duration-200 hover:shadow-sm"
+                        className={cn(SYS_BTN.delete, "h-10 px-4 text-[10px] font-bold uppercase tracking-widest")}
                         title={isDateLockedByRule ? "Data bloqueada. Clique para inserir o PIN privilegiado e reabrir" : "Reabrir chamada finalizada para novas edições"}
                       >
                         {isDateLockedByRule ? (
-                          <Lock size={13} className="text-rose-700" />
+                          <Lock size={13} />
                         ) : (
                           <Unlock size={13} className="transition-transform group-hover:rotate-12" />
                         )}
                         <span>Reabrir Chamada</span>
                       </button>
                     ) : (
-                      <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 p-1">
+                      <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 p-1 rounded-lg">
                         <span className="text-[9px] font-bold text-rose-700 uppercase tracking-widest px-2 font-sans">
                           Confirmar?
                         </span>
@@ -2276,7 +2277,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           disabled={closing}
                           onClick={reopenAttendance}
                           title="Confirmar reabertura da chamada para permitir alterações"
-                          className="h-8 px-3 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-[9px] font-bold uppercase tracking-widest transition-all"
+                          className={cn(SYS_BTN.deleteConfirm, "h-8 px-3 text-[9px] font-bold uppercase tracking-widest")}
                         >
                           {closing ? <Loader2 size={10} className="animate-spin" /> : "Reabrir"}
                         </button>
@@ -2285,7 +2286,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           disabled={closing}
                           onClick={() => setReopenConfirm(false)}
                           title="Cancelar e manter chamada finalizada"
-                          className="h-8 px-2.5 bg-white hover:bg-slate-100 text-slate-600 rounded-lg text-[9px] font-bold uppercase tracking-widest border border-slate-200 transition-all"
+                          className={cn(SYS_BTN.cancel, "h-8 px-2.5 text-[9px] font-bold uppercase tracking-widest")}
                         >
                           Cancelar
                         </button>
@@ -3306,7 +3307,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                                 onClick={() => processPrint('report')}
                                 disabled={isPrinting || loading}
                                 title="Gerar e imprimir relatório mensal consolidado de frequência"
-                                className="w-full h-11 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                                className={cn(SYS_BTN.printPrimary, "w-full h-11 text-[10px] font-bold uppercase tracking-widest")}
                               >
                                 {isPrinting ? (
                                   <>
@@ -3340,7 +3341,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                                 onClick={() => processPrint('marking')}
                                 disabled={isPrinting}
                                 title="Imprimir lista de chamada em branco para assinatura ou controle manual"
-                                className="w-full h-11 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                                className={cn(SYS_BTN.printPrimary, "w-full h-11 text-[10px] font-bold uppercase tracking-widest")}
                               >
                                 {isPrinting ? (
                                   <>
@@ -3482,7 +3483,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                     setPinError('');
                   }}
                   title="Cancelar desbloqueio por PIN"
-                  className="px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-600 text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all cursor-pointer"
+                  className={cn(SYS_BTN.cancel, "px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest")}
                 >
                   Cancelar
                 </button>
@@ -3490,7 +3491,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                   type="submit"
                   disabled={pinSubmitting || enteredPin.length < 4}
                   title="Validar PIN e liberar lançamentos para esta data"
-                  className="flex items-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-black text-white text-[10px] font-bold uppercase tracking-widest rounded-lg transition-all shadow-md disabled:opacity-50 cursor-pointer"
+                  className={cn(SYS_BTN.save, "px-5 py-2.5 text-[10px] font-bold uppercase tracking-widest")}
                 >
                   {pinSubmitting ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}
                   <span>Autorizar Lançamento</span>
@@ -3565,7 +3566,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                 type="button"
                 onClick={() => setAbonoModal(null)}
                 title="Cancelar lançamento de abono"
-                className="px-4 py-2 bg-white border border-slate-200 hover:border-slate-400 text-slate-500 text-[9px] font-bold uppercase tracking-widest rounded-lg transition-all"
+                className={cn(SYS_BTN.cancel, "px-4 py-2 text-[9px] font-bold uppercase tracking-widest")}
               >
                 Cancelar
               </button>
@@ -3593,7 +3594,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                   setAbonoModal(null);
                 }}
                 title="Confirmar abono de falta para este aluno"
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-[9px] font-bold uppercase tracking-widest rounded-lg transition-all shadow-md"
+                className={cn(SYS_BTN.save, "px-5 py-2 text-[9px] font-bold uppercase tracking-widest")}
               >
                 Confirmar Abono
               </button>

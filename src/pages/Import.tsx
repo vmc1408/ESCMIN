@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { cn, detectCourseFromClass, normalizeRegistrationNumber } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, saveBatch, deleteBatch } from '../lib/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -906,14 +907,14 @@ export function Import() {
                 <button 
                   onClick={() => setStep('upload')} 
                   title="Voltar para seleção de arquivo"
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold uppercase tracking-wider")}
                 >
                   Voltar
                 </button>
                 <button 
                   onClick={startImport} 
                   title="Iniciar gravação dos registros mapeados"
-                  className="px-6 py-2.5 bg-blue-900 hover:bg-blue-950 text-white text-xs font-extrabold uppercase tracking-wider shadow-xs cursor-pointer flex items-center gap-2"
+                  className={cn(SYS_BTN.save, "px-6 py-2.5 text-xs font-extrabold uppercase tracking-wider flex items-center gap-2")}
                 >
                   <span>Iniciar Importação em Tempo Real</span>
                   <ArrowRight size={14} />
@@ -1038,7 +1039,7 @@ export function Import() {
                 <button
                   onClick={() => navigate(ENTITY_CONFIG[importType].path)}
                   title={`Abrir módulo de ${ENTITY_CONFIG[importType].label}`}
-                  className="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className={cn(SYS_BTN.save, "w-full sm:w-auto px-6 py-3 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2")}
                 >
                   <span>Ver {ENTITY_CONFIG[importType].label} no Sistema</span>
                   <ArrowRight size={14} />
@@ -1063,9 +1064,9 @@ export function Import() {
                     setBatchToRevert(currentBatch);
                     setShowRevertModal(true);
                   }}
-                  className="w-full sm:w-auto px-5 py-3 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className={cn(SYS_BTN.delete, "w-full sm:w-auto px-5 py-3 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2")}
                 >
-                  <RotateCcw size={14} className="text-rose-600" />
+                  <RotateCcw size={14} />
                   <span>Desfazer / Reverter Esta Importação</span>
                 </button>
 
@@ -1077,7 +1078,7 @@ export function Import() {
                     setData([]);
                     resetGlobalImport();
                   }}
-                  className="w-full sm:w-auto px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className={cn(SYS_BTN.new, "w-full sm:w-auto px-4 py-3 text-xs font-bold uppercase tracking-wider")}
                 >
                   Nova Importação
                 </button>
@@ -1103,7 +1104,7 @@ export function Import() {
               onClick={loadBatchHistory}
               disabled={loadingBatches}
               title="Recarregar histórico de lotes importados"
-              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 self-start cursor-pointer"
+              className={cn(SYS_BTN.doc, "px-3 py-1.5 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 self-start")}
             >
               <RotateCcw size={12} className={cn(loadingBatches && "animate-spin")} />
               <span>Atualizar Histórico</span>
@@ -1172,7 +1173,7 @@ export function Import() {
                               setSelectedBatchDetails(batch);
                               setShowBatchDetailsModal(true);
                             }}
-                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-extrabold uppercase tracking-wider cursor-pointer"
+                            className={cn(SYS_BTN.doc, "px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider")}
                             title="Ver detalhes dos registros gravados neste lote"
                           >
                             <Eye size={12} className="inline mr-1" />
@@ -1185,7 +1186,7 @@ export function Import() {
                                 setBatchToRevert(batch);
                                 setShowRevertModal(true);
                               }}
-                              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                              className={cn(SYS_BTN.delete, "px-2.5 py-1 text-[10px] font-black uppercase tracking-wider")}
                               title="Excluir todos os registros deste lote do banco de dados"
                             >
                               <RotateCcw size={12} className="inline mr-1" />
@@ -1245,7 +1246,7 @@ export function Import() {
                   setShowRevertModal(false);
                   setBatchToRevert(null);
                 }}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold uppercase tracking-wider")}
               >
                 Cancelar
               </button>
@@ -1254,7 +1255,7 @@ export function Import() {
                 disabled={!!revertingBatchId}
                 title="Confirmar reversão e exclusão dos dados deste lote"
                 onClick={() => executeRevertBatch(batchToRevert)}
-                className="px-5 py-2 bg-rose-700 hover:bg-rose-800 text-white text-xs font-black uppercase tracking-wider shadow-sm flex items-center gap-2 cursor-pointer"
+                className={cn(SYS_BTN.deleteConfirm, "px-5 py-2 text-xs font-black uppercase tracking-wider flex items-center gap-2")}
               >
                 {revertingBatchId ? (
                   <>

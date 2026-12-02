@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, CreditCard, DollarSign, Calendar, Loader2, CheckCircle2 } from 'lucide-react';
 import { formatCurrency, parseDateToDB, cn } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { Student, Class } from '../types';
 
 interface LiquidateEnrollmentFeeModalProps {
@@ -203,8 +204,8 @@ export const LiquidateEnrollmentFeeModal: React.FC<LiquidateEnrollmentFeeModalPr
                     className={cn(
                       "py-2 px-3 rounded-lg text-xs font-black uppercase tracking-wider transition-all border cursor-pointer flex items-center justify-center",
                       paymentMethod === method
-                        ? "bg-teal-600 border-teal-700 text-white shadow-xs"
-                        : "bg-white border-slate-300 text-slate-700 hover:border-teal-500 hover:text-teal-800"
+                        ? "bg-slate-900 border-slate-900 text-white shadow-xs"
+                        : "bg-white border-slate-300 text-slate-700 hover:border-slate-500 hover:text-slate-900"
                     )}
                   >
                     {method}
@@ -245,7 +246,7 @@ export const LiquidateEnrollmentFeeModal: React.FC<LiquidateEnrollmentFeeModalPr
               type="button"
               onClick={onClose}
               title="Cancelar quitação e fechar janela"
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold uppercase tracking-wider")}
             >
               Cancelar
             </button>
@@ -253,7 +254,7 @@ export const LiquidateEnrollmentFeeModal: React.FC<LiquidateEnrollmentFeeModalPr
               type="submit"
               disabled={loading}
               title="Gravar quitação da taxa de matrícula e gerar recibo"
-              className="px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-sm transition-all cursor-pointer"
+              className={cn(SYS_BTN.save, "px-5 py-2 text-xs font-bold uppercase tracking-wider flex items-center gap-2")}
             >
               {loading ? (
                 <>

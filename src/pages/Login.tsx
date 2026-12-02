@@ -23,6 +23,7 @@ import {
   EyeOff
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { motion, AnimatePresence } from 'motion/react';
 
 const BACKGROUND_IMAGES = [
@@ -927,7 +928,7 @@ export function Login() {
                       type="submit"
                       disabled={loading}
                       title="Salvar nova senha e acessar o sistema"
-                      className="w-full py-3.5 bg-teal-600 text-white rounded-xl font-bold text-[11px] uppercase tracking-[0.18em] shadow-lg shadow-teal-900/20 hover:bg-teal-700 active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 disabled:opacity-70 cursor-pointer"
+                      className={cn(SYS_BTN.save, "w-full py-3.5 rounded-xl font-bold text-[11px] uppercase tracking-[0.18em] flex items-center justify-center gap-2.5")}
                     >
                       {loading ? (
                         <React.Fragment key="save-loading">
@@ -977,7 +978,7 @@ export function Login() {
                       title="Acessar o sistema com e-mail e senha cadastrados"
                       className={cn(
                         "flex-1 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer",
-                        !isRegistering ? "bg-white text-teal-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        !isRegistering ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                       )}
                     >
                       Entrar
@@ -988,7 +989,7 @@ export function Login() {
                       title="Ativar seu primeiro acesso criando uma senha"
                       className={cn(
                         "flex-1 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer",
-                        isRegistering ? "bg-white text-teal-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        isRegistering ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                       )}
                     >
                       Primeiro Acesso
@@ -1040,11 +1041,11 @@ export function Login() {
 
                 {isForgotPassword && resetSent ? (
                   <div className="space-y-5">
-                    <div className="p-4 bg-teal-50/70 border border-teal-200 rounded-xl space-y-3">
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
                       <div className="flex items-start gap-3">
-                        <RefreshCw className="text-teal-700 shrink-0 mt-0.5" size={17} />
+                        <RefreshCw className="text-slate-700 shrink-0 mt-0.5" size={17} />
                         <div>
-                          <h3 className="text-xs font-bold text-teal-900 uppercase tracking-wider">
+                          <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                             Dificuldade com o redirecionamento?
                           </h3>
                           <p className="text-[11px] text-slate-600 leading-relaxed font-medium mt-1">
@@ -1053,7 +1054,7 @@ export function Login() {
                         </div>
                       </div>
 
-                      <div className="bg-white p-3.5 rounded-lg border border-teal-100 space-y-2.5">
+                      <div className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-2.5">
                         <p className="text-[11px] text-slate-700 leading-relaxed font-semibold">
                           Copie o link completo recebido em seu e-mail e cole-o aqui:
                         </p>
@@ -1072,7 +1073,7 @@ export function Login() {
                             type="submit"
                             disabled={loading}
                             title="Validar link colado e prosseguir para redefinição de senha"
-                            className="w-full py-3 bg-teal-600 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest shadow-md shadow-teal-900/15 hover:bg-teal-700 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
+                            className={cn(SYS_BTN.save, "w-full py-3 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center justify-center gap-2")}
                           >
                             {loading ? (
                               <React.Fragment key="pasted-process-loading">
@@ -1106,7 +1107,7 @@ export function Login() {
                         E-mail Institucional
                       </label>
                       <div className="relative group">
-                        <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-teal-600 transition-colors pointer-events-none" size={17} />
+                        <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-blue-600 transition-colors pointer-events-none" size={17} />
                         <input
                           type="email"
                           required
@@ -1125,7 +1126,7 @@ export function Login() {
                           Senha de Acesso
                         </label>
                         <div className="relative group">
-                          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-teal-600 transition-colors pointer-events-none" size={17} />
+                          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-blue-600 transition-colors pointer-events-none" size={17} />
                           <input
                             type={showPassword ? 'text' : 'password'}
                             required={!isForgotPassword}
@@ -1138,7 +1139,7 @@ export function Login() {
                           <button
                             type="button"
                             onClick={() => setShowPassword(prev => !prev)}
-                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-teal-700 p-1 transition-colors cursor-pointer"
+                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 p-1 transition-colors cursor-pointer"
                             title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                           >
                             {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -1157,7 +1158,7 @@ export function Login() {
                           Confirmar Senha
                         </label>
                         <div className="relative group">
-                          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-teal-600 transition-colors pointer-events-none" size={17} />
+                          <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-blue-600 transition-colors pointer-events-none" size={17} />
                           <input
                             type={showConfirmPassword ? 'text' : 'password'}
                             required
@@ -1170,7 +1171,7 @@ export function Login() {
                           <button
                             type="button"
                             onClick={() => setShowConfirmPassword(prev => !prev)}
-                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-teal-700 p-1 transition-colors cursor-pointer"
+                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 p-1 transition-colors cursor-pointer"
                             title={showConfirmPassword ? 'Ocultar senha' : 'Mostrar senha'}
                           >
                             {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -1188,7 +1189,7 @@ export function Login() {
                           <div
                             className={cn(
                               "w-4 h-4 rounded border flex items-center justify-center transition-all shrink-0",
-                              rememberMe ? "bg-teal-600 border-teal-600" : "bg-slate-50 border-slate-400 group-hover:border-teal-600"
+                              rememberMe ? "bg-slate-900 border-slate-900" : "bg-slate-50 border-slate-400 group-hover:border-slate-700"
                             )}
                           >
                             <input
@@ -1209,7 +1210,7 @@ export function Login() {
                           type="button"
                           onClick={() => setIsForgotPassword(true)}
                           title="Solicitar link de redefinição de senha por e-mail"
-                          className="text-[10px] font-bold text-teal-700 hover:text-teal-900 transition-colors uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer"
+                          className="text-[10px] font-bold text-blue-600 hover:text-blue-800 transition-colors uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer"
                         >
                           Esqueceu a senha?
                         </button>
@@ -1221,7 +1222,7 @@ export function Login() {
                         type="submit"
                         disabled={loading}
                         title={isForgotPassword ? 'Enviar e-mail com link de redefinição' : isRegistering ? 'Concluir cadastro de primeiro acesso' : 'Entrar no portal acadêmico e administrativo'}
-                        className="w-full py-3.5 bg-teal-600 text-white rounded-xl font-bold text-[11px] uppercase tracking-[0.18em] shadow-lg shadow-teal-900/25 hover:bg-teal-700 active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 disabled:opacity-70 cursor-pointer"
+                        className={cn(SYS_BTN.save, "w-full py-3.5 rounded-xl font-bold text-[11px] uppercase tracking-[0.18em] flex items-center justify-center gap-2.5")}
                       >
                         {loading ? (
                           <React.Fragment key="login-loading">
@@ -1265,7 +1266,7 @@ export function Login() {
                     onClick={() => refreshProfile(user?.uid)}
                     disabled={loading}
                     title="Tentar carregar seu perfil novamente"
-                    className="flex-1 px-4 py-3 bg-teal-600 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-teal-700 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className={cn(SYS_BTN.save, "flex-1 px-4 py-3 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center justify-center gap-2")}
                   >
                     {loading ? (
                       <React.Fragment key="sync-loading">

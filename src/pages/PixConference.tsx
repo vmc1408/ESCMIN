@@ -53,6 +53,7 @@ import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 export function PixConference() {
   const { user: userAuth, profile } = useAuth();
@@ -2039,10 +2040,8 @@ export function PixConference() {
                 onClick={handleSave} 
                 disabled={isSaving || isSimulationMode} 
                 className={cn(
-                  "flex items-center gap-2 px-8 py-3 rounded-xl font-bold transition-all active:scale-95 disabled:opacity-50 shadow-lg",
-                  selectedIds.size > 0 
-                    ? "bg-indigo-600 text-white shadow-indigo-200 hover:bg-indigo-700" 
-                    : "bg-slate-900 text-white shadow-slate-200 hover:bg-slate-800"
+                  "flex items-center gap-2 px-8 py-3 rounded-xl font-bold",
+                  SYS_BTN.save
                 )}
               >
                 {isSaving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
@@ -2345,7 +2344,7 @@ export function PixConference() {
                     </div>
                     <button 
                       onClick={() => { setFile(null); setTransactions([]); }} 
-                      className="p-3 bg-white border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-200 rounded-xl transition-all shadow-sm"
+                      className={cn("p-3 rounded-xl", SYS_BTN.cancel)}
                       title="Cancelar importação"
                     >
                       <X size={20} />
@@ -2881,7 +2880,7 @@ export function PixConference() {
                                                   handleDeleteHistoryItem(t.id);
                                                 }
                                               }}
-                                              className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all border border-transparent hover:border-red-200 cursor-pointer"
+                                              className={cn("p-2 rounded-lg", SYS_BTN.delete)}
                                             >
                                               <Trash2 size={14} />
                                             </button>
@@ -3012,7 +3011,7 @@ export function PixConference() {
                 {/* Export Buttons */}
                 <button
                   onClick={() => handlePrintExtratoPDF(filteredExtratoTransactions)}
-                  className="px-5 py-3 bg-green-600 text-white hover:bg-green-700 font-bold text-xs uppercase tracking-wider rounded-2xl transition-all shadow-md hover:shadow-lg flex items-center gap-2"
+                  className={cn("px-5 py-3 font-bold text-xs uppercase tracking-wider rounded-2xl flex items-center gap-2", SYS_BTN.printPrimary)}
                   title="Abrir caixa de diálogo do sistema para impressão do relatório"
                 >
                   <Printer size={16} />
@@ -3021,7 +3020,7 @@ export function PixConference() {
 
                 <button
                   onClick={() => handleExportExtratoPDF(filteredExtratoTransactions)}
-                  className="px-5 py-3 bg-[#00174b] text-white hover:bg-blue-900 font-bold text-xs uppercase tracking-wider rounded-2xl transition-all shadow-md hover:shadow-lg flex items-center gap-2"
+                  className={cn("px-5 py-3 font-bold text-xs uppercase tracking-wider rounded-2xl flex items-center gap-2", SYS_BTN.doc)}
                   title="Fazer download do relatório estruturado em PDF"
                 >
                   <Download size={16} />
@@ -3603,7 +3602,7 @@ export function PixConference() {
               {/* Header */}
               <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50/50 gap-4">
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-green-600 text-white flex items-center justify-center shadow-lg shadow-green-200">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-800 text-white flex items-center justify-center shadow-lg">
                     <Printer size={24} />
                   </div>
                   <div>
@@ -3631,7 +3630,7 @@ export function PixConference() {
                       link.click();
                       setNotification({ type: 'success', message: 'Extrato baixado em PDF para impressão.' });
                     }}
-                    className="px-6 py-3.5 bg-green-600 text-white rounded-2xl font-black flex items-center gap-2 hover:bg-green-700 hover:scale-105 transition-all shadow-xl active:scale-95 text-xs uppercase tracking-wider"
+                    className={cn("px-6 py-3.5 rounded-2xl font-black flex items-center gap-2 text-xs uppercase tracking-wider", SYS_BTN.printPrimary)}
                   >
                     <Printer size={18} />
                     Imprimir / Escolher Impressora
@@ -3644,7 +3643,7 @@ export function PixConference() {
                       link.download = `Extrato_Conferencia_Pix_${new Date().toISOString().split('T')[0]}.pdf`;
                       link.click();
                     }}
-                    className="px-6 py-3.5 bg-blue-600 text-white rounded-2xl font-black flex items-center gap-2 hover:bg-blue-700 hover:scale-105 transition-all shadow-xl active:scale-95 text-xs uppercase tracking-wider"
+                    className={cn("px-6 py-3.5 rounded-2xl font-black flex items-center gap-2 text-xs uppercase tracking-wider", SYS_BTN.doc)}
                   >
                     <Download size={18} />
                     Baixar PDF
@@ -3652,7 +3651,7 @@ export function PixConference() {
                   <button 
                     title="Fechar visualização do extrato"
                     onClick={() => setShowExtratoPreview(false)}
-                    className="p-3.5 bg-white text-slate-400 hover:text-red-500 rounded-2xl transition-all border border-slate-100 hover:bg-slate-50"
+                    className={cn("p-3.5 rounded-2xl", SYS_BTN.cancel)}
                   >
                     <X size={20} />
                   </button>

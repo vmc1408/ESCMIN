@@ -63,6 +63,7 @@ import { fetchAddressByCEP } from '../lib/cepUtils';
 import { EnrollmentReceiptModal } from '../components/EnrollmentReceiptModal';
 import { LiquidateEnrollmentFeeModal } from '../components/LiquidateEnrollmentFeeModal';
 import { EnrollClassWithFeeModal } from '../components/EnrollClassWithFeeModal';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 // Memoized List Item to prevent lag
 const StudentItem = React.memo(({ 
@@ -2990,7 +2991,7 @@ export function Students() {
                   }
                   navigate(`/cadastros-relatorios?${params.toString()}`);
                 }}
-                className="px-2.5 h-8 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-[10px] font-bold hover:bg-slate-100 transition-all flex items-center justify-center gap-1.5 shadow-2xs uppercase tracking-wider cursor-pointer"
+                className={cn("px-2.5 h-8 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1.5 uppercase tracking-wider", SYS_BTN.doc)}
                 title="Imprimir Listagem de Alunos com os filtros atuais"
               >
                 <Printer size={13} />
@@ -2999,7 +3000,7 @@ export function Students() {
               <button 
                 onClick={handleNew}
                 title="Cadastrar novo aluno"
-                className="px-3 h-8 bg-slate-800 text-white rounded-lg text-[11px] font-bold hover:bg-slate-900 transition-all flex items-center justify-center gap-1.5 shadow-sm shadow-indigo-600/20 uppercase tracking-widest"
+                className={cn("px-3 h-8 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1.5 uppercase tracking-wider", SYS_BTN.new)}
               >
                 <Plus size={14} />
                 Novo
@@ -3331,7 +3332,7 @@ export function Students() {
                   <>
                     <button 
                       onClick={handleCloseFicha}
-                      className="h-10 w-10 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg hover:text-slate-900 hover:bg-slate-200 hover:border-slate-400 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                      className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
                       title={returnOrigin ? `Fechar e voltar para ${returnOrigin.sourceTitle || 'origem'}` : "Fechar Ficha (Voltar à lista)"}
                       aria-label={returnOrigin ? `Fechar e voltar para ${returnOrigin.sourceTitle || 'origem'}` : "Fechar Ficha"}
                     >
@@ -3340,7 +3341,7 @@ export function Students() {
 
                     <button 
                       onClick={handlePrint}
-                      className="h-10 w-10 bg-white border border-slate-200 text-slate-500 rounded-lg hover:text-slate-800 hover:bg-slate-50 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                      className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
                       title="Imprimir Ficha"
                       aria-label="Imprimir Ficha"
                     >
@@ -3349,7 +3350,7 @@ export function Students() {
                     
                     <button 
                       onClick={() => navigate('/contributions', { state: { studentId: selectedStudent.id } })}
-                      className="h-10 w-10 bg-emerald-50 border border-emerald-200 text-emerald-600 rounded-lg hover:text-emerald-800 hover:bg-emerald-100/50 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                      className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
                       title="Financeiro do Aluno"
                       aria-label="Financeiro do Aluno"
                     >
@@ -3358,7 +3359,7 @@ export function Students() {
 
                     <button 
                       onClick={() => setIsEditing(true)}
-                      className="h-10 w-10 bg-blue-50 border border-blue-200 text-blue-700 rounded-lg hover:text-blue-900 hover:bg-blue-100/60 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                      className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.editSoft)}
                       title="Editar Ficha"
                       aria-label="Editar Ficha"
                     >
@@ -3377,7 +3378,7 @@ export function Students() {
                             e.stopPropagation();
                             handleOpenDeleteConfirm();
                           }}
-                          className="h-10 px-4 bg-red-50 border border-red-200 hover:bg-red-100 hover:border-red-300 text-red-700 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wide mr-auto"
+                          className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wide mr-auto", SYS_BTN.delete)}
                           title="Excluir Aluno"
                         >
                           <Trash2 size={16} />
@@ -3424,7 +3425,7 @@ export function Students() {
                         }
                       }}
                       title="Cancelar edição e descartar alterações não salvas"
-                      className="h-10 px-4 bg-rose-50 border border-rose-200 hover:bg-rose-100 hover:border-rose-300 text-rose-700 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm"
+                      className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2", SYS_BTN.cancel)}
                     >
                       <X size={15} />
                       <span className="uppercase tracking-wider text-[10px] hidden sm:inline">Cancelar Edição</span>
@@ -3434,7 +3435,7 @@ export function Students() {
                       onClick={() => handleSave(false)}
                       disabled={loading || uploadingPhoto || isCpfLocked}
                       title={isCpfLocked ? "Salvamento bloqueado: CPF já registrado no sistema" : "Salvar dados cadastrais da ficha do aluno"}
-                      className="h-10 px-5 bg-[#00174b] hover:bg-indigo-950 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-lg hover:scale-[1.01] active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed"
+                      className={cn("h-10 px-5 rounded-lg text-xs font-bold flex items-center justify-center gap-2", SYS_BTN.save)}
                     >
                       {loading ? (
                         <>
@@ -3478,14 +3479,14 @@ export function Students() {
                     <button 
                       onClick={closeWebcam}
                       title="Fechar câmera sem capturar foto"
-                      className="px-4 py-2 bg-slate-100 text-slate-600 rounded-lg font-bold text-sm"
+                      className={cn("px-4 py-2 rounded-lg font-bold text-sm", SYS_BTN.cancel)}
                     >
                       Cancelar
                     </button>
                     <button 
                       onClick={capturePhoto}
                       title="Capturar foto pela webcam"
-                      className="px-6 py-2 bg-slate-800 text-white rounded-lg font-bold text-sm flex items-center gap-2"
+                      className={cn("px-6 py-2 rounded-lg font-bold text-sm flex items-center gap-2", SYS_BTN.save)}
                     >
                       <Camera size={18} />
                       Capturar Foto
@@ -4914,7 +4915,7 @@ export function Students() {
                         onClick={handleInactivateStudentFromModal}
                         disabled={loading}
                         title="Inativar aluno mantendo todo o histórico de presença, notas e pagamentos"
-                        className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        className={cn(SYS_BTN.save, "flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5")}
                       >
                         <UserX size={14} />
                         <span>{loading ? 'Processando...' : 'Inativar Aluno (Recomendado)'}</span>
@@ -4927,7 +4928,7 @@ export function Students() {
                         setStudentDeleteSafety(null);
                       }}
                       title="Fechar aviso de segurança"
-                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border border-slate-200 cursor-pointer"
+                      className={cn(SYS_BTN.cancel, "px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider")}
                     >
                       Fechar
                     </button>
@@ -4956,7 +4957,7 @@ export function Students() {
                         setStudentDeleteSafety(null);
                       }}
                       title="Cancelar e manter o cadastro do aluno"
-                      className="flex-1 px-4 py-3 bg-slate-100 text-slate-600 rounded-lg font-bold text-sm hover:bg-slate-200 transition-colors cursor-pointer"
+                      className={cn("flex-1 px-4 py-3 rounded-lg font-bold text-sm", SYS_BTN.cancel)}
                     >
                       Cancelar
                     </button>
@@ -4965,7 +4966,7 @@ export function Students() {
                       onClick={handleDelete}
                       disabled={loading}
                       title="Confirmar exclusão definitiva do aluno"
-                      className="flex-1 px-4 py-3 bg-red-600 text-white rounded-lg font-bold text-sm hover:bg-red-700 transition-colors shadow-lg shadow-red-200 disabled:opacity-50 cursor-pointer"
+                      className={cn("flex-1 px-4 py-3 rounded-lg font-bold text-sm", SYS_BTN.deleteConfirm)}
                     >
                       {loading ? 'Excluindo...' : 'Sim, Excluir'}
                     </button>

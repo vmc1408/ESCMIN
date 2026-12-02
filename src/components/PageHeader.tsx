@@ -24,9 +24,9 @@ export function PageHeader({ title, description, icon: Icon, badge, children, cl
     >
       <div className="max-w-[1560px] mx-auto w-full flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3.5">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          {/* Standardized Modern Teal Icon Container */}
+          {/* Standardized Modern Slate Icon Container */}
           {Icon && (
-            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-teal-600 rounded-lg border border-teal-700 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-slate-800 rounded-lg border border-slate-900 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
               <Icon className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
             </div>
           )}
@@ -36,7 +36,7 @@ export function PageHeader({ title, description, icon: Icon, badge, children, cl
                 {title}
               </h2>
               {badge && (
-                <span className="text-[9.5px] font-black text-teal-800 uppercase tracking-widest bg-teal-50 px-2 py-0.5 rounded border border-teal-300 shrink-0">
+                <span className="text-[9.5px] font-black text-blue-700 uppercase tracking-widest bg-blue-50 px-2 py-0.5 rounded border border-blue-200 shrink-0">
                   {badge}
                 </span>
               )}

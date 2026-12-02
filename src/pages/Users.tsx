@@ -3,6 +3,7 @@ import { Camera, RefreshCw, ChevronDown, CheckCircle2, XCircle, Shield, Plus, Se
 import { fetchAll, saveData, deleteData, uploadImage, fetchById, fetchQuery } from '../lib/database';
 import { supabase } from '../lib/supabase';
 import { cn } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { motion, AnimatePresence } from 'motion/react';
 import { UserProfile, UserRole, Teacher } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -693,7 +694,7 @@ export function Users() {
           <button
             onClick={handleAddNew}
             title="Cadastrar novo gestor ou usuário no sistema"
-            className="px-5 py-2.5 bg-slate-900 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-slate-800 transition-all shadow-sm active:scale-95 group"
+            className={cn(SYS_BTN.new, "px-5 py-2.5 text-[10px] font-bold uppercase tracking-widest group")}
           >
             <Plus size={14} className="group-hover:rotate-90 transition-transform" />
             Novo Gestor
@@ -1138,13 +1139,13 @@ export function Users() {
                    <button 
                      onClick={() => switchUser(user)} 
                      title="Acessar sistema como este usuário"
-                     className="px-4 py-2 bg-emerald-50 text-emerald-600 rounded-lg text-[9px] font-black flex items-center gap-2"
+                     className={cn(SYS_BTN.doc, "px-4 py-2 text-[9px] font-black")}
                    >
                      <LogIn size={12} />
                      ACESSAR
                    </button>
                 )}
-                <button onClick={() => handleEdit(user)} title="Editar dados e permissões do usuário" className="px-4 py-2 bg-slate-50 text-blue-600 rounded-lg text-[9px] font-black flex items-center gap-2">
+                <button onClick={() => handleEdit(user)} title="Editar dados e permissões do usuário" className={cn(SYS_BTN.editSoft, "px-4 py-2 text-[9px] font-black")}>
                   <Edit2 size={12} />
                   EDITAR
                 </button>
@@ -1156,7 +1157,7 @@ export function Users() {
                       e.stopPropagation();
                       setIsDeleting(user.id);
                     }}
-                    className="p-3 text-red-500 bg-red-50 rounded-xl active:scale-95 transition-all"
+                    className={cn(SYS_BTN.delete, "p-3 rounded-xl")}
                   >
                     <Trash2 size={16} />
                   </button>
@@ -1441,7 +1442,7 @@ export function Users() {
                 <button 
                   onClick={() => setIsDeleting(null)}
                   title="Cancelar exclusão do usuário"
-                  className="flex-1 py-4 px-6 bg-slate-100 text-slate-600 rounded-2xl font-bold hover:bg-slate-200 transition-all"
+                  className={cn(SYS_BTN.cancel, "flex-1 py-4 px-6 rounded-2xl text-xs font-bold")}
                 >
                   Cancelar
                 </button>
@@ -1449,7 +1450,7 @@ export function Users() {
                   onClick={() => handleDelete(isDeleting)}
                   disabled={loading}
                   title="Confirmar remoção definitiva do usuário"
-                  className="flex-1 py-4 px-6 bg-red-600 text-white rounded-2xl font-bold shadow-xl shadow-red-500/20 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2"
+                  className={cn(SYS_BTN.deleteConfirm, "flex-1 py-4 px-6 rounded-2xl text-xs font-bold shadow-lg shadow-rose-500/20")}
                 >
                   {loading ? <Loader2 className="animate-spin" size={20} /> : 'Excluir'}
                 </button>
@@ -1909,7 +1910,7 @@ export function Users() {
                       setIsEditing(false);
                     }}
                     title="Descartar alterações e fechar"
-                    className="px-4 py-2 text-slate-400 hover:text-slate-600 font-bold uppercase tracking-widest text-[8px] transition-all"
+                    className={cn(SYS_BTN.cancel, "px-4 py-2 font-bold uppercase tracking-widest text-[9px]")}
                   >
                     Descartar
                   </button>
@@ -1918,7 +1919,7 @@ export function Users() {
                     type="submit"
                     disabled={loading}
                     title={selectedUser ? 'Salvar alterações do usuário' : 'Confirmar cadastro do novo usuário'}
-                    className="px-6 py-2.5 bg-[#00174b] text-white rounded-xl font-bold uppercase tracking-widest text-[9px] hover:bg-blue-800 shadow-lg flex items-center gap-2 disabled:opacity-50 transition-all"
+                    className={cn(SYS_BTN.save, "px-6 py-2.5 rounded-xl font-bold uppercase tracking-widest text-[9px]")}
                   >
                     {loading ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
                     {selectedUser ? 'Aplicar Modificações' : 'Confirmar Cadastro'}

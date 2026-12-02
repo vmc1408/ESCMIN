@@ -63,6 +63,7 @@ import { RotateCcw, FileText as FileIcon } from 'lucide-react';
 import { drawStandardReportHeader, drawStandardReportFooter, drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { DEFAULT_LOGO } from '../lib/default-logo';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 interface Class {
   id: string;
@@ -2423,7 +2424,7 @@ export function Classes() {
                     }
                     navigate(`/cadastros-relatorios?${params.toString()}`);
                   }}
-                  className="px-2.5 py-1.5 bg-slate-50 text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-100 transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer text-[10px] font-bold uppercase tracking-wider"
+                  className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.doc)}
                   title="Imprimir Listagem de Turmas com os filtros atuais"
                 >
                   <Printer size={13} />
@@ -2431,7 +2432,7 @@ export function Classes() {
                 </button>
                 <button 
                   onClick={handleOpenImportModal}
-                  className="px-2.5 py-1.5 bg-blue-800 text-white rounded-lg hover:bg-blue-900 transition-all flex items-center gap-1.5 shadow-xs cursor-pointer text-[10px] font-bold uppercase tracking-wider"
+                  className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.search)}
                   title="IMPORTAR / PROMOVER TURMA DE UM ANO A OUTRO"
                 >
                   <RefreshCw size={13} />
@@ -2439,7 +2440,7 @@ export function Classes() {
                 </button>
                 <button 
                   onClick={handleNew}
-                  className="px-3 py-1.5 bg-slate-800 text-white rounded-lg hover:bg-slate-900 transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-95 text-[10px] font-bold uppercase tracking-wider"
+                  className={cn("px-3 h-8 rounded-lg flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.new)}
                   title="NOVA TURMA"
                 >
                   <Plus size={14} />
@@ -2812,10 +2813,10 @@ export function Classes() {
                         type="button"
                         onClick={() => handleToggleClassStatus(selectedClass)}
                         className={cn(
-                          "px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer shadow-xs border",
+                          "px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider flex items-center gap-1.5",
                           (selectedClass.status || 'Ativo') === 'Ativo'
-                            ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300"
-                            : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700"
+                            ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 cursor-pointer"
+                            : SYS_BTN.save
                         )}
                         title={(selectedClass.status || 'Ativo') === 'Ativo' ? "Clique para desativar esta turma" : "Clique para ativar esta turma"}
                       >
@@ -2860,7 +2861,7 @@ export function Classes() {
                             e.stopPropagation();
                             handleRequestDeleteClass(selectedClass);
                           }}
-                          className="h-10 px-4 bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 hover:border-red-300 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wide mr-auto cursor-pointer"
+                          className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wide mr-auto", SYS_BTN.delete)}
                           title="Excluir Turma"
                         >
                           <Trash2 size={16} />
@@ -2890,7 +2891,7 @@ export function Classes() {
                     <button 
                       onClick={() => setIsEditing(false)}
                       title="Cancelar edição e descartar alterações"
-                      className="h-10 px-4 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 hover:border-rose-300 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wider"
+                      className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.cancel)}
                     >
                       <X size={15} />
                       <span>Cancelar</span>
@@ -2898,7 +2899,7 @@ export function Classes() {
                     <button 
                       onClick={handleSave}
                       title="Salvar alterações no cadastro da turma"
-                      className="h-10 px-6 bg-teal-600 text-white hover:bg-teal-700 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-md uppercase tracking-wider"
+                      className={cn("h-10 px-6 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.save)}
                     >
                       <Save size={16} />
                       <span>Salvar Cadastro</span>
@@ -2912,7 +2913,7 @@ export function Classes() {
                           setSelectedClass(null);
                           setIsEditing(false);
                         }}
-                        className="h-10 w-10 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg hover:text-slate-900 hover:bg-slate-200 hover:border-slate-400 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
                         title="Fechar Ficha (Voltar à lista)"
                         aria-label="Fechar Ficha"
                       >
@@ -2931,7 +2932,7 @@ export function Classes() {
                             });
                           }
                         }}
-                        className="h-10 w-10 bg-white border border-slate-200 text-slate-500 rounded-lg hover:text-slate-800 hover:bg-slate-50 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
                         title="Imprimir Ficha"
                         aria-label="Imprimir Ficha"
                       >
@@ -2941,7 +2942,7 @@ export function Classes() {
                       {canManipulateClass(selectedClass) ? (
                         <button 
                           onClick={() => setIsEditing(true)}
-                          className="h-10 w-10 bg-blue-50 border border-blue-200 text-blue-700 rounded-lg hover:text-blue-900 hover:bg-blue-100/60 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                          className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.editSoft)}
                           title="Editar Turma"
                           aria-label="Editar Turma"
                         >
@@ -3957,7 +3958,7 @@ export function Classes() {
                     onClick={() => handleInactivateClassFromModal(classSecurityModal.classItem)}
                     disabled={isProcessingClassSecurityAction}
                     title="Inativar turma preservando todo o histórico de alunos e notas"
-                    className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                    className={cn(SYS_BTN.save, "flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5")}
                   >
                     <Clock className="w-3.5 h-3.5" />
                     <span>{isProcessingClassSecurityAction ? 'Processando...' : 'Inativar Turma (Recomendado)'}</span>
@@ -3972,7 +3973,7 @@ export function Classes() {
                         setShowImportModal(true);
                       }}
                       title="Transferir os alunos ativos desta turma para outra turma"
-                      className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                      className={cn(SYS_BTN.doc, "px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider")}
                     >
                       Transferir Alunos
                     </button>
@@ -4037,7 +4038,7 @@ export function Classes() {
                     onClick={() => setClassSecurityModal(null)}
                     disabled={isProcessingClassSecurityAction || loading}
                     title="Cancelar e manter a turma cadastrada"
-                    className="flex-1 px-4 py-2.5 bg-slate-100 text-slate-700 rounded-lg font-bold text-xs uppercase tracking-wider hover:bg-slate-200 transition-colors border border-slate-200 cursor-pointer disabled:opacity-50"
+                    className={cn("flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider", SYS_BTN.cancel)}
                   >
                     Cancelar
                   </button>
@@ -4046,7 +4047,7 @@ export function Classes() {
                     onClick={handleDelete}
                     disabled={isProcessingClassSecurityAction || loading}
                     title="Confirmar exclusão definitiva desta turma"
-                    className="flex-1 px-4 py-2.5 bg-red-600 text-white rounded-lg font-bold text-xs uppercase tracking-wider hover:bg-red-700 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                    className={cn("flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider", SYS_BTN.deleteConfirm)}
                   >
                     {isProcessingClassSecurityAction || loading ? 'Excluindo...' : 'Confirmar Exclusão'}
                   </button>
@@ -4448,7 +4449,7 @@ export function Classes() {
                 disabled={isImporting}
                 onClick={() => setShowImportModal(false)}
                 title="Cancelar importação e fechar janela"
-                className="px-5 py-2.5 bg-slate-100 text-slate-700 font-bold uppercase text-xs tracking-wider border border-slate-200 hover:bg-slate-200 transition-colors cursor-pointer rounded-lg disabled:opacity-50"
+                className={cn("px-5 py-2.5 font-bold uppercase text-xs tracking-wider rounded-lg", SYS_BTN.cancel)}
               >
                 Cancelar
               </button>
@@ -4456,7 +4457,7 @@ export function Classes() {
                 type="button"
                 onClick={handleExecuteImport}
                 disabled={isImporting || !importSourceClassId || !importNewName || classes.find(c => c.id === importSourceClassId)?.year === '4º Ano'}
-                className="px-6 py-2.5 bg-blue-800 text-white font-bold uppercase text-xs tracking-wider border border-blue-900 hover:bg-blue-900 transition-all shadow-sm disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer rounded-lg"
+                className={cn("px-6 py-2.5 font-bold uppercase text-xs tracking-wider flex items-center justify-center gap-2 rounded-lg", SYS_BTN.save)}
                 title={classes.find(c => c.id === importSourceClassId)?.year === '4º Ano' ? 'Turmas no 4º ano já completaram o ciclo acadêmico e não progridem mais.' : 'Criar nova turma e promover os alunos selecionados'}
               >
                 {isImporting ? (
@@ -4536,7 +4537,7 @@ export function Classes() {
                   type="button"
                   onClick={handleExportClassStudentListPDF}
                   disabled={modalStudents.length === 0}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-extrabold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-2xs"
+                  className={cn("flex-1 sm:flex-none px-4 py-2 rounded-lg text-[11px] font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5", SYS_BTN.printPrimary)}
                   title="Imprimir Lista de Alunos"
                 >
                   <Printer size={14} />
@@ -4918,7 +4919,7 @@ export function Classes() {
                   onClick={() => setShowUnallocatedModal(false)}
                   disabled={isAllocatingStudents}
                   title="Cancelar alocação e fechar janela"
-                  className="w-full sm:w-auto px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-extrabold uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50"
+                  className={cn("w-full sm:w-auto px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider", SYS_BTN.cancel)}
                 >
                   Cancelar
                 </button>
@@ -4927,7 +4928,7 @@ export function Classes() {
                   onClick={handleBatchAllocateStudents}
                   disabled={!targetClassForUnallocated || selectedUnallocatedStudentIds.length === 0 || isAllocatingStudents}
                   title="Matricular todos os alunos selecionados na turma de destino escolhida"
-                  className="w-full sm:w-auto px-6 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                  className={cn("w-full sm:w-auto px-6 py-2.5 rounded-lg text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2", SYS_BTN.save)}
                 >
                   {isAllocatingStudents ? (
                     <>

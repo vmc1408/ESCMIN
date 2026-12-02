@@ -13,7 +13,8 @@ import {
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, fetchQuery, saveData as saveRecord, deleteData as deleteRecord } from '../lib/database';
 import { Assessment, Class, Subject, Teacher } from '../types';
-import { formatSubjectDisplayName, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory } from '../lib/utils';
+import { cn, formatSubjectDisplayName, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { getAvailablePeriodsForSubject } from '../lib/academicUtils';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
@@ -640,7 +641,7 @@ export const Assessments: React.FC = () => {
                               type="button"
                               onClick={() => handleEdit(a)} 
                               title="Editar avaliação"
-                              className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-md transition-colors cursor-pointer"
+                              className={cn(SYS_BTN.editSoft, "p-1.5 rounded-md")}
                             >
                               <Edit3 size={14} />
                             </button>
@@ -649,7 +650,7 @@ export const Assessments: React.FC = () => {
                                 type="button"
                                 onClick={() => triggerDeleteConfirm(a.id)} 
                                 title="Excluir avaliação"
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50/60 rounded-md transition-colors cursor-pointer"
+                                className={cn(SYS_BTN.delete, "p-1.5 rounded-md")}
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -709,11 +710,10 @@ export const Assessments: React.FC = () => {
                           type="button"
                           onClick={() => handleGoToGrades(a)}
                           title={isDiaryComplete ? "Abrir diário para revisar notas" : "Abrir diário para lançar notas"}
-                          className={`w-full py-2 px-3 rounded-lg text-xs font-semibold transition-colors border cursor-pointer ${
-                            isDiaryComplete
-                              ? 'bg-white text-emerald-700 hover:bg-emerald-50 border-emerald-200'
-                              : 'bg-indigo-600 text-white hover:bg-indigo-700 border-indigo-600'
-                          }`}
+                          className={isDiaryComplete
+                            ? cn(SYS_BTN.doc, "w-full py-2 px-3 text-xs font-semibold")
+                            : cn(SYS_BTN.save, "w-full py-2 px-3 text-xs font-semibold")
+                          }
                         >
                           {isDiaryComplete ? 'Revisar Notas' : 'Lançar Notas'}
                         </button>
@@ -732,7 +732,7 @@ export const Assessments: React.FC = () => {
                 type="button"
                 onClick={handleOpenNewForm}
                 title="Cadastrar uma nova atividade avaliativa"
-                className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                className={cn(SYS_BTN.new, "px-4 py-2 text-xs font-semibold")}
               >
                 Nova Avaliação
               </button>
@@ -920,7 +920,7 @@ export const Assessments: React.FC = () => {
                       setActiveTab('consult');
                     }}
                     title="Cancelar e retornar à consulta de avaliações"
-                    className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-sm font-bold transition-all cursor-pointer"
+                    className={cn(SYS_BTN.cancel, "flex-1 px-4 py-2.5 text-sm font-bold")}
                   >
                     Cancelar
                   </button>
@@ -928,7 +928,7 @@ export const Assessments: React.FC = () => {
                     type="submit"
                     disabled={saving}
                     title={editingId ? "Salvar alterações nesta avaliação" : "Cadastrar nova avaliação e gerar pauta"}
-                    className="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-md hover:shadow-indigo-100 transition-all cursor-pointer flex items-center justify-center gap-1"
+                    className={cn(SYS_BTN.save, "flex-1 px-4 py-2.5 text-sm font-bold gap-1.5")}
                   >
                     {saving && <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin shrink-0" />}
                     {editingId ? 'Salvar Alterações' : 'Criar Avaliação'}
@@ -1016,14 +1016,14 @@ export const Assessments: React.FC = () => {
                 <button 
                   onClick={() => setDeleteConfirmId(null)}
                   title="Cancelar e manter avaliação cadastrada"
-                  className="flex-1 py-2 px-4 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                  className={cn(SYS_BTN.cancel, "flex-1 py-2 px-4 text-xs font-bold")}
                 >
                   Cancelar, Manter Avaliação
                 </button>
                 <button 
                   onClick={handleDelete}
                   title="Confirmar exclusão definitiva da avaliação e suas notas"
-                  className="flex-1 py-2 px-4 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-md hover:shadow-red-100 transition-all cursor-pointer"
+                  className={cn(SYS_BTN.deleteConfirm, "flex-1 py-2 px-4 text-xs font-bold")}
                 >
                   Sim, Excluir Tudo
                 </button>

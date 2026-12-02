@@ -32,6 +32,7 @@ import { DEFAULT_LOGO } from '../lib/default-logo';
 import { drawStandardReportHeader, drawStandardReportFooter } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { academicSecurityService, EntityHistorySafetyCheckResult } from '../services/academicSecurityService';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 interface Subject {
   id: string;
@@ -744,18 +745,19 @@ export function Subjects() {
                   }
                   navigate(`/cadastros-relatorios?${params.toString()}`);
                 }}
-                className="px-3 py-1.5 bg-slate-50 text-slate-800 rounded-lg hover:bg-slate-100 transition-all flex items-center gap-2 border border-slate-200 shadow-sm cursor-pointer"
+                className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.doc)}
                 title="Abrir Relatório / Listagem Completa com os filtros atuais"
               >
-                <Printer size={16} />
-                <span className="text-[10px] font-bold uppercase tracking-tight">Listagem</span>
+                <Printer size={13} />
+                <span>Listagem</span>
               </button>
               <button 
                 onClick={handleNew}
-                className="p-1.5 bg-slate-50 text-slate-800 rounded-lg hover:bg-slate-100 transition-colors"
+                className={cn("px-3 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.new)}
                 title="Nova Disciplina"
               >
-                <Plus size={18} />
+                <Plus size={14} />
+                <span>Novo</span>
               </button>
             </div>
           </div>
@@ -949,7 +951,7 @@ export function Subjects() {
                             e.stopPropagation();
                             handleOpenDeleteConfirm();
                           }}
-                          className="h-10 px-4 bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 hover:border-red-300 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wide mr-auto"
+                          className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wide mr-auto", SYS_BTN.delete)}
                           title="Excluir Disciplina"
                         >
                           <Trash2 size={16} />
@@ -979,7 +981,7 @@ export function Subjects() {
                     <button 
                       onClick={() => setIsEditing(false)}
                       title="Cancelar alterações nesta disciplina"
-                      className="h-10 px-4 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 hover:border-rose-300 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wider"
+                      className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.cancel)}
                     >
                       <X size={15} />
                       <span>Cancelar</span>
@@ -987,7 +989,7 @@ export function Subjects() {
                     <button 
                       onClick={handleSave}
                       title="Salvar alterações cadastrais da disciplina"
-                      className="h-10 px-6 bg-[#00174b] text-white hover:bg-[#000f33] rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-md uppercase tracking-wider"
+                      className={cn("h-10 px-6 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.save)}
                     >
                       <Save size={16} />
                       <span>Salvar Disciplina</span>
@@ -1001,7 +1003,7 @@ export function Subjects() {
                           setSelectedSubject(null);
                           setIsEditing(false);
                         }}
-                        className="h-10 w-10 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg hover:text-slate-900 hover:bg-slate-200 hover:border-slate-400 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
                         title="Fechar Ficha (Voltar à lista)"
                         aria-label="Fechar Ficha"
                       >
@@ -1020,7 +1022,7 @@ export function Subjects() {
                             });
                           }
                         }}
-                        className="h-10 w-10 bg-white border border-slate-200 text-slate-500 rounded-lg hover:text-slate-800 hover:bg-slate-50 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
                         title="Imprimir Disciplina"
                         aria-label="Imprimir Disciplina"
                       >
@@ -1030,7 +1032,7 @@ export function Subjects() {
                       {canManipulateSubject(selectedSubject) ? (
                         <button 
                           onClick={() => setIsEditing(true)}
-                          className="h-10 w-10 bg-blue-50 border border-blue-200 text-blue-700 rounded-lg hover:text-blue-900 hover:bg-blue-100/60 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                          className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.editSoft)}
                           title="Editar Disciplina"
                           aria-label="Editar Disciplina"
                         >
@@ -1397,7 +1399,7 @@ export function Subjects() {
                       onClick={handleInactivateSubjectFromModal}
                       disabled={loading}
                       title="Inativar disciplina preservando histórico de chamadas e notas"
-                      className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                      className={cn(SYS_BTN.save, "flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5")}
                     >
                       <UserX size={14} />
                       <span>{loading ? 'Processando...' : 'Inativar Disciplina (Recomendado)'}</span>
@@ -1410,7 +1412,7 @@ export function Subjects() {
                       setSubjectDeleteSafety(null);
                     }}
                     title="Fechar aviso de segurança"
-                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border border-slate-200 cursor-pointer"
+                    className={cn(SYS_BTN.cancel, "px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider")}
                   >
                     Fechar
                   </button>
@@ -1439,7 +1441,7 @@ export function Subjects() {
                       setSubjectDeleteSafety(null);
                     }}
                     title="Cancelar exclusão da disciplina"
-                    className="flex-1 px-4 py-3 bg-slate-100 text-slate-600 rounded-lg font-bold text-sm hover:bg-slate-200 transition-colors cursor-pointer"
+                    className={cn("flex-1 px-4 py-3 rounded-lg font-bold text-sm", SYS_BTN.cancel)}
                   >
                     Cancelar
                   </button>
@@ -1448,7 +1450,7 @@ export function Subjects() {
                     onClick={handleDelete}
                     disabled={loading}
                     title="Confirmar exclusão definitiva da disciplina"
-                    className="flex-1 px-4 py-3 bg-red-600 text-white rounded-lg font-bold text-sm hover:bg-red-700 transition-colors shadow-lg shadow-red-200 disabled:opacity-50 cursor-pointer"
+                    className={cn("flex-1 px-4 py-3 rounded-lg font-bold text-sm", SYS_BTN.deleteConfirm)}
                   >
                     {loading ? 'Excluindo...' : 'Sim, Excluir'}
                   </button>

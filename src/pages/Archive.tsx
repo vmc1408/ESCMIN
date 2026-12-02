@@ -22,6 +22,8 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { fetchAll, saveData } from '../lib/database';
 import { motion, AnimatePresence } from 'motion/react';
 import { PageHeader } from '../components/PageHeader';
+import { cn } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 // Definitions for scan items
 interface ScanCandidate {
@@ -963,7 +965,7 @@ export function ArchivePage() {
                     onClick={handleRunTestMigration}
                     disabled={loadingTestMigration}
                     title="Mover todos os registros atualmente inativos para o arquivo morto"
-                    className="px-6 py-3 border-2 border-rose-600 text-rose-700 hover:bg-rose-50 disabled:bg-slate-100 disabled:text-slate-400 font-black text-[10px] uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer"
+                    className={cn(SYS_BTN.delete, "px-6 py-3 text-[10px] font-black uppercase tracking-widest")}
                   >
                     {loadingTestMigration ? (
                       <>
@@ -982,7 +984,7 @@ export function ArchivePage() {
                     onClick={handleScanSystem}
                     disabled={loadingScan}
                     title="Iniciar varredura automática de registros elegíveis para inativação ou arquivamento"
-                    className="px-6 py-3 bg-[#00174b] hover:bg-slate-900 disabled:bg-slate-400 text-white font-black text-[10px] uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer"
+                    className={cn(SYS_BTN.save, "px-6 py-3 text-[10px] font-black uppercase tracking-widest")}
                   >
                     {loadingScan ? (
                       <>
@@ -1012,11 +1014,11 @@ export function ArchivePage() {
                     ? '1. Lançamentos Pendentes para INATIVAÇÃO (1 ano sem registros)' 
                     : '2. Lançamentos Pendentes para ARQUIVO MORTO (2 anos offline)';
 
-                  const actionColor = actionType === 'inactivate' ? 'border-[#00174b]' : 'border-red-600';
-                  const actionBtnColor = actionType === 'inactivate' ? 'bg-[#00174b] hover:bg-slate-900' : 'bg-red-700 hover:bg-red-800';
+                  const actionColor = actionType === 'inactivate' ? 'border-slate-300' : 'border-rose-300';
+                  const actionBtnColor = actionType === 'inactivate' ? SYS_BTN.save : SYS_BTN.deleteConfirm;
 
                   return (
-                    <div key={actionType} className={`border ${actionColor} bg-white overflow-hidden`}>
+                    <div key={actionType} className={`border ${actionColor} bg-white overflow-hidden rounded-lg`}>
                       <div className="p-4 bg-slate-50 border-b border-inherit flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                         <div>
                           <h3 className="text-xs font-black text-slate-800 uppercase tracking-widest">
@@ -1030,7 +1032,7 @@ export function ArchivePage() {
                           <button
                             onClick={() => handleSelectAll(actionType as 'inactivate' | 'archive')}
                             title="Selecionar ou desmarcar todos os registros deste grupo"
-                            className="px-3 py-1.5 border border-slate-350 text-[9px] font-extrabold uppercase tracking-wider hover:bg-slate-100 transition-all cursor-pointer"
+                            className={cn(SYS_BTN.doc, "px-3 py-1.5 text-[9px] font-extrabold uppercase tracking-wider")}
                           >
                             {filteredCandidates.every(c => selectedIds.includes(c.id)) ? 'Deselecionar Todos' : 'Selecionar Todos'}
                           </button>
@@ -1038,7 +1040,7 @@ export function ArchivePage() {
                             onClick={() => handleExecuteSelectedActions(actionType as 'inactivate' | 'archive')}
                             disabled={actionInProgress !== null || !filteredCandidates.some(c => selectedIds.includes(c.id))}
                             title="Executar ação recomendada para os registros selecionados"
-                            className={`px-4 py-2 text-white text-[9px] font-extrabold uppercase tracking-widest flex items-center gap-1.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${actionBtnColor}`}
+                            className={cn(actionBtnColor, "px-4 py-2 text-[9px] font-extrabold uppercase tracking-widest")}
                           >
                             {actionInProgress === actionType ? (
                               <>
@@ -1179,7 +1181,7 @@ export function ArchivePage() {
                   type="submit"
                   disabled={loadingSearch}
                   title="Executar pesquisa no arquivo morto"
-                  className="px-6 py-3 bg-[#00174b] hover:bg-slate-950 disabled:bg-slate-400 text-white font-black text-[10px] uppercase tracking-widest flex items-center gap-1.5 transition-all cursor-pointer"
+                  className={cn(SYS_BTN.save, "px-6 py-3 text-[10px] font-black uppercase tracking-widest")}
                 >
                   {loadingSearch ? (
                     <>
@@ -1243,7 +1245,7 @@ export function ArchivePage() {
                                 onClick={() => handleRestoreFromArchive(record)}
                                 disabled={loadingSearch}
                                 title="Restaurar este registro de volta para a base ativa"
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00174b] text-white hover:bg-emerald-700 font-bold text-[9px] uppercase tracking-widest transition-all cursor-pointer"
+                                className={cn(SYS_BTN.save, "px-3 py-1.5 text-[9px] font-bold uppercase tracking-widest")}
                               >
                                 <RotateCcw size={11} className="shrink-0" />
                                 Restaurar Registro

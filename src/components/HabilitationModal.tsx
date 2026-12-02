@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, X, CheckSquare, Square, CheckCircle2, Info } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { fetchAll } from '../lib/database';
 
 interface HabilitationModalProps {
@@ -297,14 +298,14 @@ export function HabilitationModal({
                   className={cn(
                     "p-3.5 rounded-lg border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3",
                     c.isHabilitated
-                      ? "bg-emerald-50/40 border-emerald-200"
+                      ? "bg-blue-50/40 border-blue-200"
                       : "bg-slate-50/60 border-slate-200 opacity-80 hover:opacity-100"
                   )}
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div className={cn(
                       "w-10 h-10 rounded-lg flex items-center justify-center text-xs font-black shrink-0",
-                      c.isHabilitated ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                      c.isHabilitated ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-700"
                     )}>
                       {c.code || c.name.substring(0, 3)}
                     </div>
@@ -314,7 +315,7 @@ export function HabilitationModal({
                         <span className={cn(
                           "px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider",
                           c.isHabilitated 
-                            ? "bg-emerald-100 text-emerald-900 border border-emerald-200" 
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200" 
                             : "bg-slate-200 text-slate-600"
                         )}>
                           {c.isHabilitated ? `Habilitada em ${targetYear}` : `Não Habilitada em ${targetYear}`}
@@ -336,10 +337,10 @@ export function HabilitationModal({
                       onClick={() => toggleClassHabilitation(targetYear, c.id)}
                       title={c.isHabilitated ? `Desabilitar turma ${c.name} para ${targetYear}` : `Habilitar turma ${c.name} para o ciclo ${targetYear}`}
                       className={cn(
-                        "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs",
+                        "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold",
                         c.isHabilitated
-                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                          : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-300"
+                          ? SYS_BTN.save
+                          : SYS_BTN.doc
                       )}
                     >
                       {c.isHabilitated ? (

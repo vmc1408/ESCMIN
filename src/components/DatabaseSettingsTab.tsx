@@ -324,13 +324,13 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
     <div className="space-y-8 animate-in fade-in duration-300">
       
       {/* 1. Header Principal & Status da Conexão */}
-      <div className="bg-gradient-to-br from-[#0F2A30] via-[#133840] to-[#0B2025] text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-teal-700/50 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-teal-400/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-cyan-400/10 rounded-full blur-2xl pointer-events-none" />
+      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-700/60 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
 
         <div className="relative z-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-white/10 backdrop-blur-md text-emerald-400 flex items-center justify-center shrink-0 border border-white/15 shadow-inner">
+            <div className="w-14 h-14 rounded-2xl bg-white/10 backdrop-blur-md text-blue-300 flex items-center justify-center shrink-0 border border-white/15 shadow-inner">
               <Database size={28} className={cn(checkingSchema && "animate-spin text-blue-400")} />
             </div>
             <div>
@@ -357,7 +357,7 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
               disabled={checkingSchema}
               className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all border border-white/15 shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw size={14} className={cn(checkingSchema && "animate-spin text-emerald-300")} />
+              <RefreshCw size={14} className={cn(checkingSchema && "animate-spin text-blue-300")} />
               <span>{checkingSchema ? 'Auditando...' : 'Auditar Schema Agora'}</span>
             </button>
 
@@ -366,7 +366,7 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
               title="Validar e sincronizar coleções locais com o PostgreSQL do Supabase"
               onClick={handleSyncSupabase}
               disabled={isSyncing}
-              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md shadow-emerald-900/30 active:scale-95 cursor-pointer disabled:opacity-50"
+              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50"
             >
               <Server size={14} className={cn(isSyncing && "animate-pulse")} />
               <span>{isSyncing ? 'Sincronizando...' : 'Sincronizar Banco'}</span>
@@ -639,7 +639,7 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
                 type="button"
                 title="Copiar o script SQL selecionado para a área de transferência"
                 onClick={handleCopySql}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black flex items-center gap-2 transition-all shadow-md shadow-emerald-950/40 active:scale-95 cursor-pointer"
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-black flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
               >
                 {copied ? <Check size={14} className="text-white" /> : <Copy size={14} />}
                 <span>{copied ? 'Copiado!' : 'Copiar Script SQL'}</span>

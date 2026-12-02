@@ -19,6 +19,7 @@ import { DEFAULT_LOGO } from '../lib/default-logo';
 import { drawStandardReportHeader, drawStandardReportFooter } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { cn, detectSubjectSemester, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { Student, Teacher, Course, Class, Subject, Enrollment } from '../types';
 import { useUnits } from '../contexts/UnitContext';
 import { getItemUnitId, isItemInUnit, isTeacherAssignedToUnit } from '../lib/unitService';
@@ -973,7 +974,7 @@ export function CadastrosRelatorios() {
             <button
               onClick={handlePrintHTML}
               title="Imprimir a listagem atual em papel A4"
-              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 shadow-xs cursor-pointer active:scale-98"
+              className={cn(SYS_BTN.printPrimary, "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center gap-2")}
             >
               <Printer size={15} />
               <span>Imprimir Listagem</span>
@@ -981,7 +982,7 @@ export function CadastrosRelatorios() {
             <button
               onClick={handleExportPDF}
               title="Gerar e baixar o relatório atual em formato PDF"
-              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 shadow-xs cursor-pointer active:scale-98"
+              className={cn(SYS_BTN.doc, "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center gap-2")}
             >
               <Download size={15} />
               <span>Baixar PDF</span>

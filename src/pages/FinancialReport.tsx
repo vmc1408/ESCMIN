@@ -49,6 +49,7 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getStudentContributionPlan, formatContributionMonth, isFirstYearOrStarting } from '../lib/contributionRules';
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -1330,7 +1331,7 @@ return (
         <button
           onClick={loadData}
           disabled={loading}
-          className="flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs active:scale-95"
+          className={cn("flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold", SYS_BTN.doc)}
           title="Recarregar Dados Financeiros"
         >
           <RefreshCw size={14} className={cn(loading && "animate-spin text-slate-500")} />
@@ -1340,7 +1341,7 @@ return (
         <button
           onClick={handleExportPDF}
           disabled={!isFilterReady || isExportingPDF}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs active:scale-95"
+          className={cn("flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold", SYS_BTN.doc)}
           title={isFilterReady ? "Baixar em formato PDF Oficial" : "Selecione os parâmetros para baixar PDF"}
         >
           <Download size={15} className="text-blue-700" />
@@ -1350,7 +1351,7 @@ return (
         <button
           onClick={handlePrint}
           disabled={!isFilterReady}
-          className="flex items-center gap-1.5 px-4 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
+          className={cn("flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold", SYS_BTN.printPrimary)}
           title={isFilterReady ? "Imprimir relatório formatado" : "Selecione os parâmetros para imprimir"}
         >
           <Printer size={15} />
@@ -1483,7 +1484,7 @@ return (
               className={cn(
                 "px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5",
                 filterTarget === 'class'
-                  ? "bg-teal-600 text-white shadow-xs"
+                  ? "bg-slate-900 text-white shadow-xs"
                   : "text-slate-700 hover:text-slate-900 hover:bg-slate-100"
               )}
             >
@@ -1501,7 +1502,7 @@ return (
               className={cn(
                 "px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5",
                 filterTarget === 'student'
-                  ? "bg-teal-600 text-white shadow-xs"
+                  ? "bg-slate-900 text-white shadow-xs"
                   : "text-slate-700 hover:text-slate-900 hover:bg-slate-100"
               )}
             >

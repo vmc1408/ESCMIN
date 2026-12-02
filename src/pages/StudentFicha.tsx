@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, formatDateForDisplay, formatCurrency, detectCourseFromClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, calculateStudentSearchRank, matchesSearchText, calculateAge, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
@@ -1088,7 +1089,7 @@ export function StudentFicha() {
           <button
             onClick={triggerDossierPrint}
             title="Imprimir ficha completa de controle e histórico do aluno"
-            className="h-10 px-4 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 transition-all shadow-md active:scale-95 shrink-0 cursor-pointer rounded-lg"
+            className={cn(SYS_BTN.printPrimary, "h-10 px-4 text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 shrink-0 rounded-lg")}
           >
             <Printer size={14} /> Imprimir Documento
           </button>
@@ -1262,7 +1263,7 @@ export function StudentFicha() {
                 <button
                   onClick={() => setSelectedStudentId('')}
                   title="Voltar para a tela de pesquisa de alunos"
-                  className="lg:hidden w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-750 font-bold text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 border border-slate-200 transition-colors rounded-lg"
+                  className={cn(SYS_BTN.cancel, "lg:hidden w-full py-2.5 font-bold text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 rounded-lg")}
                 >
                   ← Voltar para a Consulta de Alunos
                 </button>
@@ -1322,7 +1323,7 @@ export function StudentFicha() {
                       <button
                         onClick={triggerDossierPrint}
                         title="Imprimir ficha e histórico acadêmico do aluno"
-                        className="h-8 px-3 bg-slate-900 hover:bg-slate-800 text-white text-[9px] font-bold uppercase tracking-widest flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
+                        className={cn(SYS_BTN.printPrimary, "h-8 px-3 rounded text-[9px] font-bold uppercase tracking-widest flex items-center gap-1.5")}
                       >
                         <Printer size={12} /> Imprimir Ficha
                       </button>
@@ -1581,7 +1582,7 @@ export function StudentFicha() {
                     <button
                       onClick={handleCreateNewCertClick}
                       title="Emitir novo certificado ou diploma para este aluno"
-                      className="px-2.5 py-1 bg-slate-900 border border-slate-905 hover:bg-slate-800 text-white text-[8px] font-bold uppercase tracking-widest flex items-center gap-1 active:scale-95 transition-transform"
+                      className={cn(SYS_BTN.new, "px-2.5 py-1 rounded text-[8px] font-bold uppercase tracking-widest flex items-center gap-1")}
                     >
                       <Plus size={10} /> Novo Certificado
                     </button>
@@ -1616,13 +1617,13 @@ export function StudentFicha() {
                             <button 
                               onClick={() => setViewingCertificate(doc)}
                               title="Visualizar e imprimir certificado emitido"
-                              className="px-2.5 py-1 text-slate-700 hover:text-slate-950 border border-slate-200 font-bold text-[8.5px] uppercase tracking-widest bg-white shadow-sm flex items-center gap-1 transition-colors"
+                              className={cn(SYS_BTN.doc, "px-2.5 py-1 rounded font-bold text-[8.5px] uppercase tracking-widest flex items-center gap-1")}
                             >
                               <Printer size={10} /> Visualizar
                             </button>
                             <button 
                               onClick={() => handleDeleteCertificate(doc.id)}
-                              className="p-1 text-rose-500 hover:text-rose-700 border border-slate-200 hover:border-rose-300 bg-white shadow-sm flex items-center justify-center transition-colors"
+                              className={cn(SYS_BTN.delete, "p-1 rounded flex items-center justify-center")}
                               title="Excluir"
                             >
                               <Trash2 size={11} />
@@ -1777,7 +1778,7 @@ export function StudentFicha() {
                   type="button" 
                   onClick={() => setIsIssuing(false)} 
                   title="Cancelar emissão do documento"
-                  className="px-4 py-2 border border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[9px]"
+                  className={cn(SYS_BTN.cancel, "px-4 py-2 font-bold uppercase tracking-wider text-[9px]")}
                 >
                   Cancelar
                 </button>
@@ -1819,7 +1820,7 @@ export function StudentFicha() {
                     }
                     return false;
                   })()}
-                  className="px-5 py-2 bg-indigo-700 text-white font-bold uppercase tracking-wider text-[9px] hover:bg-indigo-800 disabled:opacity-40 disabled:cursor-not-allowed font-sans"
+                  className={cn(SYS_BTN.save, "px-5 py-2 font-bold uppercase tracking-wider text-[9px] font-sans")}
                 >
                   {isSavingCert ? 'Salvando...' : 'Registrar Emissão'}
                 </button>
@@ -1842,14 +1843,14 @@ export function StudentFicha() {
                 <button 
                   onClick={() => window.print()}
                   title="Imprimir ou gerar PDF do documento"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[9px] uppercase tracking-widest transition-colors flex items-center gap-1"
+                  className={cn(SYS_BTN.printPrimary, "px-4 py-2 font-bold text-[9px] uppercase tracking-widest flex items-center gap-1")}
                 >
                   <Printer size={12} /> Executar Impressão
                 </button>
                 <button 
                   onClick={() => setViewingCertificate(null)}
                   title="Fechar visualização do documento"
-                  className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold text-[9px] uppercase tracking-widest transition-colors"
+                  className={cn(SYS_BTN.cancel, "px-4 py-2 font-bold text-[9px] uppercase tracking-widest")}
                 >
                   Fechar
                 </button>

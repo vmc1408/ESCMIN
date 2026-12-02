@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn, formatDateForDisplay, parseDateToDB, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
@@ -1191,7 +1192,7 @@ export function Documents() {
                                       setIsIssuing(true);
                                     }}
                                     title={`Emitir novo documento para ${cs.student.name}`}
-                                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                                    className={cn(SYS_BTN.new, "px-3 py-1.5 text-xs font-semibold")}
                                   >
                                     Emitir Outro
                                   </button>
@@ -1210,7 +1211,7 @@ export function Documents() {
                                     setIsIssuing(true);
                                   }}
                                   title={`Emitir certificado ou diploma para ${cs.student.name}`}
-                                  className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                                  className={cn(SYS_BTN.new, "px-3.5 py-1.5 text-xs font-semibold")}
                                 >
                                   Emitir Doc
                                 </button>
@@ -1245,7 +1246,7 @@ export function Documents() {
                       type="button"
                       onClick={() => setSearchQuery('')}
                       title="Limpar pesquisa"
-                      className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer"
+                      className={cn(SYS_BTN.cancel, "px-3 py-2 text-xs font-semibold whitespace-nowrap")}
                     >
                       Limpar
                     </button>
@@ -1263,7 +1264,7 @@ export function Documents() {
                       setSearchQuery('');
                     }}
                     title="Voltar para emissão por turma"
-                    className="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    className={cn(SYS_BTN.doc, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
                   >
                     Voltar para Emissão
                   </button>
@@ -1296,7 +1297,7 @@ export function Documents() {
                             <button 
                               type="button"
                               onClick={() => setViewingCertificate(cert)}
-                              className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-md transition-colors cursor-pointer"
+                              className={cn(SYS_BTN.doc, "p-1.5 rounded-md")}
                               title="Visualizar e Imprimir"
                             >
                               <Printer size={14} />
@@ -1304,7 +1305,7 @@ export function Documents() {
                             <button 
                               type="button"
                               onClick={() => handleDelete(cert.id, cert.student_name || 'Estudante')}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50/60 rounded-md transition-colors cursor-pointer"
+                              className={cn(SYS_BTN.delete, "p-1.5 rounded-md")}
                               title="Excluir"
                             >
                               <Trash2 size={14} />
@@ -1352,7 +1353,7 @@ export function Documents() {
                   <Link 
                     to="/student-ficha"
                     title="Abrir tela dedicada de Controle e Histórico do Aluno"
-                    className="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition-colors"
+                    className={cn(SYS_BTN.save, "px-4 py-2 text-xs font-semibold inline-flex")}
                   >
                     Abrir Ficha do Aluno
                   </Link>
@@ -1565,7 +1566,7 @@ export function Documents() {
                             setIsIssuing(true);
                           }}
                           title="Emitir novo certificado ou diploma para este aluno"
-                          className="px-3 py-1 bg-slate-900 border border-slate-905 hover:bg-slate-800 text-white text-[8.5px] font-bold uppercase tracking-widest shadow-sm active:scale-95 transition-all flex items-center gap-1"
+                          className={cn(SYS_BTN.new, "px-3 py-1 text-[9px] font-bold uppercase tracking-widest")}
                         >
                           <Plus size={10} /> Novo Certificado
                         </button>
@@ -1599,14 +1600,14 @@ export function Documents() {
                               <div className="flex items-center gap-1.5 self-end sm:self-auto">
                                 <button 
                                   onClick={() => setViewingCertificate(doc)}
-                                  className="px-3 py-1.5 text-slate-700 hover:text-slate-950 border border-slate-300 hover:border-slate-500 font-bold text-[9px] uppercase tracking-widest bg-white shadow-sm flex items-center gap-1.5 transition-colors"
+                                  className={cn(SYS_BTN.doc, "px-3 py-1.5 text-[9px] font-bold uppercase tracking-widest")}
                                   title="Visualizar e Imprimir"
                                 >
                                   <Printer size={11} /> Impressão
                                 </button>
                                 <button 
                                   onClick={() => handleDelete(doc.id, doc.student_name || doc.student_id)}
-                                  className="p-1.5 text-rose-500 hover:text-rose-700 border border-slate-300 hover:border-rose-450 rounded-lg bg-white shadow-sm flex items-center justify-center transition-colors"
+                                  className={cn(SYS_BTN.delete, "p-1.5")}
                                   title="Excluir Registro"
                                 >
                                   <Trash2 size={12} />
@@ -1822,7 +1823,7 @@ export function Documents() {
                       setIssuingStudentData(null);
                     }}
                     title="Cancelar emissão e fechar janela"
-                    className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-650 border border-slate-250 text-[10px] font-bold uppercase tracking-widest rounded-lg text-center"
+                    className={cn(SYS_BTN.cancel, "flex-1 py-2.5 text-[10px] font-bold uppercase tracking-widest")}
                   >
                     Cancelar
                   </button>
@@ -1874,7 +1875,7 @@ export function Documents() {
                       }
                       return false;
                     })()}
-                    className="flex-1 py-2.5 bg-slate-900 hover:bg-slate-850 text-white border border-slate-905 text-[10px] font-bold uppercase tracking-widest rounded-lg text-center disabled:opacity-40 disabled:cursor-not-allowed"
+                    className={cn(SYS_BTN.save, "flex-1 py-2.5 text-[10px] font-bold uppercase tracking-widest")}
                   >
                     Emitir & Registrar
                   </button>
@@ -1900,7 +1901,7 @@ export function Documents() {
                      type="button"
                      onClick={printCertificate}
                      title="Enviar documento formatado em paisagem A4 para impressão ou PDF"
-                     className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                     className={cn(SYS_BTN.printPrimary, "px-4 py-2 text-xs font-semibold")}
                    >
                      <Printer size={14} /> Imprimir Documento
                    </button>
@@ -1908,7 +1909,7 @@ export function Documents() {
                      type="button"
                      onClick={() => setViewingCertificate(null)}
                      title="Fechar visualização do certificado"
-                     className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                     className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-semibold")}
                    >
                      Fechar
                    </button>

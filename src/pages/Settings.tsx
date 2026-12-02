@@ -53,6 +53,7 @@ import { fetchCount, uploadImage, saveData, fetchAll, getInstitutionSettings, sa
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Student, Class, InstitutionSettings, UserProfile, AcademicParameters } from '../types';
 import { cn, isInstitutionPhoneWhatsapp, getRegistrationYear } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { UnitsSettingsTab } from '../components/UnitsSettingsTab';
 import { FinancialSettingsTab } from '../components/FinancialSettingsTab';
@@ -1065,7 +1066,7 @@ export function Settings() {
             onClick={handleTopSave}
             disabled={saving}
             title="Salvar alterações das configurações atuais"
-            className="px-6 py-2 bg-[#00174b] text-white rounded-lg font-bold flex items-center gap-2 hover:bg-blue-900 transition-all shadow-xs active:scale-95 disabled:opacity-50 text-[10px] uppercase tracking-wider"
+            className={cn(SYS_BTN.save, "px-6 py-2 rounded-lg font-bold flex items-center gap-2 text-[10px] uppercase tracking-wider")}
           >
             {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
             Salvar Configurações
@@ -1125,7 +1126,7 @@ export function Settings() {
             className={cn(
               "w-full px-4 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all flex items-center gap-3 text-left",
               activeTab === 'academic' 
-                ? "bg-emerald-600 text-white shadow-md font-extrabold" 
+                ? "bg-slate-800 text-white shadow-md font-extrabold" 
                 : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
             )}
           >
@@ -1139,7 +1140,7 @@ export function Settings() {
             className={cn(
               "w-full px-4 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all flex items-center gap-3 text-left cursor-pointer",
               activeTab === 'financial' 
-                ? "bg-amber-600 text-white shadow-md font-extrabold" 
+                ? "bg-slate-800 text-white shadow-md font-extrabold" 
                 : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
             )}
           >
@@ -1155,7 +1156,7 @@ export function Settings() {
                 className={cn(
                   "w-full px-4 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all flex items-center gap-3 text-left cursor-pointer",
                   activeTab === 'database' 
-                    ? "bg-[#00174b] text-white shadow-md font-extrabold" 
+                    ? "bg-slate-800 text-white shadow-md font-extrabold" 
                     : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
                 )}
               >
@@ -1169,7 +1170,7 @@ export function Settings() {
                 className={cn(
                   "w-full px-4 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all flex items-center gap-3 text-left cursor-pointer",
                   activeTab === 'security' 
-                    ? "bg-amber-600 text-white shadow-md font-extrabold" 
+                    ? "bg-slate-800 text-white shadow-md font-extrabold" 
                     : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
                 )}
               >
@@ -1183,7 +1184,7 @@ export function Settings() {
                 className={cn(
                   "w-full px-4 py-2.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all flex items-center gap-3 text-left cursor-pointer",
                   activeTab === 'maintenance' 
-                    ? "bg-red-600 text-white shadow-md font-extrabold" 
+                    ? "bg-rose-600 text-white shadow-md font-extrabold" 
                     : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"
                 )}
               >
@@ -1642,9 +1643,9 @@ export function Settings() {
                   type="submit"
                   disabled={saving}
                   title="Salvar todas as informações institucionais"
-                  className="px-10 py-4 bg-[#00174b] text-white rounded-xl font-black flex items-center gap-3 hover:bg-blue-900 transition-all shadow-xl active:scale-95 disabled:opacity-50"
+                  className={cn(SYS_BTN.save, "px-8 py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center gap-2.5")}
                 >
-                  {saving ? <Loader2 size={20} className="animate-spin" /> : <Save size={20} />}
+                  {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
                   Salvar Alterações
                 </button>
               </div>
@@ -1660,13 +1661,13 @@ export function Settings() {
 
       {activeTab === 'academic' && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-          <div className="bg-emerald-50/50 border border-emerald-100 p-6 rounded-lg flex flex-col md:flex-row items-center gap-6">
-            <div className="w-14 h-14 rounded bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-200">
+          <div className="bg-slate-50 border border-slate-200 p-6 rounded-lg flex flex-col md:flex-row items-center gap-6">
+            <div className="w-14 h-14 rounded bg-slate-900 text-white flex items-center justify-center shrink-0">
               <School size={28} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-emerald-900 tracking-tight">Parâmetros Acadêmicos</h3>
-              <p className="text-emerald-700 font-medium text-[11px] mt-1">
+              <h3 className="text-base font-bold text-slate-900 tracking-tight">Parâmetros Acadêmicos</h3>
+              <p className="text-slate-600 font-medium text-[11px] mt-1">
                 Configure as regras para aprovação, recuperação e limites de faltas das turmas.
               </p>
             </div>
@@ -1733,9 +1734,9 @@ export function Settings() {
                   type="submit"
                   disabled={saving}
                   title="Salvar parâmetros de avaliação e frequência"
-                  className="px-10 py-4 bg-[#00174b] text-white rounded-xl font-black flex items-center gap-3 hover:bg-blue-900 transition-all shadow-xl active:scale-95 disabled:opacity-50"
+                  className={cn(SYS_BTN.save, "px-8 py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center gap-2.5")}
                 >
-                  {saving ? <Loader2 size={20} className="animate-spin" /> : <Save size={20} />}
+                  {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
                   Salvar Parâmetros
                 </button>
               </div>
@@ -1836,7 +1837,7 @@ export function Settings() {
                     type="submit"
                     disabled={savingPin || newPin.length < 4}
                     title="Gravar o código PIN de 4 dígitos para este usuário"
-                    className="px-6 py-2.5 bg-amber-600 text-white rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-amber-700 transition-all shadow-md shadow-amber-600/20 disabled:opacity-50"
+                    className={cn(SYS_BTN.save, "px-6 py-2.5 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center gap-2")}
                   >
                     {savingPin ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                     {profile?.pin ? 'ATUALIZAR PIN' : 'DEFINIR PIN'}
@@ -1872,7 +1873,7 @@ export function Settings() {
               </div>
 
               {profile?.pin && (
-                <div className="p-4 bg-red-50/50 border border-red-100 rounded-md">
+                <div className="p-4 bg-rose-50/50 border border-rose-100 rounded-md">
                    <button 
                     title="Desativar e remover a proteção por código PIN desta conta"
                     onClick={async () => {
@@ -1886,7 +1887,7 @@ export function Settings() {
                         }
                       }
                     }}
-                    className="w-full py-2 bg-white text-red-600 border border-red-200 rounded-md text-[9px] font-bold uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all shadow-sm"
+                    className={cn(SYS_BTN.delete, "w-full py-2 rounded-md text-[9px] font-bold uppercase tracking-widest")}
                   >
                     Remover Proteção por PIN
                   </button>
@@ -2010,7 +2011,7 @@ export function Settings() {
                       setNotification({ type: 'success', message: 'Configurações de bloqueio salvas e sincronizadas!' });
                       setTimeout(() => setNotification(null), 3000);
                     }}
-                    className="px-6 py-2.5 bg-amber-600 text-white rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-amber-700 transition-all shadow-md shadow-amber-600/20"
+                    className={cn(SYS_BTN.save, "px-6 py-2.5 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center gap-2")}
                   >
                     <Save size={14} />
                     Salvar Ajustes de Bloqueio
@@ -2023,7 +2024,7 @@ export function Settings() {
           {/* Segurança da Sessão e Desconexão Global por Inatividade */}
           <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-6 mt-4">
             <div className="flex items-center gap-4 border-b border-slate-100 pb-4">
-              <div className="w-9 h-9 rounded bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
+              <div className="w-9 h-9 rounded bg-slate-100 text-slate-700 flex items-center justify-center border border-slate-200">
                 <ShieldCheck size={18} />
               </div>
               <div>
@@ -2045,14 +2046,14 @@ export function Settings() {
                     className={cn(
                       "p-3.5 rounded-lg border cursor-pointer transition-all flex items-start gap-3",
                       selectedPersistMode === 'session'
-                        ? "bg-emerald-50/70 border-emerald-500 ring-1 ring-emerald-500/20"
+                        ? "bg-blue-50/70 border-blue-500 ring-1 ring-blue-500/20"
                         : "bg-white border-slate-200 hover:bg-slate-50"
                     )}
                   >
                     <div className="mt-0.5">
                       <div className={cn(
                         "w-4 h-4 rounded-full border flex items-center justify-center",
-                        selectedPersistMode === 'session' ? "border-emerald-600 bg-emerald-600" : "border-slate-300"
+                        selectedPersistMode === 'session' ? "border-blue-600 bg-blue-600" : "border-slate-300"
                       )}>
                         {selectedPersistMode === 'session' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                       </div>
@@ -2108,7 +2109,7 @@ export function Settings() {
                       className={cn(
                         "px-3.5 py-2 border rounded-md text-xs font-semibold tracking-tight transition-all",
                         inactivityMinutes === mins
-                          ? "bg-emerald-50 border-emerald-500 text-emerald-800 font-bold shadow-sm"
+                          ? "bg-slate-900 border-slate-900 text-white font-bold shadow-sm"
                           : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                       )}
                     >
@@ -2140,7 +2141,7 @@ export function Settings() {
                   setNotification({ type: 'success', message: 'Configurações de sessão e inatividade atualizadas com sucesso!' });
                   setTimeout(() => setNotification(null), 3000);
                 }}
-                className="px-6 py-2.5 bg-emerald-600 text-white rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-md shadow-emerald-600/20"
+                className={cn(SYS_BTN.save, "px-6 py-2.5 rounded-md text-[10px] font-bold uppercase tracking-widest flex items-center gap-2")}
               >
                 <Save size={14} />
                 Salvar Configurações de Sessão
@@ -2239,7 +2240,7 @@ export function Settings() {
                   onClick={handleSyncSupabase}
                   disabled={isSyncing}
                   title="Sincronizar todas as coleções locais com o banco Supabase"
-                  className="w-full h-12 px-4 bg-indigo-600 text-white rounded-md flex items-center justify-between group hover:bg-indigo-700 transition-all text-left active:scale-[0.98] outline-none shadow-sm shadow-indigo-600/20 cursor-pointer"
+                  className={cn(SYS_BTN.save, "w-full h-12 px-4 rounded-md flex items-center justify-between group text-left outline-none")}
                 >
                   <div className="flex items-center gap-3">
                     <Database size={16} className={cn(isSyncing && "animate-pulse")} />
@@ -2258,7 +2259,7 @@ export function Settings() {
 
             <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-6 space-y-6">
                <h4 className="text-sm font-bold text-slate-800 flex items-center gap-2 tracking-tight">
-                <Eraser size={16} className="text-red-500" />
+                <Eraser size={16} className="text-rose-500" />
                 Limpeza e Manutenção
               </h4>
               <div className="space-y-2">
@@ -2277,10 +2278,10 @@ export function Settings() {
                     onClick={tool.action}
                     disabled={loading}
                     title={`Executar ferramenta em lote: ${tool.label}`}
-                    className="w-full h-11 px-4 bg-white border border-slate-200 rounded-md flex items-center justify-between hover:bg-slate-50 transition-all text-left group outline-none"
+                    className="w-full h-11 px-4 bg-white border border-slate-200 rounded-md flex items-center justify-between hover:bg-slate-50 transition-all text-left group outline-none cursor-pointer"
                   >
                     <div className="flex items-center gap-3">
-                      <span className="text-slate-400 group-hover:text-indigo-600 transition-colors">{tool.icon}</span>
+                      <span className="text-slate-400 group-hover:text-slate-700 transition-colors">{tool.icon}</span>
                       <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest leading-none">{tool.label}</p>
                     </div>
                     <ArrowUpRight size={14} className="text-slate-200 group-hover:text-slate-400" />
@@ -2289,8 +2290,8 @@ export function Settings() {
               </div>
 
                <div className="grid grid-cols-1 gap-2 pt-2">
-                <div className="p-4 bg-red-50/50 border border-red-100 rounded-md">
-                   <h5 className="text-[10px] font-bold text-red-800 uppercase tracking-widest mb-3 flex items-center gap-2">
+                <div className="p-4 bg-rose-50/50 border border-rose-100 rounded-md">
+                   <h5 className="text-[10px] font-bold text-rose-800 uppercase tracking-widest mb-3 flex items-center gap-2">
                      <Trash2 size={12} />
                      Exclusão Definitiva (Zerar Módulos)
                    </h5>
@@ -2305,7 +2306,7 @@ export function Settings() {
                         key={mod.id}
                         onClick={() => handleClearModule(mod.id, mod.label)}
                         title={`Excluir definitivamente todos os registros de ${mod.label}`}
-                        className="px-3 py-1.5 bg-white border border-red-200 text-red-600 rounded text-[9px] font-bold uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all shadow-sm"
+                        className={cn(SYS_BTN.delete, "px-3 py-1.5 rounded text-[9px] font-bold uppercase tracking-widest")}
                       >
                         {mod.label}
                       </button>
@@ -2327,7 +2328,7 @@ export function Settings() {
             <div className="p-8 text-center space-y-4">
               <div className={cn(
                 "w-20 h-20 rounded-full mx-auto flex items-center justify-center animate-bounce",
-                showConfirmModal.type === 'danger' ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-600"
+                showConfirmModal.type === 'danger' ? "bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-600"
               )}>
                 <AlertTriangle size={40} />
               </div>
@@ -2347,8 +2348,8 @@ export function Settings() {
                   disabled={loading}
                   title="Confirmar e executar a operação em massa"
                   className={cn(
-                    "w-full py-4 rounded-2xl font-black uppercase tracking-widest text-sm shadow-xl transition-all active:scale-95 flex items-center justify-center gap-3",
-                    showConfirmModal.type === 'danger' ? "bg-red-600 text-white hover:bg-red-700" : "bg-blue-600 text-white hover:bg-blue-700"
+                    "w-full py-4 rounded-2xl font-black uppercase tracking-widest text-sm flex items-center justify-center gap-3",
+                    showConfirmModal.type === 'danger' ? SYS_BTN.deleteConfirm : SYS_BTN.save
                   )}
                 >
                   {loading ? <Loader2 size={20} className="animate-spin" /> : <Trash2 size={20} />}
@@ -2358,7 +2359,7 @@ export function Settings() {
                   onClick={() => setShowConfirmModal(prev => ({ ...prev, show: false }))}
                   disabled={loading}
                   title="Cancelar operação e fechar janela"
-                  className="w-full py-4 bg-slate-50 text-slate-400 rounded-2xl font-black uppercase tracking-widest text-sm hover:bg-slate-100 transition-all"
+                  className={cn(SYS_BTN.cancel, "w-full py-4 rounded-2xl font-black uppercase tracking-widest text-sm")}
                 >
                   Cancelar
                 </button>

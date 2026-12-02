@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Calendar, Eye, EyeOff, Repeat, CalendarDays } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { getAllAcademicSchedulePeriods, formatDateBR, SchedulePeriod } from '../../lib/academicUtils';
+import { cn } from '../../lib/utils';
+import { SYS_BTN } from '../../lib/buttonStyles';
 
 interface AcademicScheduleSplashProps {
   settings: any;
@@ -128,7 +130,7 @@ export function AcademicScheduleSplash({
                     title={`Exibir cronograma de ${p.label}`}
                     className={`h-[26px] px-2.5 rounded-md text-[10px] font-bold tracking-wide transition-all cursor-pointer whitespace-nowrap ${
                       isActive 
-                        ? 'bg-teal-600 text-white shadow-2xs' 
+                        ? 'bg-slate-800 text-white shadow-2xs' 
                         : 'text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
                     }`}
                   >
@@ -148,10 +150,10 @@ export function AcademicScheduleSplash({
             <button
               type="button"
               onClick={onOpenDaysReport}
-              className="h-[34px] flex items-center gap-1.5 px-3 bg-teal-50 hover:bg-teal-100 text-teal-800 hover:text-teal-950 border border-teal-200 rounded-lg text-[10px] font-bold tracking-wide transition-all cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+              className={cn(SYS_BTN.doc, "h-[34px] px-3 text-[10px] font-bold tracking-wide whitespace-nowrap shrink-0")}
               title="Abrir relatório de dias e meses de aula"
             >
-              <CalendarDays size={13} className="text-teal-700 shrink-0" />
+              <CalendarDays size={13} className="text-slate-600 shrink-0" />
               <span className="hidden sm:inline">Dias e Meses de Aula</span>
               <span className="inline sm:hidden">Dias de Aula</span>
             </button>
@@ -172,7 +174,7 @@ export function AcademicScheduleSplash({
               </>
             ) : (
               <>
-                <Eye size={13} className="text-teal-700 shrink-0" />
+                <Eye size={13} className="text-slate-600 shrink-0" />
                 <span className="hidden sm:inline">Visualizar Cronograma</span>
                 <span className="inline sm:hidden">Ver Datas</span>
               </>

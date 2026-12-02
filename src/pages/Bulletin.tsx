@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Student, Class, Subject, AcademicParameters } from '../types';
 import { cn, filterStudentsForClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, matchesStudentSearch, calculateStudentSearchRank, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { fetchAll, fetchQuery } from '../lib/database';
 import { supabase, fetchWithTimeout, isSupabaseConfigured } from '../lib/supabase';
 import { getClassSchoolDays, getScheduledDaysByMonth, getSubjectTotalClassDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
@@ -1426,7 +1427,7 @@ export function Bulletin() {
                     onClick={handlePrint}
                     disabled={loadingClassData}
                     title={viewMode === 'student' ? 'Imprimir boletim individual do aluno selecionado' : 'Imprimir quadro resumido de rendimento da turma'}
-                    className="flex-1 min-w-[92px] py-2 px-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className={cn(SYS_BTN.printPrimary, "flex-1 min-w-[92px] py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap")}
                   >
                     <Printer size={14} />
                     Imprimir
@@ -1437,7 +1438,7 @@ export function Bulletin() {
                       onClick={() => exportIndividualPDF(activeStudentReport)}
                       disabled={exportingPDF || loadingClassData || !activeStudentReport}
                       title="Gerar e baixar o Boletim Individual em arquivo PDF"
-                      className="flex-1 min-w-[100px] py-2 px-3 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                      className={cn(SYS_BTN.doc, "flex-1 min-w-[100px] py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap")}
                     >
                       {exportingPDF ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                       {exportingPDF ? 'Gerando...' : 'Baixar PDF'}
@@ -1449,7 +1450,7 @@ export function Bulletin() {
                         onClick={exportClassSummaryPDF}
                         disabled={exportingPDF || loadingClassData || sortedReports.length === 0}
                         title="Baixar o quadro resumido da turma em PDF"
-                        className="flex-1 min-w-[80px] py-2 px-2.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                        className={cn(SYS_BTN.doc, "flex-1 min-w-[80px] py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap")}
                       >
                         {exportingPDF ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                         PDF
@@ -1459,7 +1460,7 @@ export function Bulletin() {
                         onClick={exportAllClassBulletinsPDF}
                         disabled={exportingPDF || loadingClassData || studentReports.length === 0}
                         title="Gerar PDF único com todos os boletins individuais da turma"
-                        className="flex-1 min-w-[92px] py-2 px-2.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                        className={cn(SYS_BTN.doc, "flex-1 min-w-[92px] py-2 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 whitespace-nowrap")}
                       >
                         {exportingPDF ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
                         Lote PDF

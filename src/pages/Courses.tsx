@@ -42,6 +42,7 @@ import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId, getUnitName } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { cn, detectCourseFromClass, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 const WEEK_DAYS = [
   'Segunda-feira',
@@ -1001,7 +1002,7 @@ export function Courses() {
                     id={`edit-course-btn-${course.id}`}
                     onClick={() => handleOpenEdit(course)}
                     title={`Editar dados do curso ${course.name}`}
-                    className="flex items-center gap-1.5 px-3 py-1 bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-colors shadow-2xs"
+                    className={cn("flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold", SYS_BTN.editSoft)}
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                     Editar
@@ -1010,7 +1011,7 @@ export function Courses() {
                     <button
                       id={`delete-course-btn-${course.id}`}
                       onClick={() => handleRequestDelete(course)}
-                      className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors"
+                      className={cn("p-1.5 rounded-lg", SYS_BTN.delete)}
                       title="Excluir curso"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1154,10 +1155,10 @@ export function Courses() {
                             <span>Matriz</span>
                           </div>
                         ) : (
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => handleOpenEdit(course)}
-                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent hover:border-slate-200 rounded-xs"
+                              className={cn("p-1.5 rounded-lg", SYS_BTN.editSoft)}
                               title="Editar curso"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -1165,7 +1166,7 @@ export function Courses() {
                             {canDelete && (
                               <button
                                 onClick={() => handleRequestDelete(course)}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-xs"
+                                className={cn("p-1.5 rounded-lg", SYS_BTN.delete)}
                                 title="Excluir curso"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1215,7 +1216,7 @@ export function Courses() {
             id="refresh-courses-btn"
             onClick={loadData}
             disabled={loading}
-            className="p-2 bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-sm"
+            className={cn("p-2 rounded-lg", SYS_BTN.doc)}
             title="Recarregar catálogo"
           >
             <RotateCcw className={cn("w-4 h-4", loading && "animate-spin text-slate-400")} />
@@ -1231,7 +1232,7 @@ export function Courses() {
               }
               navigate(`/cadastros-relatorios?${params.toString()}`);
             }}
-            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
+            className={cn("flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider", SYS_BTN.doc)}
             title="Imprimir Listagem Geral de Cursos com os filtros atuais"
           >
             <Printer className="w-4 h-4 text-slate-600" />
@@ -1242,7 +1243,7 @@ export function Courses() {
               id="create-course-btn"
               onClick={handleOpenCreate}
               title="Cadastrar um novo curso acadêmico no catálogo"
-              className="flex items-center gap-2 px-4 py-2 bg-slate-900 text-white hover:bg-slate-800 text-xs font-bold uppercase tracking-wider transition-colors shadow-sm"
+              className={cn("flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider", SYS_BTN.new)}
             >
               <Plus className="w-4 h-4" />
               Novo Curso
@@ -1771,7 +1772,7 @@ export function Courses() {
                   onClick={() => setShowModal(false)}
                   disabled={isSaving}
                   title="Cancelar e fechar janela"
-                  className="px-4 py-2 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer"
+                  className={cn("px-4 py-2 rounded-lg text-xs font-semibold", SYS_BTN.cancel)}
                 >
                   Cancelar
                 </button>
@@ -1779,7 +1780,7 @@ export function Courses() {
                   type="submit"
                   disabled={isSaving}
                   title="Salvar cadastro do curso"
-                  className="flex items-center gap-1.5 px-5 py-2 bg-slate-900 text-white hover:bg-slate-800 text-xs font-bold transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
+                  className={cn("flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-bold", SYS_BTN.save)}
                 >
                   <Save className="w-3.5 h-3.5" />
                   {isSaving ? 'Salvando...' : 'Salvar'}
@@ -2407,7 +2408,7 @@ export function Courses() {
                     onClick={() => handleInactivateFromModal(courseSecurityModal.course)}
                     disabled={isProcessingSecurityAction}
                     title="Inativar este curso mantendo o histórico de turmas e alunos intacto"
-                    className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                    className="flex-1 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs uppercase tracking-wider transition-colors shadow-xs cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
                   >
                     <Power className="w-3.5 h-3.5" />
                     <span>{isProcessingSecurityAction ? 'Processando...' : 'Inativar Curso (Recomendado)'}</span>
@@ -2419,7 +2420,7 @@ export function Courses() {
                       navigate('/classes');
                     }}
                     title="Abrir tela de Turmas para gerenciar as turmas vinculadas"
-                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border border-slate-200 cursor-pointer"
+                    className={cn("px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider", SYS_BTN.doc)}
                   >
                     Ver Turmas
                   </button>
@@ -2427,7 +2428,7 @@ export function Courses() {
                     type="button"
                     onClick={() => setCourseSecurityModal(null)}
                     title="Fechar aviso de segurança"
-                    className="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-600 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border border-slate-300 cursor-pointer"
+                    className={cn("px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider", SYS_BTN.cancel)}
                   >
                     Fechar
                   </button>
@@ -2475,7 +2476,7 @@ export function Courses() {
                     onClick={() => setCourseSecurityModal(null)}
                     disabled={isProcessingSecurityAction}
                     title="Cancelar e manter o curso no catálogo"
-                    className="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border border-slate-200 cursor-pointer disabled:opacity-50"
+                    className={cn("flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider", SYS_BTN.cancel)}
                   >
                     Cancelar
                   </button>
@@ -2484,7 +2485,7 @@ export function Courses() {
                     onClick={() => handleDelete(courseSecurityModal.course.id)}
                     disabled={isProcessingSecurityAction}
                     title="Confirmar exclusão definitiva do curso"
-                    className="flex-1 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer disabled:opacity-50"
+                    className={cn("flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider", SYS_BTN.deleteConfirm)}
                   >
                     {isProcessingSecurityAction ? 'Excluindo...' : 'Confirmar Exclusão'}
                   </button>

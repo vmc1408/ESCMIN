@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { fetchAll } from '../lib/database';
 import { formatCurrency, cn, normalizeClass } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface FinancialSettingsTabProps {
@@ -561,7 +562,7 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
               <h3 className="text-lg font-black text-slate-900 tracking-tight">
                 Valores Padrão de Contribuição e Mensalidades
               </h3>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
                 Vigência por Competência
               </span>
             </div>
@@ -576,7 +577,7 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
           title="Salvar todas as definições e valores financeiros"
           onClick={() => handleSave()}
           disabled={saving}
-          className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-black flex items-center gap-2 transition-all shadow-xs active:scale-95 text-xs uppercase tracking-wider shrink-0 cursor-pointer self-start sm:self-center"
+          className={cn(SYS_BTN.save, "px-5 py-2.5 rounded-xl font-black flex items-center gap-2 text-xs uppercase tracking-wider shrink-0 self-start sm:self-center")}
         >
           {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
           <span>{saving ? 'Gravando...' : 'Salvar Alterações'}</span>
@@ -584,13 +585,13 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
       </div>
 
       {/* Banner Informativo de Propagação */}
-      <div className="bg-emerald-50/70 border border-emerald-200/90 rounded-2xl p-4 text-xs text-emerald-950 flex items-start gap-3">
-        <ShieldCheck size={18} className="text-emerald-700 shrink-0 mt-0.5" />
+      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs text-slate-700 flex items-start gap-3">
+        <ShieldCheck size={18} className="text-blue-600 shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <p className="font-bold text-emerald-900">
+          <p className="font-bold text-slate-900">
             Propagação Cronológica e Hierarquia de Valores
           </p>
-          <p className="text-emerald-800/90 leading-relaxed">
+          <p className="text-slate-600 leading-relaxed">
             Cada parcela (ex.: <strong>02/2027</strong> vs <strong>03/2027</strong>) utiliza a regra mais recente vigente até aquele mês respeitando a prioridade: <strong>Turma &gt; Disciplina &gt; Curso &gt; Vigência Geral (Mês/Ano) &gt; Base Global</strong>. Reajustes futuros ou no meio do ano não alteram meses anteriores.
           </p>
         </div>
@@ -980,7 +981,7 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
             type="button"
             title="Adicionar valor ou reajuste diferenciado para turma, disciplina ou curso"
             onClick={handleOpenAddFeeModal}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
+            className={cn(SYS_BTN.new, "px-3.5 py-2 rounded-xl text-xs font-bold")}
           >
             <Plus size={14} />
             <span>Adicionar Novo Valor / Reajuste</span>
@@ -1549,7 +1550,7 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
                 type="button"
                 title="Cancelar e fechar janela"
                 onClick={() => setShowAddFeeModal(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold rounded-xl")}
               >
                 Cancelar
               </button>
@@ -1558,7 +1559,7 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
                 title="Confirmar atribuição do valor específico selecionado"
                 onClick={handleAddFee}
                 disabled={feeTargetType === 'class' ? !selectedClassId : feeTargetType === 'subject' ? !selectedSubjectId : !selectedCourseId}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                className={cn(SYS_BTN.save, "px-4 py-2 rounded-xl text-xs font-bold")}
               >
                 Atribuir Mensalidade
               </button>
@@ -1588,7 +1589,7 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
             type="button"
             title="Abrir o script SQL financeiro na aba Base de Dados"
             onClick={() => onOpenDatabaseTab('financial')}
-            className="px-4 py-2 bg-white hover:bg-slate-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition-all shadow-2xs shrink-0 flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+            className={cn(SYS_BTN.doc, "px-4 py-2 rounded-xl text-xs font-bold shrink-0 self-start sm:self-auto")}
           >
             <span>Ver Script na Base de Dados</span>
             <ArrowUpRight size={14} />
@@ -1603,7 +1604,7 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
           title="Salvar e propagar configurações financeiras para todo o sistema"
           onClick={() => handleSave()}
           disabled={saving}
-          className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-black flex items-center gap-2 transition-all shadow-md active:scale-95 text-xs uppercase tracking-wider cursor-pointer"
+          className={cn(SYS_BTN.save, "px-6 py-3 rounded-xl font-black text-xs uppercase tracking-wider")}
         >
           {saving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
           <span>{saving ? 'Gravando Configurações...' : 'Salvar Configurações Financeiras'}</span>

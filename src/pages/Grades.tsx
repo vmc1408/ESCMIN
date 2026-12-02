@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Student, Class, Subject, AcademicParameters, Assessment, Teacher } from '../types';
 import { cn, formatSubjectDisplayName, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, deleteData, fetchQuery, saveBatch } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
@@ -1193,7 +1194,7 @@ export function Grades() {
                   type="button"
                   onClick={handleFinalPrint}
                   title="Imprimir pauta consolidada com o resultado final dos alunos"
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 text-white rounded-lg text-xs font-semibold hover:bg-slate-900 transition-colors cursor-pointer whitespace-nowrap"
+                  className={cn(SYS_BTN.printPrimary, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
                 >
                   <Printer size={14} />
                   Imprimir
@@ -1205,7 +1206,7 @@ export function Grades() {
                   type="button"
                   onClick={handleClearAll}
                   title="Limpar todas as notas digitadas na tela atual"
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-white text-red-600 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className={cn(SYS_BTN.delete, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
                 >
                   <Eraser size={14} />
                   Limpar Tudo
@@ -1214,7 +1215,7 @@ export function Grades() {
                   type="button"
                   onClick={handlePrint}
                   title="Imprimir pauta de notas da avaliação selecionada"
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-white text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className={cn(SYS_BTN.doc, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
                 >
                   <Printer size={14} />
                   Imprimir
@@ -1224,7 +1225,7 @@ export function Grades() {
                   disabled={saving}
                   onClick={saveGrades}
                   title="Gravar todas as notas lançadas nesta avaliação"
-                  className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                  className={cn(SYS_BTN.save, "px-4 py-2 text-xs font-semibold whitespace-nowrap")}
                 >
                   {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                   Salvar Notas
@@ -1303,14 +1304,14 @@ export function Grades() {
                 <button
                   type="button"
                   onClick={() => setClearAllConfirm(false)}
-                  className="flex-1 py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                  className={cn(SYS_BTN.cancel, "flex-1 py-2 px-3 text-xs font-semibold")}
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={confirmClearAll}
-                  className="flex-1 py-2 px-3 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                  className={cn(SYS_BTN.deleteConfirm, "flex-1 py-2 px-3 text-xs font-semibold")}
                 >
                   Limpar Tudo
                 </button>
@@ -1428,7 +1429,7 @@ export function Grades() {
                   sessionStorage.setItem('assessments_redirect', JSON.stringify({ classId: selectedClass, subjectId: selectedSubject }));
                   navigate('/assessments');
                 }}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                className={cn(SYS_BTN.new, "px-4 py-2 text-xs font-semibold mx-auto")}
               >
                 Cadastrar Avaliação
               </button>

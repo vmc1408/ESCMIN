@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { CalendarEvent, InstitutionSettings } from '../../types';
 import { CalendarDays, Calendar, Printer } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { SYS_BTN } from '../../lib/buttonStyles';
 
 interface DayMonthClassReportProps {
   events: CalendarEvent[];
@@ -186,7 +187,7 @@ export function DayMonthClassReport({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b-2 border-slate-800">
         <div>
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-teal-600 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block" />
             <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-slate-900">
               Cronograma: Dias e Meses de Aula ({currentYear})
             </h2>
@@ -197,8 +198,8 @@ export function DayMonthClassReport({
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="bg-[#0F2A30] text-white px-3.5 py-1.5 rounded-lg flex items-center gap-2 shadow-xs">
-            <span className="text-[9px] font-bold text-teal-200 uppercase tracking-widest">Total no Ano:</span>
+          <div className="bg-slate-800 text-white px-3.5 py-1.5 rounded-lg flex items-center gap-2 shadow-xs">
+            <span className="text-[9px] font-bold text-slate-300 uppercase tracking-widest">Total no Ano:</span>
             <span className="text-sm font-black text-white leading-none">
               {totalAnnualAllWeekdays} {totalAnnualAllWeekdays === 1 ? 'Dia Letivo' : 'Dias Letivos'}
             </span>
@@ -208,7 +209,7 @@ export function DayMonthClassReport({
             <button
               type="button"
               onClick={onPrint}
-              className="print:hidden flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold transition-all cursor-pointer shadow-xs"
+              className={cn(SYS_BTN.printPrimary, "print:hidden px-3 py-1.5 text-xs font-bold")}
               title="Imprimir este relatório no padrão A4"
             >
               <Printer size={14} />
@@ -228,7 +229,7 @@ export function DayMonthClassReport({
             className={cn(
               "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer",
               effectiveVariant === 'consolidated'
-                ? "bg-[#0F2A30] text-white shadow-xs"
+                ? "bg-slate-800 text-white shadow-xs"
                 : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
             )}
           >
@@ -242,7 +243,7 @@ export function DayMonthClassReport({
             className={cn(
               "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer",
               effectiveVariant === 'detailed'
-                ? "bg-[#0F2A30] text-white shadow-xs"
+                ? "bg-slate-800 text-white shadow-xs"
                 : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
             )}
           >
@@ -459,9 +460,9 @@ export function DayMonthClassReport({
       )}
 
       {/* 3. RESUMO GERAL CONSOLIDADO NO FINAL DO RELATÓRIO */}
-      <div className="avoid-break bg-[#0F2A30] text-white p-4 sm:p-5 rounded-lg shadow-md flex flex-wrap items-center justify-between gap-4">
+      <div className="avoid-break bg-slate-800 text-white p-4 sm:p-5 rounded-lg shadow-md flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-teal-200 block mb-1">
+          <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-300 block mb-1">
             Consolidação do Ano Letivo {currentYear}
           </span>
           <h4 className="text-sm sm:text-base font-black uppercase tracking-wider text-white">
@@ -474,7 +475,7 @@ export function DayMonthClassReport({
             <span className="text-2xl sm:text-3xl font-black text-white tracking-tight tabular-nums">
               {totalAnnualAllWeekdays}
             </span>
-            <span className="text-[10px] font-bold text-teal-200 uppercase tracking-widest block">
+            <span className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block">
               Dias de Aula no Ano
             </span>
           </div>

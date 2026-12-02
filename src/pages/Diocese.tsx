@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { fetchAll, saveData, deleteData, getInstitutionSettings } from '../lib/database';
 import { cn, maskCEP, maskPhone, maskDate, formatDateForDisplay, parseDateToDB } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { fetchAddressByCEP } from '../lib/cepUtils';
 import { motion, AnimatePresence } from 'motion/react';
 import { Parish, Foraria, ClergyLeity, ClergyRole, InstitutionSettings } from '../types';
@@ -1446,7 +1447,7 @@ export function Diocese() {
         <button
           onClick={handleAddNew}
           title="Adicionar um novo cadastro na aba selecionada"
-          className="w-full md:w-auto px-5 py-2.5 bg-blue-600 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-blue-700 active:scale-95 transition-all shadow-sm flex items-center justify-center gap-3"
+          className={cn(SYS_BTN.new, "w-full md:w-auto px-5 py-2.5 text-[10px] font-bold uppercase tracking-widest gap-3")}
         >
           <Plus size={16} />
           Novo Cadastro
@@ -1824,9 +1825,9 @@ export function Diocese() {
                   </div>
 
                   <div className="flex items-center gap-2 md:opacity-0 group-hover:opacity-100 transition-all shrink-0 mt-4 md:mt-0">
-                    <button onClick={() => handleView(item)} title={`Visualizar ficha de ${item.name}`} className="p-2 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-all"><Eye size={18} /></button>
-                    <button onClick={() => handleEdit(item)} title={`Editar cadastro de ${item.name}`} className="p-2 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-all"><Edit2 size={18} /></button>
-                    <button onClick={() => handleDeleteClick(item)} title={`Excluir cadastro de ${item.name}`} className="p-2 text-slate-400 hover:text-red-600 hover:bg-slate-100 rounded-lg transition-all"><Trash2 size={18} /></button>
+                    <button onClick={() => handleView(item)} title={`Visualizar ficha de ${item.name}`} className={cn(SYS_BTN.doc, "p-2")}><Eye size={16} /></button>
+                    <button onClick={() => handleEdit(item)} title={`Editar cadastro de ${item.name}`} className={cn(SYS_BTN.editSoft, "p-2")}><Edit2 size={16} /></button>
+                    <button onClick={() => handleDeleteClick(item)} title={`Excluir cadastro de ${item.name}`} className={cn(SYS_BTN.delete, "p-2")}><Trash2 size={16} /></button>
                   </div>
                 </div>
               </div>
@@ -2044,7 +2045,7 @@ export function Diocese() {
                                     type="button"
                                     onClick={() => { setActiveTab('clergy'); handleEdit(m); }}
                                     title="Editar cadastro deste membro"
-                                    className="p-1 text-slate-300 hover:text-blue-600 hover:bg-slate-50 rounded opacity-0 group-hover/item:opacity-100 transition-all"
+                                    className={cn(SYS_BTN.editSoft, "p-1.5 opacity-0 group-hover/item:opacity-100")}
                                   >
                                     <Edit2 size={14} />
                                   </button>
@@ -2419,7 +2420,7 @@ export function Diocese() {
                       type="button"
                       title="Cancelar edição e fechar formulário"
                       onClick={() => setIsEditing(false)}
-                      className="flex-1 px-4 py-2.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-bold uppercase tracking-widest hover:bg-slate-200 transition-all"
+                      className={cn(SYS_BTN.cancel, "flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-widest")}
                     >
                       Cancelar
                     </button>
@@ -2427,7 +2428,7 @@ export function Diocese() {
                       type="submit"
                       disabled={loading}
                       title="Salvar registro cadastrado"
-                      className="flex-[2] px-4 py-2.5 bg-blue-600 text-white rounded-lg text-xs font-bold uppercase tracking-widest hover:bg-blue-700 transition-all shadow-sm flex items-center justify-center gap-2"
+                      className={cn(SYS_BTN.save, "flex-[2] px-4 py-2.5 text-xs font-bold uppercase tracking-widest")}
                     >
                       {loading ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                       Salvar Registro
@@ -2845,7 +2846,7 @@ export function Diocese() {
                 <button 
                   onClick={() => setIsViewing(false)}
                   title="Fechar ficha detalhada"
-                  className="px-5 py-2.5 text-slate-600 font-bold text-xs uppercase tracking-wider hover:bg-slate-200/60 rounded-lg transition-all"
+                  className={cn(SYS_BTN.cancel, "px-5 py-2.5 text-xs font-bold uppercase tracking-wider")}
                 >
                   Fechar
                 </button>
@@ -2855,7 +2856,7 @@ export function Diocese() {
                     handleEdit(selectedItem);
                   }}
                   title="Abrir este registro para edição"
-                  className="px-5 py-2.5 bg-blue-600 text-white font-bold text-xs uppercase tracking-wider rounded-lg shadow-sm hover:bg-blue-700 transition-all flex items-center gap-2"
+                  className={cn(SYS_BTN.edit, "px-5 py-2.5 text-xs font-bold uppercase tracking-wider")}
                 >
                   <Edit2 size={14} />
                   Editar Registro
@@ -2891,7 +2892,7 @@ export function Diocese() {
                 <button
                   onClick={() => { setIsDeleting(false); setItemToDelete(null); }}
                   title="Cancelar exclusão e manter cadastro"
-                  className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-xs font-bold transition-all uppercase tracking-wider"
+                  className={cn(SYS_BTN.cancel, "px-6 py-2.5 text-xs font-bold uppercase tracking-wider")}
                 >
                   Cancelar
                 </button>
@@ -2899,7 +2900,7 @@ export function Diocese() {
                   onClick={handleDeleteConfirm}
                   disabled={loading}
                   title="Confirmar exclusão permanente deste cadastro"
-                  className="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-2 uppercase tracking-wider"
+                  className={cn(SYS_BTN.deleteConfirm, "px-6 py-2.5 text-xs font-bold uppercase tracking-wider")}
                 >
                   {loading ? (
                     <Loader2 size={16} className="animate-spin" />

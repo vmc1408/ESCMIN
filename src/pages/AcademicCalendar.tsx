@@ -48,6 +48,7 @@ import {
   Copy
 } from 'lucide-react';
 import { cn, maskDate, formatDateForDisplay, parseDateToDB, detectCourseFromClass } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { sanitizeAcademicSettings, normalizeClassWeekdays, getClassWeekdays, normalizeScheduleDate, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { fetchAll, saveData, saveBatch, deleteData, fetchQuery, handleDbError, fetchById, deleteQuery, getInstitutionSettings } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
@@ -2717,7 +2718,7 @@ export function AcademicCalendar() {
                     )}
                     title="Configurar dias semanais, turmas vinculadas e semestres por unidade"
                   >
-                    <Settings size={14} className={cn("shrink-0", showSettings ? "text-teal-300" : "text-slate-500")} />
+                    <Settings size={14} className={cn("shrink-0", showSettings ? "text-blue-300" : "text-slate-500")} />
                     <span className="hidden sm:inline">Parâmetros</span>
                   </button>
 
@@ -2732,12 +2733,12 @@ export function AcademicCalendar() {
                     className={cn(
                       "h-[36px] px-2.5 sm:px-3 flex items-center gap-1.5 transition-all rounded-lg text-[10px] font-bold uppercase tracking-wider active:scale-95 shadow-xs cursor-pointer whitespace-nowrap shrink-0",
                       viewMode === 'annual'
-                        ? "bg-[#0F2A30] text-white ring-2 ring-teal-500/40"
-                        : "bg-teal-600 text-white hover:bg-teal-700"
+                        ? "bg-slate-900 text-white ring-2 ring-blue-500/30"
+                        : "bg-slate-700 text-white hover:bg-slate-800"
                     )}
                     title={viewMode === 'annual' ? "Voltar ao Calendário Mensal" : "Abrir planejamento, recessos, ajustes pontuais e homologação anual"}
                   >
-                    <CalendarDays size={14} className="text-amber-300 shrink-0" />
+                    <CalendarDays size={14} className="text-blue-300 shrink-0" />
                     <span className="hidden sm:inline">{viewMode === 'annual' ? 'Voltar ao Calendário' : 'Calendário Anual'}</span>
                     <span className="inline sm:hidden">Anual</span>
                   </button>
@@ -2747,7 +2748,7 @@ export function AcademicCalendar() {
               <button 
                 onClick={() => setShowPrintOptions(true)}
                 title="Abrir centro de impressão e exportar relatórios do calendário"
-                className="h-[36px] px-2.5 sm:px-3.5 flex items-center gap-1.5 bg-slate-100 text-slate-700 rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-[#0F2A30] hover:text-white transition-all active:scale-95 border border-slate-200 cursor-pointer whitespace-nowrap shrink-0"
+                className={cn(SYS_BTN.doc, "h-[36px] px-2.5 sm:px-3.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0")}
               >
                 <Printer size={14} className="shrink-0" />
                 <span className="hidden sm:inline">Imprimir Relatórios</span>
@@ -2772,7 +2773,7 @@ export function AcademicCalendar() {
                       });
                       setIsEditing(true);
                     }}
-                    className="h-[36px] px-3 sm:px-4 flex items-center gap-1.5 bg-[#0F2A30] text-white hover:bg-[#163B42] transition-all rounded-lg text-[10px] font-bold uppercase tracking-wider active:scale-95 shadow-sm cursor-pointer whitespace-nowrap shrink-0 ml-auto sm:ml-0"
+                    className={cn(SYS_BTN.new, "h-[36px] px-3 sm:px-4 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 ml-auto sm:ml-0")}
                     title="Novo Registro"
                   >
                     <Plus size={14} className="shrink-0" />
@@ -3079,7 +3080,7 @@ export function AcademicCalendar() {
                               setShowSettings(true);
                             }}
                             title="Abrir ajustes de regras semanais e semestres para esta turma"
-                            className="h-[36px] px-4 bg-[#0F2A30] text-white rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-[#163B42] transition-all flex items-center gap-2 cursor-pointer"
+                            className={cn(SYS_BTN.doc, "h-[36px] px-4 rounded-lg text-[10px] font-bold uppercase tracking-widest flex items-center gap-2")}
                           >
                             <Settings size={14} />
                             Ajustar Regras
@@ -3392,7 +3393,7 @@ export function AcademicCalendar() {
                                         <button 
                                           onClick={() => setInspectingClassId(cls.id)}
                                           title={`Visualizar cronograma detalhado da turma ${cls.name}`}
-                                          className="px-4 py-2 bg-white text-slate-700 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-[#0F2A30] hover:text-white transition-all shadow-sm active:scale-95 border border-slate-200 cursor-pointer whitespace-nowrap"
+                                          className={cn(SYS_BTN.doc, "px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest whitespace-nowrap")}
                                         >
                                           Ver Lista
                                         </button>
@@ -3405,7 +3406,7 @@ export function AcademicCalendar() {
                                             setLastLoadedKey('custom');
                                             setShowSettings(true);
                                           }}
-                                          className="p-2 bg-slate-100 text-slate-500 rounded-lg hover:bg-[#0F2A30] hover:text-white transition-all border border-slate-200 cursor-pointer"
+                                          className={cn(SYS_BTN.doc, "p-2 rounded-lg")}
                                           title="Configurações"
                                         >
                                           <Settings2 size={16} />
@@ -4607,7 +4608,7 @@ export function AcademicCalendar() {
                     <button 
                       type="button"
                       onClick={() => handleDelete(selectedEvent.id)}
-                      className="p-2 sm:p-3 rounded-lg transition-all border bg-white text-red-500 border-red-100 hover:bg-red-50 hover:border-red-200 shadow-sm cursor-pointer"
+                      className={cn(SYS_BTN.delete, "p-2 sm:p-3")}
                       title="Excluir Lançamento"
                     >
                       <Trash2 size={16} />
@@ -4617,7 +4618,7 @@ export function AcademicCalendar() {
                     type="button"
                     onClick={() => setIsEditing(false)}
                     title="Cancelar e fechar formulário"
-                    className="flex-1 py-2 sm:py-3 px-3 bg-white border border-slate-200 text-slate-500 rounded-lg text-[9px] sm:text-[10px] font-bold uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm cursor-pointer"
+                    className={cn(SYS_BTN.cancel, "flex-1 py-2 sm:py-3 px-3 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest")}
                   >
                     Fechar
                   </button>
@@ -4628,10 +4629,9 @@ export function AcademicCalendar() {
                       disabled={isSyncing || !isFormChanged}
                       title={selectedEvent ? "Confirmar alterações no registro do calendário" : "Criar novo registro no calendário"}
                       className={cn(
-                        "flex-[2] py-2 sm:py-3 px-3 rounded-lg text-[9px] sm:text-[10px] font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 cursor-pointer",
                         (isSyncing || !isFormChanged)
-                          ? "bg-slate-300 text-slate-500 cursor-not-allowed shadow-none"
-                          : "bg-[#0F2A30] text-white hover:bg-[#163B42] shadow-xl"
+                          ? "flex-[2] py-2 sm:py-3 px-3 rounded-lg text-[9px] sm:text-[10px] font-bold uppercase tracking-widest flex items-center justify-center gap-1.5 bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
+                          : cn(SYS_BTN.save, "flex-[2] py-2 sm:py-3 px-3 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest")
                       )}
                     >
                       {isSyncing ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
@@ -5169,10 +5169,10 @@ export function AcademicCalendar() {
                                     });
                                   }}
                                   className={cn(
-                                    "font-bold py-1.5 px-3 rounded-lg text-[9px] uppercase tracking-wider transition-all border cursor-pointer shrink-0",
+                                    "font-bold py-1.5 px-3 rounded-lg text-[9px] uppercase tracking-wider shrink-0",
                                     isDayActiveInForm
-                                      ? "bg-red-50 hover:bg-red-100 text-red-600 border-red-200"
-                                      : "bg-teal-600 hover:bg-teal-700 text-white border-teal-600 shadow-md shadow-teal-100/40"
+                                      ? SYS_BTN.delete
+                                      : SYS_BTN.save
                                   )}
                                 >
                                   {isDayActiveInForm ? 'Desativar Dia' : 'Ativar Dia'}
@@ -5443,7 +5443,7 @@ export function AcademicCalendar() {
                         setSearchParams({ view: 'month' });
                       }
                     }}
-                    className="w-full sm:w-auto px-4 py-2 sm:px-5 sm:py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 hover:text-slate-900 rounded-lg text-[9px] sm:text-[10px] font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+                    className={cn(SYS_BTN.cancel, "w-full sm:w-auto px-4 py-2 sm:px-5 sm:py-2.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest")}
                   >
                     <X size={12} className="text-slate-500" />
                     Fechar Ajustes
@@ -5456,7 +5456,7 @@ export function AcademicCalendar() {
                       title="Excluir registros automáticos de dias de aula"
                       onClick={() => clearClassDays()}
                       disabled={isSyncing}
-                      className="px-3 py-2 sm:px-4 sm:py-2.5 bg-white border-2 border-red-500 hover:bg-red-50 text-red-600 rounded-lg text-[9px] sm:text-[10px] font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 shadow-sm cursor-pointer"
+                      className={cn(SYS_BTN.delete, "px-3 py-2 sm:px-4 sm:py-2.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest")}
                     >
                       <Trash2 size={12} />
                       Excluir Registros
@@ -5696,7 +5696,7 @@ export function AcademicCalendar() {
                       setShowConfirmModal(true);
                     }}
                     disabled={isSyncing}
-                    className="px-3 py-2 sm:px-5 sm:py-2.5 bg-[#0F2A30] text-white rounded-lg text-[9px] sm:text-[10px] font-bold uppercase tracking-widest hover:bg-[#163B42] transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 shadow-md shadow-slate-100 cursor-pointer"
+                    className={cn(SYS_BTN.save, "px-3 py-2 sm:px-5 sm:py-2.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest")}
                   >
                     {isSyncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                     Salvar e Atualizar Calendário
@@ -5784,7 +5784,7 @@ export function AcademicCalendar() {
                     <button 
                       title="Fechar aviso e voltar aos parâmetros"
                       onClick={() => setShowConfirmModal(false)}
-                      className="w-full py-4 bg-slate-900 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-slate-800 transition-all active:scale-95 text-center shadow-md shadow-slate-100"
+                      className={cn(SYS_BTN.save, "w-full py-4 text-[10px] font-bold uppercase tracking-widest")}
                     >
                       Entendido, Voltar
                     </button>
@@ -5796,7 +5796,7 @@ export function AcademicCalendar() {
                           setShowConfirmModal(false);
                           setIsClassDeletionMode(false);
                         }}
-                        className="py-4 bg-slate-50 text-slate-400 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-slate-100 transition-all active:scale-95"
+                        className={cn(SYS_BTN.cancel, "py-4 text-[10px] font-bold uppercase tracking-widest")}
                       >
                         Cancelar
                       </button>
@@ -5814,8 +5814,8 @@ export function AcademicCalendar() {
                           }
                         }}
                         className={cn(
-                          "py-4 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest shadow-lg transition-all active:scale-95",
-                          confirmModalConfig.type === 'danger' ? "bg-red-600 hover:bg-red-700 shadow-red-100" : "bg-slate-800 hover:bg-slate-900 shadow-none"
+                          confirmModalConfig.type === 'danger' ? SYS_BTN.deleteConfirm : SYS_BTN.save,
+                          "py-4 text-[10px] font-bold uppercase tracking-widest"
                         )}
                       >
                         Confirmar
@@ -5841,7 +5841,7 @@ export function AcademicCalendar() {
             >
               <div className="flex items-center justify-between mb-6 sm:mb-8">
                 <div className="flex items-center gap-3">
-                  <div className="p-3 bg-teal-50 text-teal-800 rounded-lg border border-teal-100">
+                  <div className="p-3 bg-slate-100 text-slate-700 rounded-lg border border-slate-200">
                     <Printer size={24} />
                   </div>
                   <div>
@@ -5880,14 +5880,14 @@ export function AcademicCalendar() {
                     className={cn(
                       "p-4 sm:p-5 rounded-lg border-2 transition-all text-left flex flex-col gap-2.5 group cursor-pointer",
                       printType === option.id 
-                        ? "bg-[#0F2A30] border-teal-500 text-white shadow-xl scale-[1.02]" 
+                        ? "bg-slate-900 border-blue-500 text-white shadow-xl scale-[1.02]" 
                         : "bg-slate-50 border-slate-100 hover:border-slate-300 text-slate-600"
                     )}
                   >
-                    <option.icon size={22} className={printType === option.id ? "text-teal-300" : "text-slate-700"} />
+                    <option.icon size={22} className={printType === option.id ? "text-blue-300" : "text-slate-700"} />
                     <div>
                       <h3 className="text-[11px] font-bold uppercase tracking-widest leading-tight">{option.title}</h3>
-                      <p className={cn("text-[8.5px] mt-1.5 font-medium leading-relaxed", printType === option.id ? "text-teal-100/85" : "text-slate-400")}>
+                      <p className={cn("text-[8.5px] mt-1.5 font-medium leading-relaxed", printType === option.id ? "text-slate-300" : "text-slate-400")}>
                         {option.desc}
                       </p>
                     </div>
@@ -5971,7 +5971,7 @@ export function AcademicCalendar() {
                       setSearchParams({ view: 'month' });
                     }
                   }}
-                  className="flex-1 py-4 px-6 bg-slate-100 text-slate-600 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-slate-200 transition-all active:scale-95 cursor-pointer"
+                  className={cn(SYS_BTN.cancel, "flex-1 py-4 px-6 text-[10px] font-bold uppercase tracking-widest")}
                 >
                   Cancelar
                 </button>
@@ -5989,7 +5989,7 @@ export function AcademicCalendar() {
                       });
                     }
                   }}
-                  className="flex-[2] py-4 px-6 bg-[#0F2A30] text-white rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-[#163B42] shadow-xl transition-all active:scale-95 disabled:opacity-50 disabled:grayscale cursor-pointer"
+                  className={cn(SYS_BTN.printPrimary, "flex-[2] py-4 px-6 text-[10px] font-bold uppercase tracking-widest disabled:grayscale")}
                 >
                   Gerar Impressão Agora
                 </button>

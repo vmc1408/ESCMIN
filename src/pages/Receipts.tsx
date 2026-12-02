@@ -32,6 +32,7 @@ import { DEFAULT_LOGO } from '../lib/default-logo';
 import { motion, AnimatePresence } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 interface Receipt {
   id: string;
@@ -743,7 +744,7 @@ export function Receipts() {
         <button 
           onClick={handleStartNewReceipt}
           title="Emitir um novo recibo de pagamento"
-          className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs uppercase tracking-widest transition-all flex items-center gap-2 active:scale-95 shadow-lg"
+          className={cn("px-6 py-2 rounded-xl font-bold text-xs uppercase tracking-widest flex items-center gap-2", SYS_BTN.new)}
         >
           <Plus size={16} /> Novo Recibo
         </button>
@@ -800,21 +801,21 @@ export function Receipts() {
                       <div className="flex items-center gap-1 print:hidden" onClick={(e) => e.stopPropagation()}>
                         <button 
                           onClick={() => handlePrintOrDownload(receipt, 'download')}
-                          className="p-2 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors"
+                          className={cn("p-2 rounded-lg", SYS_BTN.doc)}
                           title="Baixar PDF"
                         >
                           <FileDown size={16} />
                         </button>
                         <button 
                           onClick={() => handlePrintOrDownload(receipt, 'print')}
-                          className="p-2 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors"
+                          className={cn("p-2 rounded-lg", SYS_BTN.doc)}
                           title="Imprimir"
                         >
                           <Printer size={16} />
                         </button>
                         <button 
                           onClick={() => handleStartEdit(receipt)}
-                          className="p-2 hover:bg-blue-50 text-blue-600 rounded-lg transition-colors"
+                          className={cn("p-2 rounded-lg", SYS_BTN.editSoft)}
                           title="Editar"
                         >
                           <Edit2 size={16} />
@@ -822,7 +823,7 @@ export function Receipts() {
                         {canDelete && (
                           <button 
                             onClick={() => setDeleteConfirmationFor(receipt)}
-                            className="p-2 hover:bg-rose-50 text-rose-600 rounded-lg transition-colors"
+                            className={cn("p-2 rounded-lg", SYS_BTN.delete)}
                             title="Excluir"
                           >
                             <Trash2 size={16} />
@@ -908,14 +909,14 @@ export function Receipts() {
                   <button 
                     onClick={() => handlePrintOrDownload(selectedReceipt, 'download')}
                     title="Baixar arquivo PDF do recibo selecionado"
-                    className="flex-1 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                    className={cn("flex-1 py-2 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center justify-center gap-1.5", SYS_BTN.doc)}
                   >
                     <Download size={14} /> PDF
                   </button>
                   <button 
                     onClick={() => handlePrintOrDownload(selectedReceipt, 'print')}
                     title="Imprimir recibo selecionado"
-                    className="flex-1 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-1.5"
+                    className={cn("flex-1 py-2 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center justify-center gap-1.5", SYS_BTN.printPrimary)}
                   >
                     <Printer size={14} /> Imprimir
                   </button>
@@ -1259,7 +1260,7 @@ export function Receipts() {
                       tabIndex={-1}
                       title="Cancelar preenchimento e fechar formulário"
                       onClick={handleCloseForm}
-                      className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all flex items-center gap-1.5 active:scale-95 shrink-0"
+                      className={cn("px-4 py-2 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shrink-0", SYS_BTN.cancel)}
                     >
                       <X size={12} /> Cancelar
                     </button>
@@ -1272,7 +1273,7 @@ export function Receipts() {
                         disabled={isSaving}
                         title="Salvar recibo sem imprimir agora"
                         onClick={() => handleSaveReceipt(null, 'save')}
-                        className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50 shrink-0"
+                        className={cn("px-4 py-2 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shrink-0", SYS_BTN.save)}
                       >
                         {isSaving ? <Loader2 className="animate-spin" size={12} /> : <><Save size={12} /> Salvar</>}
                       </button>
@@ -1284,7 +1285,7 @@ export function Receipts() {
                         disabled={isSaving}
                         title="Salvar recibo e abrir impressão imediatamente"
                         onClick={() => handleSaveReceipt(null, 'print')}
-                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all flex items-center gap-1.5 active:scale-95 disabled:opacity-50 shadow-md shadow-blue-600/10 shrink-0"
+                        className={cn("px-4 py-2 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center gap-1.5 shrink-0", SYS_BTN.printPrimary)}
                       >
                         {isSaving ? <Loader2 className="animate-spin" size={12} /> : <><Printer size={12} /> Imprimir</>}
                       </button>
@@ -1409,14 +1410,14 @@ export function Receipts() {
                     setEnteredPin('');
                     setPinError('');
                   }}
-                  className="py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all cursor-pointer"
+                  className={cn("py-3 rounded-xl font-bold text-[10px] uppercase tracking-widest", SYS_BTN.cancel)}
                 >
                   Cancelar
                 </button>
                 <button 
                   title="Confirmar exclusão permanente deste recibo"
                   onClick={() => handleDeleteReceipt(deleteConfirmationFor.id)}
-                  className="py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all active:scale-95 shadow-lg shadow-rose-600/10 cursor-pointer"
+                  className={cn("py-3 rounded-xl font-bold text-[10px] uppercase tracking-widest", SYS_BTN.deleteConfirm)}
                 >
                   Excluir
                 </button>
@@ -1512,7 +1513,7 @@ export function Receipts() {
                 <button 
                   title="Cancelar seleção de vias"
                   onClick={() => setCopiesModal({ isOpen: false, receipt: null, action: 'download' })}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[10px] uppercase tracking-widest transition-all"
+                  className={cn("flex-1 py-2.5 rounded-xl font-bold text-[10px] uppercase tracking-widest", SYS_BTN.cancel)}
                 >
                   Cancelar
                 </button>

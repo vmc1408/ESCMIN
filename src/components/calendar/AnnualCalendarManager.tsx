@@ -62,6 +62,7 @@ import {
   WEEKDAY_SHORT_BR
 } from '../../services/annualCalendarEngine';
 import { cn } from '../../lib/utils';
+import { SYS_BTN } from '../../lib/buttonStyles';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUnits } from '../../contexts/UnitContext';
 import { fetchAll, fetchById, fetchQuery, getInstitutionSettings } from '../../lib/database';
@@ -794,7 +795,7 @@ export function AnnualCalendarManager({
         {/* 1. TOPO: Identificação e Seletor de Ano Letivo & Unidade */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 bg-teal-600 text-white rounded-xl flex items-center justify-center shadow-xs shrink-0">
+          <div className="w-11 h-11 bg-slate-800 text-white rounded-xl flex items-center justify-center shadow-xs shrink-0">
             <CalendarDays size={22} />
           </div>
           <div className="min-w-0">
@@ -878,9 +879,9 @@ export function AnnualCalendarManager({
               type="button"
               onClick={handleSyncFromParameters}
               title="Puxar dias da semana, semestres e turmas atuais dos Parâmetros sem apagar recessos"
-              className="flex items-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-xl text-xs font-semibold shadow-2xs transition-all cursor-pointer"
+              className={cn(SYS_BTN.doc, "px-3 py-2 rounded-xl text-xs font-semibold")}
             >
-              <RefreshCw size={14} className="text-teal-700" />
+              <RefreshCw size={14} className="text-slate-600" />
               <span>Puxar dos Parâmetros</span>
             </button>
           )}
@@ -1194,7 +1195,7 @@ export function AnnualCalendarManager({
                         className={cn(
                           "px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5",
                           isSelected
-                            ? "bg-teal-600 text-white border-teal-700 shadow-2xs"
+                            ? "bg-slate-800 text-white border-slate-900 shadow-2xs"
                             : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
                         )}
                       >
@@ -1231,7 +1232,7 @@ export function AnnualCalendarManager({
                               <span className="text-xs font-bold text-slate-900">
                                 {WEEKDAY_NAMES_BR[day]}
                               </span>
-                              <span className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                              <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
                                 {selectedIds.length} {selectedIds.length === 1 ? 'turma selecionada' : 'turmas selecionadas'}
                               </span>
                             </div>
@@ -1248,13 +1249,13 @@ export function AnnualCalendarManager({
                                     className={cn(
                                       "px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer inline-flex items-center gap-1.5",
                                       isChecked
-                                        ? "bg-[#0F2A30] text-white border-[#0F2A30] shadow-2xs"
+                                        ? "bg-slate-800 text-white border-slate-900 shadow-2xs"
                                         : isNativeDay
-                                          ? "bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100"
+                                          ? "bg-blue-50 text-blue-900 border-blue-200 hover:bg-blue-100"
                                           : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                                     )}
                                   >
-                                    {isChecked && <Check size={11} className="text-teal-300" />}
+                                    {isChecked && <Check size={11} className="text-blue-300" />}
                                     <span>{cls.name}</span>
                                   </button>
                                 );
@@ -1422,7 +1423,7 @@ export function AnnualCalendarManager({
                 type="button"
                 onClick={handleAddRecess}
                 title="Adicionar novo intervalo de recesso, férias ou suspensão de aulas"
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                className={cn(SYS_BTN.new, "px-3 py-1.5 rounded-xl text-xs font-bold")}
               >
                 <Plus size={13} />
                 <span>Adicionar Intervalo</span>
@@ -1542,7 +1543,7 @@ export function AnnualCalendarManager({
                   type="button"
                   onClick={handleStartAddHoliday}
                   title="Cadastrar manualmente um feriado ou data sem aula"
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                  className={cn(SYS_BTN.new, "px-3 py-1.5 rounded-xl text-xs font-bold")}
                 >
                   <Plus size={13} />
                   <span>Adicionar Feriado / Data Sem Aula</span>
@@ -1627,13 +1628,13 @@ export function AnnualCalendarManager({
       </div>
 
       {/* 3. BARRA DE EXECUÇÃO: Ação "Gerar Calendário Anual" */}
-      <div className="bg-gradient-to-r from-[#0F2A30] via-[#133840] to-[#0F2A30] text-white rounded-2xl p-4 sm:p-5 shadow-sm border border-teal-800/50 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-800 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h4 className="text-sm font-bold flex items-center gap-2">
-            <Sparkles size={16} className="text-amber-400" />
+            <Sparkles size={16} className="text-blue-400" />
             <span>Processar Regras e Gerar Calendário de {targetYear}</span>
           </h4>
-          <p className="text-xs text-slate-200 mt-0.5">
+          <p className="text-xs text-slate-300 mt-0.5">
             O motor cruzará os períodos ativos, feriados, recessos e os dias da semana para gerar todos os dias letivos.
           </p>
 
@@ -1643,7 +1644,7 @@ export function AnnualCalendarManager({
               checked={preserveOverrides}
               onChange={(e) => setPreserveOverrides(e.target.checked)}
               title="Manter os ajustes manuais já cadastrados ao regenerar o calendário"
-              className="rounded text-teal-500 focus:ring-0 cursor-pointer"
+              className="rounded text-blue-500 focus:ring-0 cursor-pointer"
             />
             <span>Preservar ajustes manuais anteriores durante a regeneração</span>
           </label>
@@ -1666,7 +1667,7 @@ export function AnnualCalendarManager({
             onClick={handleGenerate}
             disabled={!validation.isValid}
             title="Processar regras e gerar a prévia completa do calendário anual"
-            className="px-6 py-3 bg-teal-500 hover:bg-teal-400 disabled:opacity-50 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-md transition-all cursor-pointer flex items-center gap-2 active:scale-95 shrink-0"
+            className={cn(SYS_BTN.new, "px-6 py-3 rounded-xl text-xs font-bold uppercase tracking-wider shrink-0")}
           >
             <Sparkles size={15} />
             <span>Gerar Calendário Anual</span>
@@ -1728,7 +1729,7 @@ export function AnnualCalendarManager({
                   onClick={() => setShowConfirmPublish(true)}
                   disabled={isSaving}
                   title="Publicar oficialmente este calendário para todo o sistema"
-                  className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                  className={cn(SYS_BTN.save, "px-4 py-2 rounded-xl text-xs font-bold")}
                 >
                   <Check size={14} />
                   <span>Publicar Oficialmente</span>
@@ -2342,7 +2343,7 @@ export function AnnualCalendarManager({
                   type="button"
                   onClick={() => setOverrideModalDate(null)}
                   title="Cancelar e fechar ajuste manual"
-                  className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  className={cn(SYS_BTN.cancel, "px-3.5 py-2 text-xs font-bold rounded-xl")}
                 >
                   Cancelar
                 </button>
@@ -2350,7 +2351,7 @@ export function AnnualCalendarManager({
                   type="button"
                   onClick={handleSaveOverride}
                   title="Salvar ajuste manual para esta data"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                  className={cn(SYS_BTN.save, "px-4 py-2 rounded-xl text-xs font-bold")}
                 >
                   Confirmar Ajuste
                 </button>
@@ -2387,7 +2388,7 @@ export function AnnualCalendarManager({
                 type="button"
                 onClick={() => setShowConfirmPublish(false)}
                 title="Cancelar publicação oficial"
-                className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                className={cn(SYS_BTN.cancel, "px-3.5 py-2 text-xs font-bold rounded-xl")}
               >
                 Cancelar
               </button>
@@ -2396,7 +2397,7 @@ export function AnnualCalendarManager({
                 onClick={() => handleSaveVersion('published')}
                 disabled={isSaving}
                 title="Confirmar e publicar este calendário oficialmente"
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                className={cn(SYS_BTN.save, "px-4 py-2 rounded-xl text-xs font-bold")}
               >
                 <Check size={14} />
                 <span>Confirmar e Publicar</span>
@@ -2598,7 +2599,7 @@ export function AnnualCalendarManager({
                 type="button"
                 onClick={() => setEditingHoliday(null)}
                 title="Cancelar edição do feriado"
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold rounded-xl")}
               >
                 Cancelar
               </button>
@@ -2606,7 +2607,7 @@ export function AnnualCalendarManager({
                 type="button"
                 onClick={handleSaveHoliday}
                 title="Salvar informações do feriado no calendário"
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                className={cn(SYS_BTN.save, "px-4 py-2 rounded-xl text-xs font-bold")}
               >
                 <Save size={14} />
                 <span>Salvar Feriado</span>
@@ -2657,7 +2658,7 @@ export function AnnualCalendarManager({
                 type="button"
                 onClick={() => setSelectiveRegenModal(null)}
                 title="Cancelar regeneração seletiva"
-                className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                className={cn(SYS_BTN.cancel, "px-3.5 py-2 text-xs font-bold rounded-xl")}
               >
                 Cancelar
               </button>
@@ -2665,7 +2666,7 @@ export function AnnualCalendarManager({
                 type="button"
                 onClick={handleExecuteSelectiveRegen}
                 title="Executar regeneração das datas deste intervalo"
-                className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
+                className={cn(SYS_BTN.save, "px-4 py-2 rounded-xl text-xs font-bold")}
               >
                 <Sparkles size={14} />
                 <span>Confirmar Regeneração</span>

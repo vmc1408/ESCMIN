@@ -20,6 +20,7 @@ import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
 import { isPeriodOverdue, isPeriodFuture, isPeriodCurrent, getStudentContributionPlan, formatContributionMonth, isFirstYearOrStarting } from '../lib/contributionRules';
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -2980,11 +2981,11 @@ export function Contributions() {
             className={cn(
               "flex-1 py-2 px-3 text-center text-xs font-bold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs",
               viewMode === 'individual'
-                ? "bg-[#007b8f] text-white ring-2 ring-cyan-600/40 shadow-md font-extrabold"
+                ? "bg-slate-800 text-white ring-2 ring-blue-600/30 shadow-md font-extrabold"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50/80 border border-slate-200/70"
             )}
           >
-            <Receipt size={15} className={viewMode === 'individual' ? "text-cyan-200" : "text-cyan-600"} />
+            <Receipt size={15} className={viewMode === 'individual' ? "text-blue-300" : "text-blue-600"} />
             <span>Lançamento de Contribuição</span>
           </button>
 
@@ -3844,25 +3845,25 @@ export function Contributions() {
             </div>
           ) : viewMode === 'individual' ? (
             <div className="flex-1 bg-white rounded-xl shadow-md border border-slate-300 flex flex-col overflow-hidden">
-              {/* 1. Header Titlebar no tom Eclesial (#007b8f) */}
-              <div className="bg-[#007b8f] text-white px-4 py-2.5 flex items-center justify-between shrink-0 shadow-xs">
+              {/* 1. Header Titlebar */}
+              <div className="bg-slate-800 text-white px-4 py-2.5 flex items-center justify-between shrink-0 shadow-xs">
                 <div className="flex items-center gap-2">
-                  <FileSpreadsheet size={18} className="text-cyan-100" />
+                  <FileSpreadsheet size={18} className="text-blue-300" />
                   <span className="font-extrabold text-sm tracking-wide">
                     Lançamento de Contribuição
                   </span>
                   {selectedStudent && (
-                    <span className="text-xs bg-white/20 text-cyan-50 px-2.5 py-0.5 rounded-full font-medium">
+                    <span className="text-xs bg-white/15 text-slate-100 px-2.5 py-0.5 rounded-full font-medium">
                       {formatStudentDisplayName(selectedStudent, true)} ({formatRegistrationNumber(selectedStudent.registration_number)})
                     </span>
                   )}
                   {(isNewEntryMode || (isFormUnlocked && !editingContributionId)) && (
-                    <span className="text-xs bg-emerald-400 text-emerald-950 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-xs">
+                    <span className="text-xs bg-blue-600 text-white px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-xs">
                       + Novo Lançamento
                     </span>
                   )}
                   {isFormUnlocked && editingContributionId && (
-                    <span className="text-xs bg-amber-400 text-amber-950 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-xs animate-pulse">
+                    <span className="text-xs bg-indigo-600 text-white px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-xs animate-pulse">
                       ✏️ Alterando Lançamento
                     </span>
                   )}
@@ -4641,9 +4642,9 @@ export function Contributions() {
                 </div>
               </div>
 
-              {/* 4. Barra Inferior de Ações (Os 7 botões do Eclesial) */}
-              <div className="bg-slate-200/90 border-t border-slate-300 px-4 py-2.5 flex items-center justify-center sm:justify-start gap-2 flex-wrap shrink-0">
-                {/* + Novo (Verde) */}
+              {/* 4. Barra Inferior de Ações Padronizada */}
+              <div className="bg-slate-100/90 border-t border-slate-300 px-4 py-2.5 flex items-center justify-center sm:justify-start gap-2 flex-wrap shrink-0">
+                {/* + Novo */}
                 <button
                   type="button"
                   ref={newButtonRef}
@@ -4655,60 +4656,60 @@ export function Contributions() {
                       handleNewEntry();
                     }
                   }}
-                  className="h-9 px-4 bg-[#00a86b] hover:bg-[#00925c] text-white rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                  className={cn("h-9 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.new)}
                 >
                   <Plus size={15} />
                   <span>Novo</span>
                 </button>
 
-                {/* 🔍 Procurar (Azul Escuro) */}
+                {/* Procurar */}
                 <button
                   type="button"
                   title="Abrir janela de busca de alunos"
                   onClick={() => setIsSearchModalOpen(true)}
-                  className="h-9 px-4 bg-[#1e293b] hover:bg-[#0f172a] text-white rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                  className={cn("h-9 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.search)}
                 >
                   <Search size={15} />
                   <span>Procurar</span>
                 </button>
 
-                {/* 📄 Recibo (Cinza) */}
+                {/* Recibo */}
                 <button
                   type="button"
                   onClick={handlePrintReceipt}
                   disabled={!selectedStudent || contributions.length === 0}
-                  className="h-9 px-4 bg-slate-300 hover:bg-slate-400 text-slate-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                  className={cn("h-9 px-4 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.doc)}
                   title="Emitir Recibo"
                 >
                   <Printer size={15} />
                   <span>Recibo</span>
                 </button>
 
-                {/* 📋 Extrato (Cinza) */}
+                {/* Extrato */}
                 <button
                   type="button"
                   onClick={generateStatement}
                   disabled={!selectedStudent}
-                  className="h-9 px-4 bg-slate-300 hover:bg-slate-400 text-slate-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                  className={cn("h-9 px-4 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.doc)}
                   title="Emitir Extrato Anual Completo em PDF"
                 >
                   <FileText size={15} />
                   <span>Extrato</span>
                 </button>
 
-                {/* 🗑️ Excluir (Cinza) */}
+                {/* Excluir */}
                 <button
                   type="button"
                   onClick={handleDeleteSelected}
                   disabled={!selectedHistoryId}
-                  className="h-9 px-4 bg-slate-300 hover:bg-rose-600 hover:text-white text-slate-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                  className={cn("h-9 px-4 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.delete)}
                   title="Excluir Lançamento Selecionado"
                 >
                   <Trash2 size={15} />
                   <span>Excluir</span>
                 </button>
 
-                {/* 💾 Salvar (Verde Oliva) */}
+                {/* Salvar */}
                 <button
                   type="button"
                   ref={saveButtonRef}
@@ -4721,7 +4722,7 @@ export function Contributions() {
                       handleSaveForm();
                     }
                   }}
-                  className="h-9 px-5 bg-[#70a83b] hover:bg-[#619332] text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 focus:ring-2 focus:ring-lime-400 focus:outline-none"
+                  className={cn("h-9 px-5 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.save)}
                 >
                   {isSavingManual ? (
                     <Loader2 size={15} className="animate-spin" />
@@ -4731,13 +4732,13 @@ export function Contributions() {
                   <span>{isFormUnlocked && editingContributionId ? 'Salvar Alteração' : 'Salvar'}</span>
                 </button>
 
-                {/* ✏️ Alterar (quando bloqueado) / ↺ Desfazer (após clicar em Alterar) */}
+                {/* Alterar / Desfazer */}
                 {!isFormUnlocked ? (
                   <button
                     type="button"
                     onClick={handleEnableEdit}
                     disabled={!selectedStudent}
-                    className="h-9 px-4 bg-[#007b8f] hover:bg-[#006677] text-white disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 focus:ring-2 focus:ring-cyan-400 focus:outline-none"
+                    className={cn("h-9 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.edit)}
                     title="Habilitar edição ou lançamento para o aluno selecionado"
                   >
                     <Pencil size={15} />
@@ -4748,7 +4749,7 @@ export function Contributions() {
                     type="button"
                     onClick={handleResetForm}
                     disabled={!selectedStudent}
-                    className="h-9 px-4 bg-[#ea580c] hover:bg-[#c2410c] text-white disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                    className={cn("h-9 px-4 rounded-lg text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.cancel)}
                     title="Cancelar edição e voltar ao modo de consulta"
                   >
                     <RotateCcw size={15} />
@@ -4813,7 +4814,7 @@ export function Contributions() {
                         onClick={() => {
                           triggerDirectPrint(selectedForPrint);
                         }}
-                        className="px-3 py-2 md:px-4 md:py-3 bg-white text-emerald-600 border border-emerald-600 rounded-2xl font-black text-[9px] md:text-[10px] uppercase tracking-wider hover:bg-emerald-50 transition-all flex items-center gap-1.5 shadow-sm"
+                        className={cn("px-3 py-2 md:px-4 md:py-2.5 rounded-xl font-black text-[9px] md:text-[10px] uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.doc)}
                       >
                         <FileDown size={14} />
                         Ver ({selectedForPrint.length})
@@ -4824,7 +4825,7 @@ export function Contributions() {
                           generateSelectedReceipts(selectedForPrint, 'print');
                           setSelectedForPrint([]);
                         }}
-                        className="px-3 py-2 md:px-4 md:py-3 bg-emerald-600 text-white rounded-2xl font-black text-[9px] md:text-[10px] uppercase tracking-wider hover:bg-emerald-700 transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/20"
+                        className={cn("px-3 py-2 md:px-4 md:py-2.5 rounded-xl font-black text-[9px] md:text-[10px] uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.printPrimary)}
                       >
                         <Printer size={14} />
                         Imprimir Seleção
@@ -5642,7 +5643,7 @@ export function Contributions() {
                 title="Cancelar concessão de abono"
                 onClick={() => setAbonoModal(null)}
                 disabled={abonoModal.isSubmitting}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/70 rounded-xl transition-all cursor-pointer disabled:opacity-50"
+                className={cn("px-4 py-2 text-xs font-bold rounded-xl", SYS_BTN.cancel)}
               >
                 Cancelar
               </button>
@@ -5651,7 +5652,7 @@ export function Contributions() {
                 title="Confirmar e gravar abono"
                 onClick={confirmAbono}
                 disabled={abonoModal.isSubmitting || !abonoModal.reason.trim()}
-                className="px-5 py-2 bg-[#00174b] hover:bg-blue-900 active:scale-95 text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 shadow-md shadow-blue-950/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className={cn("px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.save)}
               >
                 {abonoModal.isSubmitting ? (
                   <>
@@ -5678,12 +5679,12 @@ export function Contributions() {
           <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[95vh]">
             <div className="p-6 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-white flex items-center justify-center">
                   <Printer size={20} />
                 </div>
                 <h3 className="text-lg font-black text-[#131b2e]">Visualização do Recibo</h3>
               </div>
-              <button onClick={() => setReceiptPreviewData(null)} title="Fechar visualização do recibo" className="p-2 text-slate-400 hover:bg-red-50 hover:text-red-500 rounded-xl">
+              <button onClick={() => setReceiptPreviewData(null)} title="Fechar visualização do recibo" className="p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-500 rounded-xl cursor-pointer">
                 <X size={24} />
               </button>
             </div>
@@ -5827,14 +5828,14 @@ export function Contributions() {
               <button 
                 title="Baixar recibo em formato PDF"
                 onClick={() => generateSelectedReceipts(receiptPreviewData!, 'save')}
-                className="py-4 bg-[#00174b] text-white rounded-xl font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-blue-800 shadow-xl transition-all text-[10px]"
+                className={cn("py-4 rounded-xl font-black uppercase tracking-widest flex items-center justify-center gap-3 text-[10px]", SYS_BTN.doc)}
               >
                 <FileDown size={18} /> Baixar PDF
               </button>
               <button 
                 title="Imprimir recibo de contribuição"
                 onClick={() => generateSelectedReceipts(receiptPreviewData!, 'print')}
-                className="py-4 bg-emerald-600 text-white rounded-xl font-black uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-emerald-700 shadow-xl transition-all text-[10px]"
+                className={cn("py-4 rounded-xl font-black uppercase tracking-widest flex items-center justify-center gap-3 text-[10px]", SYS_BTN.printPrimary)}
               >
                 <Printer size={18} /> Imprimir Recibo
               </button>
@@ -5879,7 +5880,7 @@ export function Contributions() {
                     });
                   }
                 }}
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all shadow-lg flex items-center gap-2"
+                className={cn("px-6 py-2.5 rounded-xl font-black text-[9px] uppercase tracking-widest flex items-center gap-2", SYS_BTN.new)}
               >
                 <Printer size={16} /> Abrir Impressora
               </button>
@@ -5887,7 +5888,7 @@ export function Contributions() {
               <button 
                 title="Baixar cópia do recibo em PDF"
                 onClick={() => generateSelectedReceipts(receiptPreviewData!, 'save')}
-                className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-[9px] uppercase tracking-widest transition-all shadow-lg flex items-center gap-2"
+                className={cn("px-6 py-2.5 rounded-xl font-black text-[9px] uppercase tracking-widest flex items-center gap-2", SYS_BTN.search)}
               >
                 <FileDown size={16} /> Baixar PDF (Reserva)
               </button>
@@ -5900,7 +5901,7 @@ export function Contributions() {
                   setIsPrinting(false);
                   setReceiptPreviewData(null);
                 }}
-                className="px-6 py-2.5 bg-white/10 hover:bg-red-500/20 text-white hover:text-red-400 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all flex items-center gap-2"
+                className="px-6 py-2.5 bg-white/10 hover:bg-rose-500/20 text-white hover:text-rose-300 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer"
               >
                 <X size={16} /> Voltar ao Sistema
               </button>
@@ -6320,7 +6321,7 @@ export function Contributions() {
       {isSearchModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="bg-[#007b8f] text-white px-4 py-3 flex items-center justify-between">
+            <div className="bg-slate-800 text-white px-4 py-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Search size={16} />
                 <h3 className="font-extrabold text-sm tracking-wide">Localizar Aluno / Contribuinte</h3>
@@ -6345,7 +6346,7 @@ export function Contributions() {
                   title="Pesquisar aluno por nome, matrícula ou CPF"
                   value={searchModalQuery}
                   onChange={(e) => setSearchModalQuery(e.target.value)}
-                  className="w-full h-9 pl-9 pr-3 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:border-cyan-600 focus:ring-1 focus:ring-cyan-600"
+                  className="w-full h-9 pl-9 pr-3 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
                 />
               </div>
             </div>
@@ -6364,10 +6365,10 @@ export function Contributions() {
                       type="button"
                       title={`Selecionar ${student.name}`}
                       onClick={() => handleSelectStudentForForm(student)}
-                      className="w-full text-left p-3 hover:bg-cyan-50/70 rounded-lg transition-colors flex items-center justify-between group cursor-pointer"
+                      className="w-full text-left p-3 hover:bg-blue-50/70 rounded-lg transition-colors flex items-center justify-between group cursor-pointer"
                     >
                       <div className="min-w-0 pr-3">
-                        <p className="font-bold text-xs text-slate-900 group-hover:text-cyan-900 truncate flex items-center gap-1.5">
+                        <p className="font-bold text-xs text-slate-900 group-hover:text-blue-900 truncate flex items-center gap-1.5">
                           <span>{student.name}</span>
                           {!isStudentActive(student) && (
                             <span className="text-[9px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded uppercase shrink-0">
@@ -6381,7 +6382,7 @@ export function Contributions() {
                           <span className="truncate">{sClass?.name || (student as any).course || 'Sem Turma'}</span>
                         </p>
                       </div>
-                      <span className="text-[10px] font-bold text-cyan-700 bg-cyan-100 px-2 py-1 rounded shrink-0">
+                      <span className="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-1 rounded shrink-0">
                         Selecionar
                       </span>
                     </button>
@@ -6396,7 +6397,7 @@ export function Contributions() {
                 type="button"
                 title="Fechar janela de busca"
                 onClick={() => setIsSearchModalOpen(false)}
-                className="px-3 py-1 bg-white hover:bg-slate-200 border border-slate-300 rounded text-xs font-bold text-slate-700 cursor-pointer"
+                className={cn("px-3 py-1 rounded text-xs font-bold", SYS_BTN.cancel)}
               >
                 Fechar
               </button>

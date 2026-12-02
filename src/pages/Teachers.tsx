@@ -39,6 +39,7 @@ import { maskRG, calculateRGValidation, RG_MAX_FORMATTED_LENGTH } from '../lib/r
 import { fetchAddressByCEP } from '../lib/cepUtils';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { academicSecurityService, EntityHistorySafetyCheckResult } from '../services/academicSecurityService';
+import { SYS_BTN } from '../lib/buttonStyles';
 
 interface Teacher {
   id: string;
@@ -1500,18 +1501,19 @@ export function Teachers() {
                     }
                     navigate(`/cadastros-relatorios?${params.toString()}`);
                   }}
-                  className="px-3 py-1.5 bg-slate-50 text-slate-800 rounded-lg hover:bg-slate-100 transition-all flex items-center gap-2 border border-slate-200 shadow-sm cursor-pointer"
+                  className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.doc)}
                   title="Abrir Relatório / Listagem Completa com os filtros atuais"
                 >
-                  <Printer size={16} />
-                  <span className="text-[10px] font-bold uppercase tracking-tight">Listagem</span>
+                  <Printer size={13} />
+                  <span>Listagem</span>
                 </button>
                 <button 
                   onClick={handleNew}
-                  className="p-1.5 bg-slate-50 text-slate-800 rounded-lg hover:bg-slate-100 transition-colors"
+                  className={cn("px-3 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.new)}
                   title="Novo Professor"
                 >
-                  <Plus size={18} />
+                  <Plus size={14} />
+                  <span>Novo</span>
                 </button>
               </div>
             </div>
@@ -1678,7 +1680,7 @@ export function Teachers() {
                             e.stopPropagation();
                             handleOpenDeleteConfirm();
                           }}
-                          className="h-10 px-4 bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 hover:border-red-300 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wide mr-auto"
+                          className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wide mr-auto", SYS_BTN.delete)}
                           title="Excluir Professor"
                         >
                           <Trash2 size={16} />
@@ -1718,7 +1720,7 @@ export function Teachers() {
                         }
                       }}
                       title="Cancelar edição e descartar alterações"
-                      className="h-10 px-4 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 hover:border-rose-300 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wider"
+                      className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.cancel)}
                     >
                       <X size={15} />
                       <span>Cancelar</span>
@@ -1726,7 +1728,7 @@ export function Teachers() {
                     <button 
                       onClick={handleSave}
                       title="Salvar alterações do cadastro do professor"
-                      className="h-10 px-6 bg-[#00174b] text-white hover:bg-[#000f33] rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-md uppercase tracking-wider"
+                      className={cn("h-10 px-6 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.save)}
                     >
                       <Save size={16} />
                       <span>Salvar Professor</span>
@@ -1742,7 +1744,7 @@ export function Teachers() {
                           setIsEditing(false);
                           closeWebcam();
                         }}
-                        className="h-10 w-10 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg hover:text-slate-900 hover:bg-slate-200 hover:border-slate-400 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
                         title="Fechar Ficha (Voltar à lista)"
                         aria-label="Fechar Ficha"
                       >
@@ -1751,7 +1753,7 @@ export function Teachers() {
 
                       <button 
                         onClick={handlePrint}
-                        className="h-10 w-10 bg-white border border-slate-200 text-slate-500 rounded-lg hover:text-slate-800 hover:bg-slate-50 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
                         title="Imprimir Ficha"
                         aria-label="Imprimir Ficha"
                       >
@@ -1771,10 +1773,8 @@ export function Teachers() {
                         }}
                         disabled={!canManipulateTeacher(selectedTeacher)}
                         className={cn(
-                          "h-10 w-10 border rounded-lg transition-all flex items-center justify-center shadow-sm",
-                          canManipulateTeacher(selectedTeacher)
-                            ? "bg-blue-50 border-blue-200 text-blue-700 hover:text-blue-900 hover:bg-blue-100/60 cursor-pointer"
-                            : "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-60"
+                          "h-10 w-10 rounded-lg flex items-center justify-center",
+                          SYS_BTN.editSoft
                         )}
                         title={canManipulateTeacher(selectedTeacher) ? "Editar Ficha" : "Edição bloqueada: professor vinculado a outro polo ou institucional"}
                         aria-label="Editar Ficha"
@@ -1812,7 +1812,7 @@ export function Teachers() {
                       type="button"
                       onClick={closeWebcam}
                       title="Cancelar captura de foto pela câmera"
-                      className="px-4 py-2 bg-slate-100 text-slate-600 rounded-lg font-bold text-sm"
+                      className={cn("px-4 py-2 rounded-lg font-bold text-sm", SYS_BTN.cancel)}
                     >
                       Cancelar
                     </button>
@@ -1820,7 +1820,7 @@ export function Teachers() {
                       type="button"
                       onClick={capturePhoto}
                       title="Capturar imagem da câmera para a ficha do professor"
-                      className="px-6 py-2 bg-slate-800 text-white rounded-lg font-bold text-sm flex items-center gap-2"
+                      className={cn("px-6 py-2 rounded-lg font-bold text-sm flex items-center gap-2", SYS_BTN.save)}
                     >
                       <Camera size={18} />
                       Capturar Foto
@@ -2289,7 +2289,7 @@ export function Teachers() {
                         onClick={handleInactivateTeacherFromModal}
                         disabled={loading}
                         title="Inativar professor preservando disciplinas e histórico"
-                        className="flex-1 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        className={cn(SYS_BTN.save, "flex-1 px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5")}
                       >
                         <UserX size={14} />
                         <span>{loading ? 'Processando...' : 'Inativar Professor (Recomendado)'}</span>
@@ -2302,7 +2302,7 @@ export function Teachers() {
                         setTeacherDeleteSafety(null);
                       }}
                       title="Fechar aviso de segurança"
-                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border border-slate-200 cursor-pointer"
+                      className={cn(SYS_BTN.cancel, "px-4 py-2.5 rounded-lg font-bold text-xs uppercase tracking-wider")}
                     >
                       Fechar
                     </button>
@@ -2331,7 +2331,7 @@ export function Teachers() {
                         setTeacherDeleteSafety(null);
                       }}
                       title="Cancelar e manter o professor cadastrado"
-                      className="flex-1 px-4 py-3 bg-slate-100 text-slate-600 rounded-lg font-bold text-sm hover:bg-slate-200 transition-colors cursor-pointer"
+                      className={cn("flex-1 px-4 py-3 rounded-lg font-bold text-sm", SYS_BTN.cancel)}
                     >
                       Cancelar
                     </button>
@@ -2340,7 +2340,7 @@ export function Teachers() {
                       onClick={handleDelete}
                       disabled={loading}
                       title="Confirmar exclusão definitiva do professor"
-                      className="flex-1 px-4 py-3 bg-red-600 text-white rounded-lg font-bold text-sm hover:bg-red-700 transition-colors shadow-lg shadow-red-200 disabled:opacity-50 cursor-pointer"
+                      className={cn("flex-1 px-4 py-3 rounded-lg font-bold text-sm", SYS_BTN.deleteConfirm)}
                     >
                       {loading ? 'Excluindo...' : 'Sim, Excluir'}
                     </button>

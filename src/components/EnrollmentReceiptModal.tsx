@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Printer, CheckCircle2, Copy, FileText } from 'lucide-react';
 import { formatCurrency, formatDateForDisplay, formatRegistrationNumber, cn } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { Student, Class } from '../types';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { getInstitutionSettings } from '../lib/database';
@@ -972,7 +973,7 @@ export const EnrollmentReceiptModal: React.FC<EnrollmentReceiptModalProps> = ({
               type="button"
               onClick={onClose}
               title="Cancelar emissão e fechar recibo"
-              className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs uppercase tracking-widest transition-all cursor-pointer"
+              className={cn(SYS_BTN.cancel, "px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest")}
             >
               Cancelar
             </button>
@@ -982,7 +983,7 @@ export const EnrollmentReceiptModal: React.FC<EnrollmentReceiptModalProps> = ({
               onClick={handleConfirmPrint}
               disabled={isPrintingDirect}
               title={`Enviar recibo em ${copies} ${copies === 1 ? 'via' : 'vias'} para impressão`}
-              className="px-8 py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2.5 cursor-pointer shadow-lg transition-all disabled:opacity-50"
+              className={cn(SYS_BTN.printPrimary, "px-8 py-3 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2.5")}
             >
               <Printer size={18} />
               <span>{isPrintingDirect ? 'Enviando...' : `Confirmar Impressão (${copies} ${copies === 1 ? 'Via' : 'Vias'})`}</span>

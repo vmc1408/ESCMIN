@@ -397,51 +397,17 @@
     color: #1e293b;
   }
 
-  /* Botões Primários Unificados: substitui o roxo/grafite escuro por Teal moderno, vivo e descansado */
-  main button.bg-slate-800:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]),
-  main button.bg-slate-900:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]),
-  main button.bg-indigo-600:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]),
-  main button.bg-indigo-700:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]),
-  main a.bg-slate-800,
-  main a.bg-slate-900,
-  main a.bg-indigo-600,
-  main a.bg-indigo-700,
-  main label.bg-slate-800,
-  main label.bg-slate-900 {
-    background-color: #0d9488 !important;
-    border-color: #0f766e !important;
-    color: #ffffff !important;
-    box-shadow: 0 1px 2px rgba(13, 148, 136, 0.25);
-  }
-
-  main button.bg-slate-800:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]):hover:not(:disabled),
-  main button.bg-slate-900:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]):hover:not(:disabled),
-  main button.bg-indigo-600:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]):hover:not(:disabled),
-  main button.bg-indigo-700:not([class*="hover:bg-red"]):not([class*="hover:bg-rose"]):hover:not(:disabled),
-  main a.bg-slate-800:hover,
-  main a.bg-slate-900:hover,
-  main a.bg-indigo-600:hover,
-  main a.bg-indigo-700:hover,
-  main label.bg-slate-800:hover,
-  main label.bg-slate-900:hover {
-    background-color: #0f766e !important;
-    border-color: #115e59 !important;
-  }
-
   /* Botões secundários com borda definida para não sumirem no fundo claro */
   main button.border.bg-white:not(:disabled),
   main button.border.bg-slate-50:not(:disabled),
   main button.border.bg-slate-100:not(:disabled) {
-    border-color: #93a5bc;
-    color: #1e293b;
+    border-color: #cbd5e1;
   }
 
   main button.border.bg-white:hover:not(:disabled),
   main button.border.bg-slate-50:hover:not(:disabled),
   main button.border.bg-slate-100:hover:not(:disabled) {
-    border-color: #0d9488;
-    background-color: #f0fdfa;
-    color: #0f766e;
+    border-color: #94a3b8;
   }
 
   /* Alta legibilidade e contraste para os campos de formulários de todo o sistema */
@@ -467,12 +433,12 @@
   select:not(.sr-only):hover:not(:disabled):not(:focus),
   textarea:not(.sr-only):hover:not(:disabled):not(:focus) {
     background-color: #f4f8fb !important;
-    border-color: #0f766e !important;
+    border-color: #3b82f6 !important;
   }
 
   input[type="checkbox"],
   input[type="radio"] {
-    accent-color: #0d9488;
+    accent-color: #2563eb;
   }
 
   input[type="checkbox"] {
@@ -483,9 +449,9 @@
   select:not(.sr-only):focus,
   textarea:not(.sr-only):focus {
     background-color: #ffffff !important;
-    border-color: #0d9488 !important;
+    border-color: #2563eb !important;
     color: #000000 !important;
-    box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.22) !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
     outline: none !important;
   }
 
