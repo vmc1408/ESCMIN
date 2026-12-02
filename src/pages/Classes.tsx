@@ -50,7 +50,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { cn, maskDate, formatDateForDisplay, parseDateToDB, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { cn, maskDate, formatDateForDisplay, parseDateToDB, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isInstitutionPhoneWhatsapp, formatRegistrationNumber } from '../lib/utils';
 import { detectSubjectSemester, getClassStartDateFromSchedule, computeAvailableAcademicYears } from '../lib/academicUtils';
 import { fetchAll, saveData, deleteData } from '../lib/database';
 import { supabase } from '../lib/supabase';
@@ -1193,7 +1193,7 @@ export function Classes() {
     const tableRows = modalStudents.map((s, idx) => [
       idx + 1,
       (s.name || s.full_name || '---').toUpperCase(),
-      s.registration_number || s.code || '---',
+      formatRegistrationNumber(s.registration_number || s.code, '---'),
       s.cpf || '---',
       s.status || 'Ativo'
     ]);
@@ -3923,7 +3923,7 @@ export function Classes() {
                           <div className="min-w-0">
                             <p className="font-bold text-slate-800 truncate">{st.name}</p>
                             <p className="text-[10px] text-slate-500">
-                              {st.registration_number ? `Matrícula: ${st.registration_number} • ` : ''}
+                              {st.registration_number ? `Matrícula: ${formatRegistrationNumber(st.registration_number)} • ` : ''}
                               {st.linkType === 'primary' ? 'Turma Principal' : 'Matrícula Concomitante'}
                             </p>
                           </div>
@@ -4410,7 +4410,7 @@ export function Classes() {
                               </div>
                               {student.registration_number && (
                                 <span className="font-mono text-[10px] text-slate-400 font-semibold shrink-0 ml-2 bg-slate-100 px-1.5 py-0.5 border border-slate-200">
-                                  Matrícula: {student.registration_number}
+                                  Matrícula: {formatRegistrationNumber(student.registration_number)}
                                 </span>
                               )}
                             </label>
@@ -4617,7 +4617,7 @@ export function Classes() {
                                 {s.name || s.full_name || 'Aluno sem nome'}
                               </p>
                               <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-500 font-semibold uppercase">
-                                <span>MATRÍCULA: {s.registration_number || s.code || '---'}</span>
+                                <span>MATRÍCULA: {formatRegistrationNumber(s.registration_number || s.code, '---')}</span>
                                 {s.cpf && (
                                   <>
                                     <span>•</span>
@@ -4854,7 +4854,7 @@ export function Classes() {
                             </h4>
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-500 font-medium">
                               {s.registration_number && (
-                                <span>Matrícula: <strong className="text-slate-700">{s.registration_number}</strong></span>
+                                <span>Matrícula: <strong className="text-slate-700">{formatRegistrationNumber(s.registration_number)}</strong></span>
                               )}
                               {s.cpf && (
                                 <span>CPF: <strong className="text-slate-700">{s.cpf}</strong></span>

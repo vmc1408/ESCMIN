@@ -415,25 +415,33 @@ export interface Receipt {
 
 export interface FinancialYearFee {
   year: number;
+  month?: number;
   amount: number;
+  description?: string;
 }
 
 export interface FinancialCourseFee {
   course_id?: string;
   course_name: string;
   amount: number;
+  effective_year?: number;
+  effective_month?: number;
 }
 
 export interface FinancialClassFee {
   class_id?: string;
   class_name: string;
   amount: number;
+  effective_year?: number;
+  effective_month?: number;
 }
 
 export interface FinancialSubjectFee {
   subject_id?: string;
   subject_name: string;
   amount: number;
+  effective_year?: number;
+  effective_month?: number;
 }
 
 export interface FinancialPeriodFee {

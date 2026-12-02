@@ -45,10 +45,10 @@ import Webcam from 'react-webcam';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
-import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, maskPhone, detectCourseFromClass, formatRegistrationNumber, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, maskPhone, detectCourseFromClass, formatRegistrationNumber, normalizeRegistrationNumber, getRegistrationYear, registrationNumbersMatch, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp } from '../lib/utils';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { getClassStartDateFromSchedule } from '../lib/academicUtils';
-import { uploadImage, fetchAll, saveData, deleteData, saveBatch, deleteBatch, fetchQuery, getInstitutionSettings, cleanOrphanEnrollments, autoIdentifyAllStudentsCourses } from '../lib/database';
+import { uploadImage, fetchAll, saveData, deleteData, saveBatch, deleteBatch, fetchQuery, getInstitutionSettings, cleanOrphanEnrollments, autoIdentifyAllStudentsCourses, standardizeStudentRegistrationNumbers } from '../lib/database';
 import { Student, Class, Enrollment, Course, Contribution } from '../types';
 import { financialConfigService } from '../services/financialConfigService';
 import { academicSecurityService, EntityHistorySafetyCheckResult } from '../services/academicSecurityService';
@@ -107,7 +107,7 @@ const StudentItem = React.memo(({
         {student.photo_url ? (
           <img src={student.photo_url} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
         ) : (
-          student.registration_number?.substring(0, 6) || '---'
+          formatRegistrationNumber(student.registration_number, '---').substring(0, 6)
         )}
       </div>
       <div className="flex-1 min-w-0">
@@ -160,10 +160,7 @@ const maskCEP = (value: string) => {
 };
 
 const getYearFromRegistration = (reg: string | undefined): string => {
-  if (!reg) return '';
-  if (reg.includes('/')) return reg.split('/')[1];
-  if (reg.length === 10) return reg.substring(6);
-  return '';
+  return getRegistrationYear(reg);
 };
 
 const generateNextRegistrationNumber = (students: Student[]) => {
@@ -179,7 +176,7 @@ const generateNextRegistrationNumber = (students: Student[]) => {
   let nextNum = 1;
   if (yearStudents.length > 0) {
     const numbers = yearStudents.map(s => {
-      const reg = s.registration_number || '';
+      const reg = normalizeRegistrationNumber(s.registration_number);
       let numPart = '0';
       if (reg.includes('/')) {
         numPart = reg.split('/')[0];
@@ -188,12 +185,12 @@ const generateNextRegistrationNumber = (students: Student[]) => {
       } else {
         numPart = reg;
       }
-      return parseInt(numPart.replace(/\D/g, '')) || 0;
+      return parseInt(numPart.replace(/\D/g, ''), 10) || 0;
     });
     nextNum = Math.max(...numbers) + 1;
   }
   
-  return `${String(nextNum).padStart(6, '0')}${yearStr}`;
+  return `${String(nextNum).padStart(6, '0')}/${yearStr}`;
 };
 
 // Helper to format date from YYYY-MM-DD or ISO to DD/MM/YYYY
@@ -416,7 +413,8 @@ export function Students() {
       const resolved = financialConfigService.resolveFee({
         classId: formData.class_id,
         studentClass: targetCls,
-        year: Number(targetYear) || new Date().getFullYear()
+        year: Number(targetYear) || new Date().getFullYear(),
+        month: 0
       }, financialSettings);
       const fee = resolved || 100;
       setEnrollmentFeeAmount(fee);
@@ -444,6 +442,22 @@ export function Students() {
   }, [institution?.admission_norms]);
   const webcamRef = useRef<Webcam>(null);
   const { user, profile, refreshProfile, canDelete } = useAuth();
+
+  const closeWebcam = useCallback(() => {
+    try {
+      const stream = (webcamRef.current as any)?.stream || ((webcamRef.current as any)?.video?.srcObject as MediaStream | null);
+      if (stream && typeof stream.getTracks === 'function') {
+        stream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
+      }
+    } catch {}
+    setShowWebcam(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isEditing && showWebcam) {
+      closeWebcam();
+    }
+  }, [isEditing, showWebcam, closeWebcam]);
 
   // Cálculo em tempo real do tamanho válido e tipo de numeração do RG
   const rgValidation = useMemo(() => {
@@ -778,6 +792,11 @@ export function Students() {
     if (canDelete && !sessionStorage.getItem(integrityKey)) {
       sessionStorage.setItem(integrityKey, '1');
       cleanOrphanEnrollments().catch(() => {});
+      standardizeStudentRegistrationNumbers().then(res => {
+        if (res.updatedCount > 0) {
+          fetchStudents();
+        }
+      }).catch(() => {});
       autoIdentifyAllStudentsCourses().then(res => {
         if (res.updatedStudents > 0) {
           fetchStudents();
@@ -889,7 +908,7 @@ export function Students() {
       ...student,
       // Ensure specific fields aren't null/undefined from DB
       name: student.name || '',
-      registration_number: student.registration_number || '',
+      registration_number: normalizeRegistrationNumber(student.registration_number) || '',
       status: student.status || 'Ativo',
       class_id: effectiveClassId,
       course: detectedCourse,
@@ -916,6 +935,7 @@ export function Students() {
       photo_url: student.photo_url || ''
     });
     setIsEditing(false);
+    closeWebcam();
     setHoverShowList(false);
 
     // Fetch individual enrollments and perform safe backfill if primary class was missing in DB
@@ -978,6 +998,7 @@ export function Students() {
       unit_id: defaultUnitId
     });
     setIsEditing(true);
+    closeWebcam();
     setHoverShowList(false);
     // Reset dos estados da Taxa de Matrícula para o novo aluno
     const fee = financialSettings?.enrollment_fee || 100;
@@ -988,7 +1009,7 @@ export function Students() {
     setEnrollmentFeePaymentDate(new Date().toISOString().split('T')[0]);
     setEnrollmentFeeObservations('');
     setEnrollmentFeeExemptionReason('');
-  }, [students, globalUnitId, activeUnits, financialSettings]);
+  }, [students, globalUnitId, activeUnits, financialSettings, closeWebcam]);
 
   // Fecha a ficha e retorna para a tela / modal de origem se veio de outro módulo
   const handleCloseFicha = useCallback(() => {
@@ -1009,7 +1030,8 @@ export function Students() {
     }
     setSelectedStudent(null);
     setIsEditing(false);
-  }, [returnOrigin, navigate]);
+    closeWebcam();
+  }, [returnOrigin, navigate, closeWebcam]);
 
   // Handle auto-selection from Dashboard deep links
   useEffect(() => {
@@ -1307,7 +1329,8 @@ export function Students() {
     const resolved = financialConfigService.resolveFee({
       classId: targetCls?.id,
       studentClass: targetCls,
-      year: Number(targetYear) || new Date().getFullYear()
+      year: Number(targetYear) || new Date().getFullYear(),
+      month: 0
     }, financialSettings);
 
     setLiquidateFeeModalData({
@@ -1598,6 +1621,20 @@ export function Students() {
       return;
     }
 
+    // 1b. Padronização e verificação de duplicidade do Número de Matrícula (RA)
+    const normalizedReg = normalizeRegistrationNumber(formData.registration_number || '') || generateNextRegistrationNumber(students);
+    const duplicateRaStudent = students.find(s =>
+      (!selectedStudent?.id || s.id !== selectedStudent.id) &&
+      registrationNumbersMatch(s.registration_number, normalizedReg)
+    );
+    if (duplicateRaStudent) {
+      setNotification({
+        type: 'error',
+        message: `Matrícula duplicada: O código "${normalizedReg}" já pertence ao aluno ${duplicateRaStudent.name}. Utilize outro número de matrícula.`
+      });
+      return;
+    }
+
     // 2. Validação do CPF (se preenchido)
     const cleanCPF = (formData.cpf || '').replace(/\D/g, '');
     if (cleanCPF.length > 0) {
@@ -1811,6 +1848,7 @@ export function Students() {
 
       const dataToSave: any = { 
         ...formData,
+        registration_number: normalizedReg,
         unit_id: studentUnitId,
         birth_date: parseDateToDB(formData.birth_date),
         start_date: finalStartDate,
@@ -2201,7 +2239,7 @@ export function Students() {
 
         const url = await uploadImage(file, 'students', 'students');
         setFormData(prev => ({ ...prev, photo_url: url }));
-        setShowWebcam(false);
+        closeWebcam();
         setNotification({ type: 'success', message: 'Foto capturada com sucesso!' });
       } catch (error: any) {
         console.error('Error capturing/uploading photo:', error.message);
@@ -2211,7 +2249,7 @@ export function Students() {
         setTimeout(() => setNotification(null), 3000);
       }
     }
-  }, [webcamRef]);
+  }, [webcamRef, closeWebcam]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2792,7 +2830,7 @@ export function Students() {
         const yearA = getYearFromRegistration(a.registration_number) || '0000';
         const yearB = getYearFromRegistration(b.registration_number) || '0000';
         if (yearA !== yearB) return yearB.localeCompare(yearA);
-        return (b.registration_number || '').localeCompare(a.registration_number || '', undefined, { numeric: true });
+        return normalizeRegistrationNumber(b.registration_number).localeCompare(normalizeRegistrationNumber(a.registration_number), undefined, { numeric: true });
       }
     });
   }, [searchBaseMatches, searchTerm, statusFilter, searchStatusNarrowing, sortBy]);
@@ -3373,6 +3411,7 @@ export function Students() {
                         setNotification(null);
                         setDuplicateSavePrompt(null);
                         setIsEditing(false);
+                        closeWebcam();
                         setUploadingPhoto(false);
                         if (selectedStudent) {
                           setFormData(selectedStudent);
@@ -3418,7 +3457,7 @@ export function Students() {
 
           <div className="flex-1 overflow-y-auto">
               <div className="p-3 pb-24">
-                {showWebcam ? (
+                {showWebcam && isEditing ? (
                 <div className="max-w-md mx-auto space-y-4">
                   <div className="aspect-video bg-black rounded-lg overflow-hidden relative">
                     <Webcam
@@ -3437,7 +3476,7 @@ export function Students() {
                   </div>
                   <div className="flex justify-center gap-4">
                     <button 
-                      onClick={() => setShowWebcam(false)}
+                      onClick={closeWebcam}
                       title="Fechar câmera sem capturar foto"
                       className="px-4 py-2 bg-slate-100 text-slate-600 rounded-lg font-bold text-sm"
                     >
@@ -3509,11 +3548,18 @@ export function Students() {
                         <input 
                           type="text"
                           disabled={isFieldsLocked}
-                          title="Número de matrícula (RA) do aluno"
+                          title="Número de matrícula (RA) do aluno no formato 000000/AAAA"
+                          placeholder="000000/AAAA"
                           value={formData.registration_number || ''}
                           onChange={(e) => setFormData({...formData, registration_number: e.target.value})}
+                          onBlur={(e) => {
+                            const normalized = normalizeRegistrationNumber(e.target.value);
+                            if (normalized && normalized !== e.target.value) {
+                              setFormData(prev => ({ ...prev, registration_number: normalized }));
+                            }
+                          }}
                           onKeyDown={handleKeyDown}
-                          className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
+                          className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                           tabIndex={1}
                         />
                       </div>

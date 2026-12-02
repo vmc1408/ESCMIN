@@ -205,6 +205,22 @@ export function Teachers() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showWebcam, setShowWebcam] = useState(false);
   const webcamRef = useRef<Webcam>(null);
+
+  const closeWebcam = useCallback(() => {
+    try {
+      const stream = (webcamRef.current as any)?.stream || ((webcamRef.current as any)?.video?.srcObject as MediaStream | null);
+      if (stream && typeof stream.getTracks === 'function') {
+        stream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
+      }
+    } catch {}
+    setShowWebcam(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isEditing && showWebcam) {
+      closeWebcam();
+    }
+  }, [isEditing, showWebcam, closeWebcam]);
   const [hoverShowList, setHoverShowList] = useState(false);
   const [formData, setFormData] = useState<Partial<Teacher>>({});
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -395,8 +411,9 @@ export function Teachers() {
     setSelectedTeacher(normalizedTeacher);
     setFormData(normalizedTeacher);
     setIsEditing(false);
+    closeWebcam();
     setHoverShowList(false);
-  }, []);
+  }, [closeWebcam]);
 
   // Handle auto-selection from Global Quick Search or deep links
   useEffect(() => {
@@ -565,7 +582,7 @@ export function Teachers() {
 
         const url = await uploadImage(file, 'students', 'teachers');
         setFormData(prev => ({ ...prev, photo_url: url }));
-        setShowWebcam(false);
+        closeWebcam();
         setNotification({ type: 'success', message: 'Foto capturada com sucesso!' });
       } catch (error: any) {
         console.error('Error capturing/uploading photo:', error.message);
@@ -575,7 +592,7 @@ export function Teachers() {
         setTimeout(() => setNotification(null), 3000);
       }
     }
-  }, [webcamRef]);
+  }, [webcamRef, closeWebcam]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -617,6 +634,7 @@ export function Teachers() {
         : (globalUnitId !== 'all' ? globalUnitId : 'all')
     });
     setIsEditing(true);
+    closeWebcam();
     setHoverShowList(false);
   };
 
@@ -1592,6 +1610,7 @@ export function Teachers() {
                 onClick={() => {
                   setSelectedTeacher(null);
                   setIsEditing(false);
+                  closeWebcam();
                 }}
                 title="Voltar para a listagem completa de professores"
                 className="lg:hidden mb-3 px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer shadow-xs"
@@ -1690,6 +1709,7 @@ export function Teachers() {
                       onClick={() => {
                         setNotification(null);
                         setIsEditing(false);
+                        closeWebcam();
                         setUploadingPhoto(false);
                         if (selectedTeacher) {
                           setFormData(selectedTeacher);
@@ -1720,6 +1740,7 @@ export function Teachers() {
                           setNotification(null);
                           setSelectedTeacher(null);
                           setIsEditing(false);
+                          closeWebcam();
                         }}
                         className="h-10 w-10 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg hover:text-slate-900 hover:bg-slate-200 hover:border-slate-400 transition-all flex items-center justify-center shadow-sm cursor-pointer"
                         title="Fechar Ficha (Voltar à lista)"
@@ -1769,7 +1790,7 @@ export function Teachers() {
 
           <div className="flex-1 overflow-y-auto">
               <div className="p-3 pb-24">
-                {showWebcam ? (
+                {showWebcam && isEditing ? (
                 <div className="max-w-md mx-auto space-y-4">
                   <div className="aspect-video bg-black rounded-lg overflow-hidden relative">
                     <Webcam
@@ -1789,7 +1810,7 @@ export function Teachers() {
                   <div className="flex justify-center gap-4">
                     <button 
                       type="button"
-                      onClick={() => setShowWebcam(false)}
+                      onClick={closeWebcam}
                       title="Cancelar captura de foto pela câmera"
                       className="px-4 py-2 bg-slate-100 text-slate-600 rounded-lg font-bold text-sm"
                     >

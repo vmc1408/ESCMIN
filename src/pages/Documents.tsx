@@ -1,27 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
-  FileCheck, 
-  Search, 
   Plus,
   Printer,
   Trash2,
-  Calendar,
   User,
-  School,
-  Trophy,
   Loader2,
-  CheckCircle2,
-  Download,
   AlertCircle,
-  Award,
-  BookOpen,
-  Info,
-  ChevronRight,
-  ShieldCheck,
-  Ban,
-  X,
-  ArrowLeft
+  X
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn, formatDateForDisplay, parseDateToDB, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
@@ -1009,60 +995,57 @@ export function Documents() {
   });
 
   return (
-    <div className="w-full space-y-3 sm:space-y-3.5 pb-10">
-      {/* Toast Notification Container */}
+    <div className="w-full space-y-3 sm:space-y-4 pb-10">
+      {/* Clean Toast Notification */}
       {notification && (
-        <div className="fixed top-5 right-5 z-[10000] p-4 bg-slate-900 text-white rounded-lg border border-slate-700 shadow-2xl space-y-1 animate-in slide-in-from-top-12 duration-305 flex flex-col">
-          <p className="text-xs font-extrabold uppercase tracking-widest text-[#00174b] bg-amber-400 px-2 py-0.5 self-start mb-1">
-            {notification.type === 'success' ? 'Sucesso' : 'Falha'}
-          </p>
-          <p className="text-xs font-medium text-slate-100">{notification.message}</p>
+        <div className={cn(
+          "fixed top-5 right-5 z-[10000] px-4 py-3 rounded-lg border shadow-lg text-xs font-semibold animate-in slide-in-from-top-12 duration-200",
+          notification.type === 'success'
+            ? "bg-emerald-900 text-white border-emerald-700"
+            : "bg-rose-900 text-white border-rose-700"
+        )}>
+          {notification.message}
         </div>
       )}
 
-      {/* Header Panel */}
-      <PageHeader
-        title="Certificados & Diplomas"
-        description="Emissão e registro de documentos escolares para controle interno e exclusivo."
-        icon={Trophy}
-      >
-        <div className="flex gap-2">
+      {/* Clean Minimal Header */}
+      <PageHeader title="Certificados e Diplomas">
+        <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
           <button
-            onClick={() => {
-              setActiveTab('issue');
-            }}
+            type="button"
+            onClick={() => setActiveTab('issue')}
             title="Abrir emissão de certificados por turma"
             className={cn(
-              "px-5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer",
+              "px-4 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap",
               activeTab === 'issue'
-                ? "bg-slate-900 text-white border border-slate-905"
-                : "bg-white text-slate-500 border border-slate-200 hover:bg-slate-50"
+                ? "bg-white text-indigo-700 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             )}
           >
             Emitir
           </button>
           <button
-            onClick={() => {
-              setActiveTab('student_file');
-            }}
+            type="button"
+            onClick={() => setActiveTab('student_file')}
             title="Acessar módulo de ficha cadastral e histórico do aluno"
             className={cn(
-              "px-5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer",
+              "px-4 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap",
               activeTab === 'student_file'
-                ? "bg-slate-900 text-white border border-slate-905"
-                : "bg-white text-slate-500 border border-slate-200 hover:bg-slate-50"
+                ? "bg-white text-indigo-700 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             )}
           >
             Ficha do Aluno
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('list')}
             title="Visualizar documentos e certificados já emitidos"
             className={cn(
-              "px-5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer",
+              "px-4 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap tabular-nums",
               activeTab === 'list'
-                ? "bg-slate-900 text-white border border-slate-905"
-                : "bg-white text-slate-500 border border-slate-200 hover:bg-slate-50"
+                ? "bg-white text-indigo-700 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
             )}
           >
             Emitidos ({scopedCertificates.length})
@@ -1085,133 +1068,118 @@ export function Documents() {
 
       {loading ? (
         <div className="py-20 flex justify-center print:hidden">
-          <div className="w-8 h-8 border-4 border-slate-900/10 border-t-slate-900 rounded-full animate-spin" />
+          <Loader2 className="w-7 h-7 animate-spin text-indigo-600" />
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* TAB 1: ISSUE WORKFLOW (CONGRESS DIARIO) */}
+        <div className="space-y-5">
+          {/* TAB 1: ISSUE WORKFLOW */}
           {activeTab === 'issue' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 print:hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print:hidden">
               {/* Left Selector Side: Class select */}
-              <div className="lg:col-span-4 space-y-4">
-                <div className="bg-white border border-slate-200 p-5 rounded-lg space-y-4 shadow-sm">
-                  <h4 className="text-[10px] font-extrabold text-slate-800 uppercase tracking-widest flex items-center gap-2">
-                    <BookOpen size={12} className="text-amber-500" /> Selecione a Turma
-                  </h4>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    Escolha uma turma para ver notas, faltas e aprovações, liberando somente alunos elegíveis.
-                  </p>
-                  
+              <div className="lg:col-span-4 space-y-3">
+                <div className="bg-white border border-slate-200 p-4 sm:p-5 rounded-xl space-y-3">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Turma / Diário</label>
+                    <label className="text-xs font-semibold text-slate-700">Turma</label>
                     <select
                       value={selectedClassId}
                       onChange={e => setSelectedClassId(e.target.value)}
                       title="Selecionar turma para verificar elegibilidade e emitir certificados"
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-250 rounded-lg text-xs font-bold uppercase tracking-wider focus:outline-none focus:border-slate-800 focus:bg-white"
+                      className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 transition-colors cursor-pointer"
                     >
-                      <option value="">Selecione a turma...</option>
+                      <option value="">Selecione uma turma...</option>
                       {scopedClasses.map((c, cIdx) => {
-                        const statusTag = c.status && c.status !== 'Ativo' ? ` [${String(c.status).toUpperCase()}]` : '';
+                        const statusTag = c.status && c.status !== 'Ativo' ? ` · ${String(c.status).toUpperCase()}` : '';
                         return (
                           <option key={`doc-cls-opt-${c.id || cIdx}-${cIdx}`} value={c.id}>{c.name}{statusTag}</option>
                         );
                       })}
                     </select>
                   </div>
-                </div>
 
-                {selectedClassId && (
-                  <div className="bg-slate-50 border border-slate-200 p-5 rounded-lg space-y-3">
-                    <h5 className="text-[9.5px] font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                      <Info size={11} className="text-slate-500" /> Critérios de Liberação
-                    </h5>
-                    <div className="space-y-1.5 text-[11px] text-slate-600 font-medium">
-                      <div className="flex justify-between border-b border-slate-200/60 pb-1">
-                        <span>Média de Aprovação:</span>
-                        <strong className="text-slate-800 font-bold">{academicParams.approval_grade?.toFixed(1).replace('.', ',')}</strong>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Limite Absenteísmo:</span>
-                        <strong className="text-slate-805 font-bold">{(academicParams.absence_limit_percentage)}% faltas</strong>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  {selectedClassId && (
+                    <p className="text-xs text-slate-500 pt-2 border-t border-slate-100 tabular-nums">
+                      Critérios: aprovação <strong className="text-slate-700">≥ {(academicParams.approval_grade || 7.0).toFixed(1).replace('.', ',')}</strong>
+                      <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                      limite de faltas <strong className="text-slate-700">{academicParams.absence_limit_percentage}%</strong>
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Right Side: Eligible Student Listing */}
               <div className="lg:col-span-8">
                 {!selectedClassId ? (
-                  <div className="bg-white border-2 border-dashed border-slate-200 py-16 text-center space-y-4 rounded-lg">
-                    <div className="w-14 h-14 bg-slate-50 text-slate-300 border border-slate-100 rounded-lg flex items-center justify-center mx-auto">
-                      <School size={24} />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-450 uppercase tracking-widest">Nenhuma turma selecionada</p>
-                      <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">Conforme orientações gerais do diário de classe, selecione a turma correspondente fictícia no menu ao lado.</p>
-                    </div>
+                  <div className="bg-white border border-dashed border-slate-200 py-14 px-6 text-center rounded-xl">
+                    <p className="text-sm font-medium text-slate-500">
+                      Selecione uma turma ao lado para consultar a elegibilidade e emitir documentos.
+                    </p>
                   </div>
                 ) : (
-                  <div className="bg-white border border-slate-200 rounded-lg shadow-sm overflow-hidden">
-                    <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
-                      <h4 className="text-[10px] font-extrabold text-slate-800 uppercase tracking-widest">
-                        Status de Elegibilidade para Certificação ({calculatedClassStudents.length})
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold text-slate-800">
+                        Elegibilidade para Certificação
                       </h4>
-                      <span className="text-[9px] font-bold text-slate-600 uppercase tracking-widest bg-slate-200/50 px-2.5 py-1">
-                         {classObj?.name}
+                      <span className="text-xs font-medium text-slate-500 tabular-nums">
+                        {classObj?.name}
+                        <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                        {calculatedClassStudents.length} {calculatedClassStudents.length === 1 ? 'aluno' : 'alunos'}
                       </span>
                     </div>
 
                     <div className="divide-y divide-slate-100">
                       {calculatedClassStudents.length === 0 ? (
-                        <div className="p-8 text-center text-xs font-bold uppercase tracking-widest text-slate-400">Nenhum estudante matriculado nesta turma</div>
+                        <div className="p-10 text-center text-sm font-medium text-slate-500">
+                          Nenhum estudante matriculado nesta turma.
+                        </div>
                       ) : (
                         calculatedClassStudents.map(cs => (
-                          <div key={cs.student.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/40 transition-colors">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-xs font-bold text-slate-850 uppercase">{formatStudentDisplayName(cs.student, true)}</span>
-                                <span className="text-[9.5px] font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 border border-slate-200">
-                                  Matrícula: {formatRegistrationNumber(cs.student.registration_number, 'N/D')}
+                          <div key={cs.student.id} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
+                            <div className="space-y-1 min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 truncate">
+                                {formatStudentDisplayName(cs.student)}
+                              </p>
+                              <p className="text-xs text-slate-500 tabular-nums">
+                                <span className="font-mono">RA {formatRegistrationNumber(cs.student.registration_number, 'N/D')}</span>
+                                <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                                <span>
+                                  Média{' '}
+                                  <strong className={cn("font-semibold", cs.averageGrade >= (academicParams.approval_grade || 7.0) ? "text-slate-700" : "text-rose-600")}>
+                                    {cs.averageGrade.toFixed(1).replace('.', ',')}
+                                  </strong>
                                 </span>
-                              </div>
-                              <div className="flex items-center gap-4 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                <span>Média: <span className={cn("font-mono font-bold", cs.averageGrade >= (academicParams.approval_grade || 7.0) ? "text-slate-700" : "text-rose-500")}>{cs.averageGrade.toFixed(1).replace('.', ',')}</span></span>
-                                <span>Frequência: <span className="font-mono font-bold">{Math.round(cs.presencePercentage)}%</span></span>
-                              </div>
+                                <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                                <span>Frequência <strong className="font-semibold text-slate-700">{Math.round(cs.presencePercentage)}%</strong></span>
+                              </p>
                             </div>
 
-                            <div className="flex items-center gap-3 self-end sm:self-auto">
-                              {/* Status Tag */}
+                            <div className="flex items-center gap-3 self-end sm:self-auto shrink-0">
                               <span className={cn(
-                                "inline-flex items-center gap-1 text-[8.5px] font-bold px-3 py-1 border uppercase tracking-widest",
-                                cs.finalStatus === 'Aprovado' 
-                                  ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+                                "text-xs font-semibold",
+                                cs.finalStatus === 'Aprovado'
+                                  ? "text-emerald-700"
                                   : cs.finalStatus === 'Pendente'
-                                  ? "text-amber-700 bg-amber-50 border-amber-200"
-                                  : "text-rose-700 bg-rose-50 border-rose-200"
+                                  ? "text-amber-700"
+                                  : "text-rose-700"
                               )}>
-                                <ShieldCheck size={11} /> {cs.finalStatus}
+                                {cs.finalStatus}
                               </span>
 
-                              {/* Button control (Never blocked, always allow issuance) */}
                               {cs.issuedCerts.length > 0 ? (
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-[8px] font-bold text-indigo-700 bg-indigo-50 px-2 py-1 uppercase tracking-widest border border-indigo-200">
-                                    {cs.issuedCerts.length} Emitido(s)
-                                  </span>
                                   <button
+                                    type="button"
                                     onClick={() => {
                                       setActiveTab('list');
                                       setSearchQuery(cs.student.name);
                                     }}
-                                    className="px-2 py-1 border border-slate-300 font-bold text-[8.5px] uppercase tracking-widest hover:border-slate-500 text-slate-700 bg-white"
-                                    title="Ver no registro histórico"
+                                    className="px-2.5 py-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 bg-white rounded-lg text-xs font-semibold transition-colors cursor-pointer tabular-nums"
+                                    title="Ver documentos emitidos no histórico"
                                   >
-                                    Ver
+                                    Ver ({cs.issuedCerts.length})
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => {
                                       setFormData({
                                         student_id: cs.student.id,
@@ -1223,13 +1191,14 @@ export function Documents() {
                                       setIsIssuing(true);
                                     }}
                                     title={`Emitir novo documento para ${cs.student.name}`}
-                                    className="px-2 py-1 bg-slate-900 border border-slate-905 hover:bg-slate-800 text-white text-[8.5px] font-bold uppercase tracking-widest shadow-sm"
+                                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                                   >
                                     Emitir Outro
                                   </button>
                                 </div>
                               ) : (
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     setFormData({
                                       student_id: cs.student.id,
@@ -1241,7 +1210,7 @@ export function Documents() {
                                     setIsIssuing(true);
                                   }}
                                   title={`Emitir certificado ou diploma para ${cs.student.name}`}
-                                  className="px-3.5 py-1.5 bg-slate-900 border border-slate-905 hover:bg-slate-800 text-white rounded-lg text-[8.5px] font-bold uppercase tracking-widest shadow-sm active:scale-95 transition-all"
+                                  className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                                 >
                                   Emitir Doc
                                 </button>
@@ -1259,134 +1228,110 @@ export function Documents() {
 
           {/* TAB 2: REGISTER VIEW & PRINT */}
           {activeTab === 'list' && (
-            <div className="space-y-6 print:hidden">
-              {/* Navigation Action Bar */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white border border-slate-200 p-4 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => {
-                      setActiveTab('issue');
-                      // We don't clear the search query here, in case they want to remember who they searched,
-                      // but they can always clear it in the list. Wait, let's clear it when going back so they don't get stuck later.
-                      // Actually, let's keep it, or clear it. Let's keep it since we have a dedicated button to clear it, but let's clear it on going back unless they want to keep it.
-                      // Better to clear or not? Let's keep the query clear on return, so starting next search is fresh.
-                      setSearchQuery('');
-                    }}
-                    title="Voltar para a lista de emissão de alunos por turma"
-                    className="px-4 py-2.5 bg-slate-900 border border-slate-905 hover:bg-slate-800 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition-all select-none shadow-sm"
-                  >
-                    <ArrowLeft size={14} />
-                    Voltar para Emissão (Lista de Alunos)
-                  </button>
-                </div>
-                
-                {searchQuery ? (
-                  <div className="flex items-center gap-2 text-xs bg-indigo-50/50 border border-indigo-150 px-3.5 py-2 text-indigo-800 font-medium">
-                    <Info size={14} className="text-indigo-600 shrink-0" />
-                    <span className="truncate">Filtrado por: <strong className="font-extrabold uppercase">{searchQuery}</strong></span>
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      title="Limpar filtro de pesquisa de documentos"
-                      className="ml-2 px-2 py-0.5 bg-white border border-indigo-250 hover:bg-indigo-50 text-[8.5px] font-black uppercase text-indigo-700 tracking-wider shadow-sm transition-all"
-                    >
-                      Limpar Filtro
-                    </button>
-                  </div>
-                ) : (
-                  <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5 self-center">
-                    <Info size={13} className="text-slate-300" />
-                    Navegando no Acervo Histórico de Documentos
-                  </div>
-                )}
-              </div>
-
-              {/* Filter Row */}
-              <div className="bg-white border border-slate-200 p-4 rounded-lg flex items-center justify-between gap-4 shadow-sm flex-col md:flex-row">
-                <div className="relative w-full max-w-sm">
-                  <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div className="space-y-4 print:hidden">
+              {/* Single Lightweight Toolbar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 flex-1 max-w-md">
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
                     title="Pesquisar documentos emitidos por código, nome do aluno ou curso"
-                    placeholder="Pesquisar por Código, Nome ou Curso..."
-                    className="w-full pl-10 pr-4 py-2 border border-slate-250 text-xs font-medium focus:outline-none focus:border-slate-800 bg-slate-50/50"
+                    placeholder="Pesquisar por código, aluno ou curso..."
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500"
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      title="Limpar pesquisa"
+                      className="px-3 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer"
+                    >
+                      Limpar
+                    </button>
+                  )}
                 </div>
 
-                <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold self-start md:self-auto">
-                  Total de Documentos no Acervo: <strong className="text-slate-850 font-extrabold">{filteredCertificates.length} de {certificates.length}</strong>
+                <div className="flex items-center justify-between sm:justify-end gap-4">
+                  <span className="text-xs font-medium text-slate-500 tabular-nums">
+                    {filteredCertificates.length} de {certificates.length} documentos
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('issue');
+                      setSearchQuery('');
+                    }}
+                    title="Voltar para emissão por turma"
+                    className="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Voltar para Emissão
+                  </button>
                 </div>
               </div>
 
               {/* Grid cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredCertificates.length > 0 ? (
                   filteredCertificates.map((cert, certIdx) => (
                     <motion.div 
                       layout
-                      initial={{ opacity: 0, scale: 0.98 }}
-                      animate={{ opacity: 1, scale: 1 }}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
                       key={`doc-cert-${cert.id || certIdx}-${certIdx}`} 
-                      className="bg-white border border-slate-220 rounded-lg shadow-sm hover:shadow-md transition-all group p-5 relative flex flex-col justify-between"
+                      className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl p-5 flex flex-col justify-between transition-colors"
                     >
-                      <div>
-                        <div className="flex items-start justify-between gap-2 mb-4">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
                           <span className={cn(
-                            "px-2.5 py-1 text-[8.5px] font-extrabold uppercase tracking-widest border shadow-none",
-                            cert.type === 'conclusão' ? "bg-slate-50 text-slate-700 border-slate-200" :
-                            cert.type === 'honra' ? "bg-amber-50 text-amber-700 border-amber-200" :
-                            "bg-indigo-50 text-indigo-700 border-indigo-200"
+                            "text-xs font-semibold capitalize",
+                            cert.type === 'conclusão' ? "text-slate-600" :
+                            cert.type === 'honra' ? "text-amber-700" :
+                            "text-indigo-700"
                           )}>
                             {cert.type}
                           </span>
 
-                          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex items-center gap-1">
                             <button 
+                              type="button"
                               onClick={() => setViewingCertificate(cert)}
-                              className="p-1.5 text-slate-405 hover:text-slate-900 border border-slate-200 hover:border-slate-400 rounded-lg bg-white shadow-sm flex items-center justify-center"
+                              className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-md transition-colors cursor-pointer"
                               title="Visualizar e Imprimir"
                             >
-                              <Printer size={13} />
+                              <Printer size={14} />
                             </button>
                             <button 
+                              type="button"
                               onClick={() => handleDelete(cert.id, cert.student_name || 'Estudante')}
-                              className="p-1.5 text-rose-500 hover:text-rose-700 border border-slate-200 hover:border-rose-300 rounded-lg bg-white shadow-sm flex items-center justify-center ml-0.5"
-                              title="Cancelar/Excluir"
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50/60 rounded-md transition-colors cursor-pointer"
+                              title="Excluir"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={14} />
                             </button>
                           </div>
                         </div>
 
-                        <div className="space-y-2">
-                          <h4 className="text-xs font-extrabold text-slate-850 uppercase tracking-tight line-clamp-2">
+                        <div className="space-y-1">
+                          <h4 className="text-sm font-bold text-slate-900 leading-snug line-clamp-2">
                             {cert.student_name}
                           </h4>
-                          <div>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Curso / Programa</p>
-                            <p className="text-xs text-slate-700 font-medium">{cert.course}</p>
-                          </div>
+                          <p className="text-xs text-slate-500">
+                            {cert.course}
+                          </p>
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-slate-100 mt-4 flex items-center justify-between text-[11px] font-medium text-slate-400">
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <Calendar size={12} className="text-slate-350" />
-                          <span>{new Date(cert.issuance_date + 'T00:00:00').toLocaleDateString('pt-BR')}</span>
-                        </div>
+                      <div className="pt-3 border-t border-slate-100 mt-4 flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                        <span>Emitido em {formatDateForDisplay(cert.issuance_date)}</span>
                       </div>
                     </motion.div>
                   ))
                 ) : (
-                  <div className="col-span-full py-16 text-center bg-white border border-slate-200 rounded-lg space-y-4">
-                    <div className="w-16 h-16 bg-slate-50 text-slate-300 border border-slate-100 rounded-lg flex items-center justify-center mx-auto">
-                      <FileCheck size={32} />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-450 uppercase tracking-widest">Nenhum certificado registrado no acervo</p>
-                      <p className="text-xs text-slate-400 mt-1">Nenhum documento coincide com os filtros salvos no momento.</p>
-                    </div>
+                  <div className="col-span-full py-14 text-center bg-white border border-dashed border-slate-200 rounded-xl">
+                    <p className="text-sm font-medium text-slate-500">
+                      Nenhum certificado encontrado.
+                    </p>
                   </div>
                 )}
               </div>
@@ -1395,26 +1340,21 @@ export function Documents() {
 
           {/* TAB 3: FICHA DE ALUNO INTEGRADA */}
           {activeTab === 'student_file' && (
-            <div className="space-y-6 print:hidden">
-              <div className="bg-white border border-slate-200 p-8 rounded-lg text-center space-y-6 shadow-sm max-w-2xl mx-auto my-12">
-                <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-lg flex items-center justify-center mx-auto border border-indigo-100">
-                  <User size={32} />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest font-sans">
-                    Módulo Dedicado Ativado
-                  </h3>
-                  <p className="text-xs text-slate-500 leading-relaxed max-w-md mx-auto">
-                    Conforme as novas diretrizes de organização escolar da diocese, a Ficha Cadastral e Acadêmica do Aluno agora possui um módulo totalmente dedicado, com filtros inteligentes de status, histórico diocesano completo, boletins consolidados e suporte avançado de impressão.
-                  </p>
-                </div>
-                <div className="pt-2">
+            <div className="print:hidden">
+              <div className="bg-white border border-slate-200 p-6 sm:p-8 rounded-xl text-center space-y-4 max-w-lg mx-auto my-8">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Ficha do Aluno
+                </h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Consulte dados cadastrais, histórico acadêmico completo, boletins consolidados e impressões no módulo dedicado.
+                </p>
+                <div className="pt-1">
                   <Link 
                     to="/student-ficha"
                     title="Abrir tela dedicada de Controle e Histórico do Aluno"
-                    className="inline-flex items-center gap-2 px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] uppercase tracking-widest transition-all shadow-md active:scale-95"
+                    className="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition-colors"
                   >
-                    Ir para Ficha do Aluno <ChevronRight size={14} />
+                    Abrir Ficha do Aluno
                   </Link>
                 </div>
               </div>
@@ -1695,22 +1635,32 @@ export function Documents() {
               exit={{ scale: 0.95, opacity: 0 }}
               className="bg-white max-w-md w-full rounded-lg border border-slate-200 shadow-2xl overflow-hidden"
             >
-              <div className="bg-slate-900 text-white p-6 border-b border-b-amber-400">
-                <h3 className="text-sm font-extrabold uppercase tracking-widest flex items-center gap-3 text-white">
-                  <div className="w-8 h-8 bg-slate-800 rounded-lg flex items-center justify-center text-amber-400 border border-slate-700">
-                    <Award size={16} />
-                  </div>
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900">
                   Emitir Documento Oficial
                 </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsIssuing(false);
+                    setIssuingStudentData(null);
+                  }}
+                  title="Fechar"
+                  className="p-1 text-slate-400 hover:text-slate-700 rounded-md transition-colors cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
               </div>
 
               <form onSubmit={handleIssueSubmit} className="p-6 space-y-4 font-sans">
                 {issuingStudentData && (
-                  <div className="bg-emerald-50 border border-emerald-250 p-4 rounded-lg space-y-1.5 text-slate-800 text-[11px] font-medium leading-normal">
-                    <h5 className="font-bold text-emerald-805 text-xs text-slate-900 uppercase">Estudante Validado e Elegível:</h5>
-                    <p>Nome: <strong className="font-extrabold">{issuingStudentData.student.name}</strong></p>
-                    <p>Média Final: <strong className="font-extrabold">{issuingStudentData.averageGrade.toFixed(1).replace('.', ',')}</strong></p>
-                    <p>Frequência: <strong className="font-extrabold">{Math.round(issuingStudentData.presencePercentage)}% ({issuingStudentData.absences} faltas)</strong></p>
+                  <div className="bg-slate-50 border border-slate-200 px-4 py-3 rounded-lg text-xs text-slate-600 space-y-0.5 tabular-nums">
+                    <p className="font-semibold text-slate-900">{issuingStudentData.student.name}</p>
+                    <p>
+                      Média <strong className="text-slate-800">{issuingStudentData.averageGrade.toFixed(1).replace('.', ',')}</strong>
+                      <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                      Frequência <strong className="text-slate-800">{Math.round(issuingStudentData.presencePercentage)}%</strong> ({issuingStudentData.absences} faltas)
+                    </p>
                   </div>
                 )}
 
@@ -1940,31 +1890,27 @@ export function Documents() {
         {viewingCertificate && (
           <div className="fixed inset-0 bg-white z-[12000] flex flex-col items-center justify-start overflow-auto p-4 md:p-12 print:hidden">
              {/* Toolbar Controls */}
-             <div className="w-full max-w-5xl flex items-center justify-between border-b border-slate-205 pb-4 mb-6 print:hidden">
-                <div className="flex items-center gap-3">
-                   <div className="w-10 h-10 bg-slate-900 flex items-center justify-center text-white rounded-lg border-b-2 border-amber-400 shadow-sm">
-                      <Trophy size={18} className="text-amber-400" />
-                   </div>
-                   <div>
-                      <h3 className="text-xs font-extrabold uppercase tracking-widest text-slate-805">Homologação Digital</h3>
-                      <p className="text-[9.5px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">ESCMIN Digital Security Protocol</p>
-                   </div>
-                </div>
+             <div className="w-full max-w-5xl flex items-center justify-between border-b border-slate-200 pb-4 mb-6 print:hidden">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Visualização do Documento
+                </h3>
 
                 <div className="flex gap-2 font-sans">
                    <button
+                     type="button"
                      onClick={printCertificate}
                      title="Enviar documento formatado em paisagem A4 para impressão ou PDF"
-                     className="px-5 py-2.5 bg-slate-900 border border-slate-905 hover:bg-slate-800 text-white rounded-lg text-[10px] font-bold uppercase tracking-widest shadow-sm flex items-center gap-2 cursor-pointer"
+                     className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                    >
-                     <Printer size={13} className="text-amber-400" /> Imprimir Documento (Lote/Aba)
+                     <Printer size={14} /> Imprimir Documento
                    </button>
                    <button
+                     type="button"
                      onClick={() => setViewingCertificate(null)}
                      title="Fechar visualização do certificado"
-                     className="px-5 py-2.5 bg-white border border-slate-350 hover:bg-slate-50 text-slate-700 rounded-lg text-[10px] font-bold uppercase tracking-widest shadow-sm cursor-pointer"
+                     className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
                    >
-                     Fechar Painel
+                     Fechar
                    </button>
                 </div>
              </div>

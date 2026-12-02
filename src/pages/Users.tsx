@@ -30,6 +30,22 @@ export function Users() {
   const webcamRef = React.useRef<Webcam>(null);
   const [showWebcam, setShowWebcam] = useState(false);
 
+  const closeWebcam = React.useCallback(() => {
+    try {
+      const stream = (webcamRef.current as any)?.stream || ((webcamRef.current as any)?.video?.srcObject as MediaStream | null);
+      if (stream && typeof stream.getTracks === 'function') {
+        stream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
+      }
+    } catch {}
+    setShowWebcam(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isEditing && showWebcam) {
+      closeWebcam();
+    }
+  }, [isEditing, showWebcam, closeWebcam]);
+
   // Form
   const [formData, setFormData] = useState({
     email: '',
@@ -199,7 +215,7 @@ export function Users() {
     });
     setNewEmail(user.email);
     setPasswordData({ newPassword: '', confirmPassword: '' });
-    setShowWebcam(false);
+    closeWebcam();
     setIsEditing(true);
   };
 
@@ -217,7 +233,7 @@ export function Users() {
     });
     setNewEmail('');
     setPasswordData({ newPassword: '', confirmPassword: '' });
-    setShowWebcam(false);
+    closeWebcam();
     setIsEditing(true);
   };
 
@@ -237,7 +253,7 @@ export function Users() {
       const url = await uploadImage(file, 'students', `avatars/${Date.now()}_webcam.jpg`);
       setFormData(prev => ({ ...prev, avatar_url: url }));
       setNotification({ type: 'success', message: 'Foto capturada e salva!' });
-      setShowWebcam(false);
+      closeWebcam();
     } catch (error) {
       setNotification({ type: 'err', message: 'Erro ao capturar foto.' });
     } finally {
@@ -1451,7 +1467,10 @@ export function Users() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsEditing(false)}
+              onClick={() => {
+                closeWebcam();
+                setIsEditing(false);
+              }}
               className="absolute inset-0 bg-[#00174b]/60 backdrop-blur-md"
             />
             
@@ -1503,7 +1522,7 @@ export function Users() {
                         </label>
                         <button 
                           type="button"
-                          onClick={() => setShowWebcam(!showWebcam)}
+                          onClick={() => (showWebcam ? closeWebcam() : setShowWebcam(true))}
                           className={cn(
                             "w-8 h-8 rounded-lg flex items-center justify-center shadow-md transition-all border-2 border-white",
                             showWebcam ? "bg-red-500 text-white" : "bg-blue-600 text-white"
@@ -1885,7 +1904,10 @@ export function Users() {
                 {/* Footer Controls */}
                 <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between shrink-0">
                   <button 
-                    onClick={() => setIsEditing(false)}
+                    onClick={() => {
+                      closeWebcam();
+                      setIsEditing(false);
+                    }}
                     title="Descartar alterações e fechar"
                     className="px-4 py-2 text-slate-400 hover:text-slate-600 font-bold uppercase tracking-widest text-[8px] transition-all"
                   >

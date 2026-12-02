@@ -1,16 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
-  FileSpreadsheet, 
-  Search, 
-  Info,
-  School,
   Loader2,
-  AlertTriangle,
   Printer,
-  ChevronDown,
   FileText,
   Download,
-  User,
   ArrowUp,
   ArrowDown,
   ArrowUpDown
@@ -1309,50 +1302,47 @@ export function Bulletin() {
   return (
     <div className="space-y-3 sm:space-y-3.5 animate-in fade-in duration-300">
       
-      {/* Page Core Header Frame */}
-      <PageHeader 
-        title="Boletim Escolar" 
-        description="Painel informativo de notas e aproveitamento escolar para controle de uso interno."
-        icon={FileSpreadsheet}
-        badge="Informativo & Notas"
-      >
+      {/* Clean Minimal Header */}
+      <PageHeader title="Boletim Escolar">
         {selectedClassId && (
-          <>
+          <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
             <button
+              type="button"
               onClick={() => setViewMode('student')}
               title="Visualizar boletim completo individual de cada aluno"
               className={cn(
-                "px-4 py-2 border rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all leading-none cursor-pointer",
+                "px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap",
                 viewMode === 'student' 
-                  ? "bg-slate-900 text-white border-slate-900 shadow-sm" 
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-white text-indigo-700 shadow-xs" 
+                  : "text-slate-600 hover:text-slate-900"
               )}
             >
               Individual por Aluno
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('class')}
               title="Visualizar quadro resumido com notas e frequência de toda a turma"
               className={cn(
-                "px-4 py-2 border rounded-lg text-[10px] font-semibold uppercase tracking-wider transition-all leading-none cursor-pointer",
+                "px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap",
                 viewMode === 'class' 
-                  ? "bg-slate-900 text-white border-slate-900 shadow-sm" 
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-white text-indigo-700 shadow-xs" 
+                  : "text-slate-600 hover:text-slate-900"
               )}
             >
               Por Turma (Resumido)
             </button>
-          </>
+          </div>
         )}
       </PageHeader>
 
       {loading ? (
-        <div className="min-h-[400px] flex items-center justify-center flex-col gap-3">
-          <Loader2 className="animate-spin text-slate-400" size={32} />
-          <p className="text-[10px] font-bold text-slate-450 uppercase tracking-widest">Carregando Diários de Notas...</p>
+        <div className="min-h-[360px] flex items-center justify-center flex-col gap-3">
+          <Loader2 className="animate-spin text-indigo-600" size={24} />
+          <p className="text-xs font-medium text-slate-400">Carregando diários de notas...</p>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Unit Conflict Banner */}
           <div className="print:hidden">
             <UnitConflictBanner
@@ -1366,83 +1356,65 @@ export function Bulletin() {
             />
           </div>
 
-          {/* Filtering parameters section */}
-          <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4 md:p-5 print:hidden">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-end">
-              
+          {/* Clean Filtering Parameters */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 print:hidden">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               {/* Select target class */}
-              <div className="md:col-span-4 space-y-1.5">
-                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest ml-1">Turma</label>
-                <div className="relative group">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white flex items-center justify-center text-slate-400 border border-slate-205">
-                     <School size={15} />
-                  </div>
-                  <select
-                    value={selectedClassId}
-                    onChange={(e) => {
-                      setSelectedClassId(e.target.value);
-                      setSelectedStudentId('');
-                    }}
-                    title="Selecionar a turma para exibir os boletins"
-                    className="w-full pl-12 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 appearance-none outline-none focus:border-slate-400 transition-colors"
-                  >
-                    <option value="">SELECIONAR TURMA...</option>
-                    {scopedClasses.map((c, idx) => {
-                      const statusTag = c.status && c.status !== 'Ativo' ? ` [${String(c.status).toUpperCase()}]` : '';
-                      return (
-                        <option key={`blt-cls-opt-${c.id || idx}-${idx}`} value={c.id}>{c.name}{statusTag}</option>
-                      );
-                    })}
-                  </select>
-                  <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
-                </div>
+              <div className="md:col-span-4 space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Turma</label>
+                <select
+                  value={selectedClassId}
+                  onChange={(e) => {
+                    setSelectedClassId(e.target.value);
+                    setSelectedStudentId('');
+                  }}
+                  title="Selecionar a turma para exibir os boletins"
+                  className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 transition-colors cursor-pointer"
+                >
+                  <option value="">Selecione uma turma...</option>
+                  {scopedClasses.map((c, idx) => {
+                    const statusTag = c.status && c.status !== 'Ativo' ? ` · ${String(c.status).toUpperCase()}` : '';
+                    return (
+                      <option key={`blt-cls-opt-${c.id || idx}-${idx}`} value={c.id}>{c.name}{statusTag}</option>
+                    );
+                  })}
+                </select>
               </div>
 
               {/* View mode custom filter inputs */}
               {selectedClassId && viewMode === 'student' && (
-                <div className="md:col-span-5 space-y-1.5 animate-in fade-in duration-300">
-                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest ml-1">Aluno Acadêmico</label>
-                  <div className="relative group">
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white flex items-center justify-center text-slate-400 border border-slate-205">
-                       <User size={15} />
-                    </div>
-                    <select
-                      value={selectedStudentId}
-                      onChange={(e) => setSelectedStudentId(e.target.value)}
-                      title="Selecionar o aluno para visualização do boletim individual"
-                      className="w-full pl-12 pr-8 py-2.5 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 appearance-none outline-none focus:border-slate-400 transition-colors"
-                    >
-                      {classStudents.length === 0 ? (
-                        <option value="">Nenhum Aluno Encontrado</option>
-                      ) : (
-                        classStudents.map((s, idx) => (
-                          <option key={`blt-stu-opt-${s.id || idx}-${idx}`} value={s.id}>
-                            {s.registration_number ? `${formatRegistrationNumber(s.registration_number)} - ` : ''}{formatStudentDisplayName(s)}
-                          </option>
-                        ))
-                      )}
-                    </select>
-                    <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
-                  </div>
+                <div className="md:col-span-5 space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Aluno</label>
+                  <select
+                    value={selectedStudentId}
+                    onChange={(e) => setSelectedStudentId(e.target.value)}
+                    title="Selecionar o aluno para visualização do boletim individual"
+                    className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 transition-colors cursor-pointer"
+                  >
+                    {classStudents.length === 0 ? (
+                      <option value="">Nenhum aluno encontrado</option>
+                    ) : (
+                      classStudents.map((s, idx) => (
+                        <option key={`blt-stu-opt-${s.id || idx}-${idx}`} value={s.id}>
+                          {s.registration_number ? `${formatRegistrationNumber(s.registration_number)} - ` : ''}{formatStudentDisplayName(s)}
+                        </option>
+                      ))
+                    )}
+                  </select>
                 </div>
               )}
 
               {selectedClassId && viewMode === 'class' && (
-                <div className="md:col-span-5 space-y-1.5 animate-in fade-in duration-300">
-                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest ml-1">Buscar por Aluno ou RA</label>
-                  <div className="relative group">
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white flex items-center justify-center text-slate-400 border border-slate-205">
-                       <Search size={15} />
-                    </div>
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="FILTRAR POR NOME OU MATRÍCULA..."
-                      title="Filtrar alunos no quadro resumido por nome ou matrícula"
-                      className="w-full pl-12 pr-4 py-2.5 bg-white border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 placeholder:text-slate-400 focus:border-slate-400 outline-none transition-colors"
-                    />
-                  </div>
+                <div className="md:col-span-5 space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">Buscar Aluno ou RA</label>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filtrar por nome ou matrícula..."
+                    title="Filtrar alunos no quadro resumido por nome ou matrícula"
+                    className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-colors"
+                  />
                 </div>
               )}
 
@@ -1450,42 +1422,46 @@ export function Bulletin() {
               {selectedClassId && (
                 <div className="md:col-span-3 flex flex-wrap items-center gap-2">
                   <button
+                    type="button"
                     onClick={handlePrint}
                     disabled={loadingClassData}
                     title={viewMode === 'student' ? 'Imprimir boletim individual do aluno selecionado' : 'Imprimir quadro resumido de rendimento da turma'}
-                    className="flex-1 min-w-[96px] py-2.5 px-3 bg-slate-900 hover:bg-slate-950 disabled:opacity-60 border border-slate-900 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                    className="flex-1 min-w-[92px] py-2 px-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <Printer size={13} />
+                    <Printer size={14} />
                     Imprimir
                   </button>
                   {viewMode === 'student' ? (
                     <button
+                      type="button"
                       onClick={() => exportIndividualPDF(activeStudentReport)}
                       disabled={exportingPDF || loadingClassData || !activeStudentReport}
                       title="Gerar e baixar o Boletim Individual em arquivo PDF"
-                      className="flex-1 min-w-[106px] py-2.5 px-3 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 text-slate-800 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-sm"
+                      className="flex-1 min-w-[100px] py-2 px-3 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      {exportingPDF ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                      {exportingPDF ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                       {exportingPDF ? 'Gerando...' : 'Baixar PDF'}
                     </button>
                   ) : (
                     <>
                       <button
+                        type="button"
                         onClick={exportClassSummaryPDF}
                         disabled={exportingPDF || loadingClassData || sortedReports.length === 0}
                         title="Baixar o quadro resumido da turma em PDF"
-                        className="flex-1 min-w-[96px] py-2.5 px-2.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 text-slate-800 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer shadow-sm"
+                        className="flex-1 min-w-[80px] py-2 px-2.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        {exportingPDF ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                        {exportingPDF ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                         PDF
                       </button>
                       <button
+                        type="button"
                         onClick={exportAllClassBulletinsPDF}
                         disabled={exportingPDF || loadingClassData || studentReports.length === 0}
                         title="Gerar PDF único com todos os boletins individuais da turma"
-                        className="flex-1 min-w-[102px] py-2.5 px-2.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-300 text-slate-800 rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1 transition-colors cursor-pointer shadow-sm"
+                        className="flex-1 min-w-[92px] py-2 px-2.5 bg-white hover:bg-slate-50 disabled:opacity-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        {exportingPDF ? <Loader2 size={12} className="animate-spin" /> : <FileText size={12} />}
+                        {exportingPDF ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}
                         Lote PDF
                       </button>
                     </>
@@ -1496,19 +1472,15 @@ export function Bulletin() {
           </div>
 
           {!selectedClassId ? (
-            <div className="bg-white border border-slate-200 shadow-sm p-8 text-center rounded-lg print:hidden">
-              <div className="w-12 h-12 bg-slate-50 border border-slate-200 text-slate-500 flex items-center justify-center mx-auto mb-4">
-                 <Info size={20} />
-              </div>
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-widest">Nenhuma Turma Selecionada</h3>
-              <p className="text-[10px] text-slate-505 leading-relaxed font-semibold uppercase tracking-widest mt-1.5 max-w-md mx-auto">
-                Por favor, escolha uma de suas turmas ativas no seletor acima para renderizar os boletins individuais ou visões gerais.
+            <div className="bg-white border border-slate-200 py-14 px-6 text-center rounded-xl print:hidden">
+              <p className="text-sm font-medium text-slate-500">
+                Selecione uma turma acima para consultar os boletins individuais ou o quadro geral.
               </p>
             </div>
           ) : loadingClassData ? (
-            <div className="min-h-[300px] bg-white border border-slate-200 rounded-lg flex items-center justify-center flex-col gap-3 print:hidden">
-              <Loader2 className="animate-spin text-slate-500" size={28} />
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Carregando notas e frequência da turma...</p>
+            <div className="min-h-[260px] bg-white border border-slate-200 rounded-xl flex items-center justify-center flex-col gap-3 print:hidden">
+              <Loader2 className="animate-spin text-indigo-600" size={24} />
+              <p className="text-xs font-medium text-slate-500">Carregando notas e frequência da turma...</p>
             </div>
           ) : viewMode === 'student' ? (
             activeStudentReport ? (
@@ -1841,58 +1813,48 @@ export function Bulletin() {
 
                   </div>
                 </div>
-
-                {/* Additional diagnostic indicator info */}
-                <div className="max-w-[210mm] mx-auto p-4 bg-slate-50 border border-slate-205 flex items-center gap-3 text-slate-700 print:hidden mt-4">
-                  <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center flex-shrink-0 text-slate-500 border border-slate-200">
-                     <Info size={14} />
-                  </div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider leading-relaxed">
-                    Dica: Use Imprimir (A4 Retrato) ou Baixar PDF para gerar o documento oficial com margens, cabeçalho e rodapé institucional.
-                  </p>
-                </div>
               </div>
             ) : (
-              <div className="bg-white border border-slate-200 p-8 text-center rounded-lg print:hidden">
-                <AlertTriangle className="text-amber-500 mx-auto mb-3" size={24} />
-                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-widest">Nenhum Aluno Encontrado</h3>
-                <p className="text-[10px] text-slate-400 uppercase tracking-widest mt-1">Essa turma não possui alunos ou histórico vinculado.</p>
+              <div className="bg-white border border-slate-200 py-12 px-6 text-center rounded-xl print:hidden">
+                <p className="text-sm font-medium text-slate-500">Nenhum aluno ou histórico encontrado para esta turma.</p>
               </div>
             )
           ) : (
             /* --- CLASS LISTING GENERAL PERFORMANCE LAYOUT --- */
-            <div className="space-y-6">
-              {/* Class Summary widgets */}
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 print:hidden">
-                 <div className="bg-slate-50 border border-slate-200 p-5 rounded-lg shadow-none">
-                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Alunos na Pauta</p>
-                   <h4 className="text-2xl font-bold text-slate-800 mt-1">{total}</h4>
+            <div className="space-y-5">
+              {/* Clean Class Summary Bar (no border-l-4 clutter) */}
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 print:hidden">
+                 <div className="bg-white border border-slate-200 px-4 py-3.5 rounded-xl">
+                   <p className="text-xs font-medium text-slate-500">Alunos na pauta</p>
+                   <h4 className="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{total}</h4>
                  </div>
-                 <div className="bg-blue-50/50 border border-blue-250 p-5 rounded-lg shadow-none border-l-4 border-l-blue-600">
-                   <p className="text-[10px] font-bold text-blue-805 uppercase tracking-widest">Informativos</p>
-                   <h4 className="text-2xl font-bold text-blue-600 mt-1">{informative}</h4>
+                 <div className="bg-white border border-slate-200 px-4 py-3.5 rounded-xl">
+                   <p className="text-xs font-medium text-blue-700">Informativos</p>
+                   <h4 className="text-xl font-bold text-blue-700 mt-0.5 tabular-nums">{informative}</h4>
                  </div>
-                 <div className="bg-emerald-50/50 border border-emerald-250 p-5 rounded-lg shadow-none border-l-4 border-l-emerald-600">
-                   <p className="text-[10px] font-bold text-emerald-805 uppercase tracking-widest">Aprovados</p>
-                   <h4 className="text-2xl font-bold text-emerald-600 mt-1">{approved}</h4>
+                 <div className="bg-white border border-slate-200 px-4 py-3.5 rounded-xl">
+                   <p className="text-xs font-medium text-emerald-700">Aprovados</p>
+                   <h4 className="text-xl font-bold text-emerald-700 mt-0.5 tabular-nums">{approved}</h4>
                  </div>
-                 <div className="bg-amber-50/50 border border-amber-250 p-5 rounded-lg shadow-none border-l-4 border-l-amber-600">
-                   <p className="text-[10px] font-bold text-amber-805 uppercase tracking-widest">Em Recuperação</p>
-                   <h4 className="text-2xl font-bold text-amber-500 mt-1">{recuperation}</h4>
+                 <div className="bg-white border border-slate-200 px-4 py-3.5 rounded-xl">
+                   <p className="text-xs font-medium text-amber-700">Em recuperação</p>
+                   <h4 className="text-xl font-bold text-amber-600 mt-0.5 tabular-nums">{recuperation}</h4>
                  </div>
-                 <div className="bg-rose-50/50 border border-rose-250 p-5 rounded-lg shadow-none border-l-4 border-l-rose-600">
-                   <p className="text-[10px] font-bold text-rose-805 uppercase tracking-widest">Reprovados / Pendentes</p>
-                   <h4 className="text-2xl font-bold text-rose-500 mt-1">{failed + pending}</h4>
+                 <div className="bg-white border border-slate-200 px-4 py-3.5 rounded-xl">
+                   <p className="text-xs font-medium text-rose-700">Reprovados / Pendentes</p>
+                   <h4 className="text-xl font-bold text-rose-600 mt-0.5 tabular-nums">{failed + pending}</h4>
                  </div>
               </div>
 
-              <div id="printable-class-bulletin" className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden print:border-none print:shadow-none print:overflow-visible">
-                <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
-                  <h3 className="text-[10px] font-black text-slate-800 uppercase tracking-widest">
-                    Quadro Geral de Rendimento e Presença ({activeClassObj?.name})
+              <div id="printable-class-bulletin" className="bg-white rounded-xl border border-slate-200 overflow-hidden print:border-none print:shadow-none print:overflow-visible">
+                <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 print:hidden">
+                  <h3 className="text-xs font-bold text-slate-800">
+                    Quadro Geral de Rendimento e Frequência
                   </h3>
-                  <span className="text-[9px] font-bold text-slate-600 bg-slate-200 border border-slate-300 px-3 py-1 uppercase tracking-widest leading-none">
-                    {classSubjects.length} Disciplinas Ativas nesta Turma
+                  <span className="text-xs font-medium text-slate-500 tabular-nums">
+                    {activeClassObj?.name}
+                    <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                    {classSubjects.length} {classSubjects.length === 1 ? 'disciplina' : 'disciplinas'}
                   </span>
                 </div>
 

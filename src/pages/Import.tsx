@@ -27,7 +27,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { cn, detectCourseFromClass } from '../lib/utils';
+import { cn, detectCourseFromClass, normalizeRegistrationNumber } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, saveBatch, deleteBatch } from '../lib/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -364,17 +364,35 @@ export function Import() {
       addLog(`⚠️ Consulta prévia ao banco rápida. Continuando com validação local.`, 'warn');
     }
 
-    const existingIdentifiers = new Set<string>(allExisting?.map(s => String(s[uniqueField] || '').trim()).filter(Boolean));
+    const existingIdentifiers = new Set<string>(
+      allExisting
+        ?.flatMap(s => {
+          const raw = String(s[uniqueField] || '').trim();
+          if (!raw) return [];
+          if (importType === 'students') {
+            return [raw, normalizeRegistrationNumber(raw)];
+          }
+          return [raw];
+        })
+        .filter(Boolean)
+    );
     const seenInImport = new Set<string>();
 
     let maxNumericCode = 0;
     allExisting?.forEach(item => {
       const val = item[uniqueField];
       if (typeof val === 'string' || typeof val === 'number') {
-        const strVal = String(val);
-        const digits = strVal.replace(/\D/g, '');
-        const num = parseInt(digits, 10);
-        if (!isNaN(num)) maxNumericCode = Math.max(maxNumericCode, num);
+        if (importType === 'students') {
+          const norm = normalizeRegistrationNumber(val);
+          const seqPart = norm.includes('/') ? norm.split('/')[0] : norm;
+          const num = parseInt(seqPart.replace(/\D/g, ''), 10);
+          if (!isNaN(num)) maxNumericCode = Math.max(maxNumericCode, num);
+        } else {
+          const strVal = String(val);
+          const digits = strVal.replace(/\D/g, '');
+          const num = parseInt(digits, 10);
+          if (!isNaN(num)) maxNumericCode = Math.max(maxNumericCode, num);
+        }
       }
     });
 
@@ -494,19 +512,12 @@ export function Import() {
             entity.status = 'Ativo';
           }
 
-          // Unique registration number
-          let rawId = String(entity.registration_number || '').trim();
-          if (rawId.length === 10 && /^(19|20)\d{2}/.test(rawId)) {
-            const yearPart = rawId.substring(0, 4);
-            const seqPart = rawId.substring(4);
-            rawId = seqPart + yearPart;
-          }
-          if (rawId.includes('/')) {
-            rawId = rawId.replace(/\//g, '');
-          }
+          // Unique registration number in canonical format 000000/AAAA
+          const rawInput = String(entity.registration_number || '').trim();
+          let rawId = rawInput ? normalizeRegistrationNumber(rawInput) : '';
           if (!rawId) {
             const nextNum = maxNumericCode + recordIndex + 1;
-            rawId = `${String(nextNum).padStart(6, '0')}${currentYear}`;
+            rawId = `${String(nextNum).padStart(6, '0')}/${currentYear}`;
           }
           entity.registration_number = rawId;
 

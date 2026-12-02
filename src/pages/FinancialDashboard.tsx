@@ -439,13 +439,16 @@ export function FinancialDashboard() {
     // Mapeamento de planos de contribuição e mensalidades dos alunos para o ano
     const studentPlans = targetStudents.map(student => {
       const studentClass = classes.find(c => c.id === (student.class_id || (student as any).current_class_id));
-      const fee = financialConfigService.resolveFee({
+      const getFeeForMonth = (monthNum: number) => financialConfigService.resolveFee({
         year: targetYear,
+        month: monthNum,
         classId: studentClass?.id,
         className: studentClass?.name,
         studentClass,
         student
       }, financialSettings);
+
+      const fee = getFeeForMonth(targetMonthNum);
 
       const studentContribs = contributions.filter(c => {
         if (c.student_id !== student.id) return false;
@@ -469,6 +472,7 @@ export function FinancialDashboard() {
         student,
         studentClass,
         fee,
+        getFeeForMonth,
         plan,
         paidMonths,
         studentContribs
@@ -501,19 +505,19 @@ export function FinancialDashboard() {
       const monthShort = MONTH_SHORT_LABELS[idx];
       const monthName = MONTH_NAMES_LIST[idx];
 
-      // Previsto mensal (valores a receber): soma dos valores esperados dos alunos
+      // Previsto mensal (valores a receber): soma dos valores esperados dos alunos para a competência
       let monthPrevisto = 0;
-      studentPlans.forEach(({ fee, plan }) => {
+      studentPlans.forEach(({ getFeeForMonth, plan }) => {
         if (monthNum === 1) {
           if (plan.expectedPeriods.includes(0)) {
-            monthPrevisto += fee;
+            monthPrevisto += getFeeForMonth(0);
           }
           if (plan.expectedPeriods.includes(1)) {
-            monthPrevisto += fee;
+            monthPrevisto += getFeeForMonth(1);
           }
         } else {
           if (plan.expectedPeriods.includes(monthNum)) {
-            monthPrevisto += fee;
+            monthPrevisto += getFeeForMonth(monthNum);
           }
         }
       });
@@ -774,7 +778,7 @@ export function FinancialDashboard() {
       : 0;
 
     // Relação enriquecida de alunos com mapeamento de todos os períodos em aberto e vencidos
-    const enrichedStudentsList = studentPlans.map(({ student, studentClass, fee, plan, paidMonths }) => {
+    const enrichedStudentsList = studentPlans.map(({ student, studentClass, fee, getFeeForMonth, plan, paidMonths }) => {
       const rawPhone = student.phone_mobile || student.phone_residential || student.phone_commercial || (student as any).phone || '';
       const digits = rawPhone.replace(/\D/g, '');
       let whatsappNumber = digits;
@@ -809,6 +813,9 @@ export function FinancialDashboard() {
       const dueOpenPeriodLabels = dueOpenPeriodNumbers.map(getPeriodLabel);
       const dueOpenPeriodShorts = dueOpenPeriodNumbers.map(getPeriodShort);
 
+      const allOpenTotalAmount = allOpenPeriodNumbers.reduce((sum, p) => sum + (getFeeForMonth(p) || 0), 0);
+      const dueOpenTotalAmount = dueOpenPeriodNumbers.reduce((sum, p) => sum + (getFeeForMonth(p) || 0), 0);
+
       return {
         id: student.id,
         name: student.name,
@@ -827,12 +834,12 @@ export function FinancialDashboard() {
         allOpenPeriodLabels,
         allOpenPeriodShorts,
         allOpenPeriodsFormatted: formatPeriodsList(allOpenPeriodLabels),
-        allOpenTotalAmount: allOpenPeriodNumbers.length * (fee || 0),
+        allOpenTotalAmount,
         dueOpenPeriodNumbers,
         dueOpenPeriodLabels,
         dueOpenPeriodShorts,
         dueOpenPeriodsFormatted: formatPeriodsList(dueOpenPeriodLabels),
-        dueOpenTotalAmount: dueOpenPeriodNumbers.length * (fee || 0)
+        dueOpenTotalAmount
       };
     }).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 

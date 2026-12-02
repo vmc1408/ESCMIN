@@ -1,5 +1,5 @@
 import { supabase, fetchRecursive, isSupabaseConfigured, fetchWithTimeout, isDbConnected, connectionError, isJwtOrTokenError, clearCorruptedAuthTokens } from './supabase';
-import { detectCourseFromClass, normalizeSearchString } from './utils';
+import { detectCourseFromClass, normalizeSearchString, normalizeRegistrationNumber } from './utils';
 import { academicSecurityService } from '../services/academicSecurityService';
 
 // Auto-purga de caches locais residuais para garantir operação 100% direta no banco de dados real
@@ -322,6 +322,12 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export const saveData = async (collectionName: string, id: string | undefined, data: any, timeoutMs = 30000): Promise<string> => {
   const finalId = id || data.id || crypto.randomUUID();
   let payload = { ...data, id: finalId };
+  if (collectionName === 'students' && payload.registration_number !== undefined && payload.registration_number !== null) {
+    const normalizedReg = normalizeRegistrationNumber(payload.registration_number);
+    if (normalizedReg) {
+      payload.registration_number = normalizedReg;
+    }
+  }
 
   if (!isSupabaseConfigured) {
     throw new Error(`[Supabase] Supabase não configurado. Impossível salvar em ${collectionName}.`);
@@ -452,7 +458,9 @@ export const saveBatch = async (collectionName: string, items: any[], timeoutMs 
       const regNum = p.registration_number ? String(p.registration_number).trim() : '';
       if (!regNum || regNum === 'null' || regNum === 'undefined') {
         const currentYear = new Date().getFullYear();
-        p.registration_number = `${String(idx + 1).padStart(6, '0')}${currentYear}`;
+        p.registration_number = `${String(idx + 1).padStart(6, '0')}/${currentYear}`;
+      } else {
+        p.registration_number = normalizeRegistrationNumber(regNum);
       }
     }
     return p;
@@ -486,8 +494,8 @@ export const saveBatch = async (collectionName: string, items: any[], timeoutMs 
             return {
               ...p,
               registration_number: (!reg || reg === 'null' || reg === 'undefined')
-                ? `${String(pIdx + 1).padStart(6, '0')}${currentYear}`
-                : reg
+                ? `${String(pIdx + 1).padStart(6, '0')}/${currentYear}`
+                : normalizeRegistrationNumber(reg)
             };
           });
           columnPrunes++;
@@ -896,7 +904,7 @@ export const autoIdentifyAllStudentsCourses = async (): Promise<{ totalStudents:
         const regStr = payload.registration_number ? String(payload.registration_number).trim() : '';
         if (!regStr || regStr === 'null' || regStr === 'undefined') {
           const yearStr = String(new Date().getFullYear());
-          payload.registration_number = `${String(updatesToSave.length + 1).padStart(6, '0')}${yearStr}`;
+          payload.registration_number = `${String(updatesToSave.length + 1).padStart(6, '0')}/${yearStr}`;
         }
         updatesToSave.push(payload);
       }
@@ -912,6 +920,89 @@ export const autoIdentifyAllStudentsCourses = async (): Promise<{ totalStudents:
   } catch (err: any) {
     console.warn('[autoIdentifyAllStudentsCourses] Erro ao auto-identificar cursos:', err);
     return { totalStudents: 0, updatedStudents: 0 };
+  }
+};
+
+/**
+ * Padroniza os números de matrícula (RA) de todos os alunos já cadastrados no banco
+ * para o formato canônico `000000/AAAA`, evitando colisões com restrição UNIQUE.
+ */
+export const standardizeStudentRegistrationNumbers = async (): Promise<{
+  totalChecked: number;
+  updatedCount: number;
+  skippedDuplicates: number;
+  details: string[];
+}> => {
+  if (!isSupabaseConfigured) {
+    return { totalChecked: 0, updatedCount: 0, skippedDuplicates: 0, details: [] };
+  }
+
+  try {
+    const allStudents = await fetchAll('students', 'id,name,registration_number', '');
+    if (!Array.isArray(allStudents) || allStudents.length === 0) {
+      return { totalChecked: 0, updatedCount: 0, skippedDuplicates: 0, details: [] };
+    }
+
+    const ownerByReg = new Map<string, string>();
+    for (const st of allStudents) {
+      const raw = st?.registration_number ? String(st.registration_number).trim() : '';
+      if (raw && st?.id) {
+        ownerByReg.set(raw.toLowerCase(), String(st.id));
+      }
+    }
+
+    let updatedCount = 0;
+    let skippedDuplicates = 0;
+    const details: string[] = [];
+
+    for (const st of allStudents) {
+      if (!st?.id) continue;
+      const raw = st.registration_number ? String(st.registration_number).trim() : '';
+      if (!raw) continue;
+
+      const normalized = normalizeRegistrationNumber(raw);
+      if (!normalized || normalized === raw) continue;
+
+      const existingOwner = ownerByReg.get(normalized.toLowerCase());
+      if (existingOwner && existingOwner !== String(st.id)) {
+        skippedDuplicates++;
+        details.push(`${st.name || st.id}: ${raw} -> ${normalized} (colisão com registro existente)`);
+        continue;
+      }
+
+      const res = await fetchWithTimeout(
+        () => supabase.from('students').update({ registration_number: normalized }).eq('id', st.id).select('id'),
+        15000
+      );
+
+      if (!res?.error) {
+        ownerByReg.delete(raw.toLowerCase());
+        ownerByReg.set(normalized.toLowerCase(), String(st.id));
+        updatedCount++;
+      } else {
+        const msg = res.error?.message || String(res.error);
+        if (msg.includes('23505') || msg.toLowerCase().includes('unique') || msg.toLowerCase().includes('duplicate')) {
+          skippedDuplicates++;
+          details.push(`${st.name || st.id}: ${raw} -> ${normalized} (duplicidade no banco)`);
+        } else {
+          console.warn(`[standardizeStudentRegistrationNumbers] Falha ao atualizar aluno ${st.id}:`, msg);
+        }
+      }
+    }
+
+    if (updatedCount > 0) {
+      console.info(`[standardizeStudentRegistrationNumbers] ${updatedCount} matrícula(s) padronizada(s) para o formato 000000/AAAA.`);
+    }
+
+    return {
+      totalChecked: allStudents.length,
+      updatedCount,
+      skippedDuplicates,
+      details
+    };
+  } catch (err: any) {
+    console.warn('[standardizeStudentRegistrationNumbers] Erro ao padronizar matrículas:', err);
+    return { totalChecked: 0, updatedCount: 0, skippedDuplicates: 0, details: [] };
   }
 };
 

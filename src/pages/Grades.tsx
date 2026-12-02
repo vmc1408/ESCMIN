@@ -1,29 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  FileSpreadsheet, 
-  Search, 
-  ChevronRight,
-  Filter,
   Check,
-  X,
-  Info,
-  Clock,
-  BookOpen,
-  School,
   Save,
   Loader2,
-  Trophy,
   AlertTriangle,
   RefreshCw,
   Printer,
   Eraser,
-  Trash2,
-  GraduationCap
+  Trash2
 } from 'lucide-react';
 import { Student, Class, Subject, AcademicParameters, Assessment, Teacher } from '../types';
-import { cn, formatSubjectDisplayName, filterStudentsForClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { cn, formatSubjectDisplayName, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
-import { fetchAll, saveData, deleteData, fetchQuery, saveBatch } from '../lib/database';
+import { fetchAll, deleteData, fetchQuery, saveBatch } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
 import { getItemUnitId } from '../lib/unitService';
@@ -32,6 +21,17 @@ import { TeacherScopeBanner } from '../components/TeacherScopeBanner';
 import { financialService } from '../services/financialService';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
+
+const formatDateBR = (dateStr?: string): string => {
+  if (!dateStr) return '---';
+  const clean = String(dateStr).split('T')[0].trim();
+  const parts = clean.split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  const parsed = new Date(dateStr);
+  return Number.isNaN(parsed.getTime()) ? '---' : parsed.toLocaleDateString('pt-BR');
+};
 
 interface GradeRecord {
   id: string;
@@ -46,7 +46,7 @@ interface GradeRecord {
 
 export function Grades() {
   const navigate = useNavigate();
-  const { userAuth, isAdmin, isDirector, profile } = useAuth();
+  const { userAuth, profile } = useAuth();
   const { selectedUnitId, units, filterByActiveUnit, getUnitName } = useUnits();
   const [classes, setClasses] = useState<Class[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -60,32 +60,50 @@ export function Grades() {
     approval_grade: 5.0,
     recovery_grade: 5.0,
     failure_grade: 4.9,
-    absence_limit_percentage: 40, // Match 60% requirement mentioned in calculateFinalResults
+    absence_limit_percentage: 40,
     updated_at: ''
   });
   
   const [selectedClass, setSelectedClass] = useState<string>('');
   const [selectedSubject, setSelectedSubject] = useState<string>('');
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('Resultado Final');
+  const [selectedPeriod, setSelectedPeriod] = useState<string>('');
+  const [loadedContextKey, setLoadedContextKey] = useState<string>('');
+  const [clearAllConfirm, setClearAllConfirm] = useState(false);
+  const pendingRedirectPeriodRef = React.useRef<string | null>(null);
 
+  // Strictly only assessments linked to the currently selected Class + Subject
+  const scopedClassSubjectAssessments = React.useMemo(() => {
+    if (!selectedClass || !selectedSubject) return [];
+    return assessments
+      .filter(a => a.class_id === selectedClass && a.subject_id === selectedSubject)
+      .sort((a, b) => {
+        const timeA = a.date ? new Date(String(a.date).split('T')[0] + 'T12:00:00').getTime() : 0;
+        const timeB = b.date ? new Date(String(b.date).split('T')[0] + 'T12:00:00').getTime() : 0;
+        if (timeA !== timeB) return timeA - timeB;
+        return (a.title || '').localeCompare(b.title || '');
+      });
+  }, [assessments, selectedClass, selectedSubject]);
+
+  // Only include Resultado Final as a read-only consolidated view AFTER at least 1 assessment exists
   const availablePeriods = React.useMemo(() => {
-    const sortedAssessments = [...assessments].sort((a, b) => {
-      const timeA = a.date ? new Date(a.date).getTime() : 0;
-      const timeB = b.date ? new Date(b.date).getTime() : 0;
-      if (timeA !== timeB) return timeA - timeB;
-      return (a.title || '').localeCompare(b.title || '');
-    });
-
-    const list = sortedAssessments.map(a => ({
+    if (!selectedClass || !selectedSubject || scopedClassSubjectAssessments.length === 0) {
+      return [];
+    }
+    const list = scopedClassSubjectAssessments.map(a => ({
       id: a.id,
       title: a.title,
-      label: `${a.period || '1º Bimestre'} - ${a.title} (${new Date(a.date).toLocaleDateString('pt-BR')} - Peso: ${a.weight})`
+      label: `${a.period || 'Avaliação'} · ${a.title} (${formatDateBR(a.date)} · Peso ${a.weight})`
     }));
     return [
       ...list,
-      { id: 'Resultado Final', title: 'Resultado Final', label: 'Resultado Final' }
+      { id: 'Resultado Final', title: 'Resultado Final', label: 'Resultado Final (Consolidado)' }
     ];
-  }, [assessments]);
+  }, [scopedClassSubjectAssessments, selectedClass, selectedSubject]);
+
+  const activeAssessment = React.useMemo(() => {
+    if (!selectedPeriod || selectedPeriod === 'Resultado Final') return null;
+    return scopedClassSubjectAssessments.find(a => a.id === selectedPeriod) || null;
+  }, [scopedClassSubjectAssessments, selectedPeriod]);
   
   const [loading, setLoading] = useState(false);
   const [loadingAssessments, setLoadingAssessments] = useState(false);
@@ -101,11 +119,9 @@ export function Grades() {
     return () => clearTimeout(timer);
   }, [notification]);
 
-  const periods = ['Avaliação 1', 'Avaliação 2', 'Avaliação 3', 'Avaliação 4', 'Resultado Final'];
-
   const fetchData = React.useCallback(async () => {
     const [params, classesData, subjectsData, instSettings, teachersData] = await Promise.all([
-      fetchAll('academic_parameters', '*', ''), // Passing empty string to avoid ordering by created_at
+      fetchAll('academic_parameters', '*', ''),
       fetchAll('classes', '*', 'name'),
       fetchAll('subjects', 'id,name,code,year,semester,status,program_content,teacher_id'),
       financialService.getInstitutionSettings(),
@@ -156,6 +172,7 @@ export function Grades() {
     if (redirectDataStr) {
       try {
         const data = JSON.parse(redirectDataStr);
+        if (data.periodId) pendingRedirectPeriodRef.current = data.periodId;
         if (data.classId) setSelectedClass(data.classId);
         if (data.subjectId) setSelectedSubject(data.subjectId);
         if (data.periodId) setSelectedPeriod(data.periodId);
@@ -166,9 +183,41 @@ export function Grades() {
     }
   }, [classes, subjects]);
 
+  const handleClassChange = (newClassId: string) => {
+    pendingRedirectPeriodRef.current = null;
+    setSelectedClass(newClassId);
+    setSelectedSubject('');
+    setSelectedPeriod('');
+    setAssessments([]);
+    setStudents([]);
+    setDbGrades([]);
+    setGrades({});
+    setLoadedContextKey('');
+  };
+
+  const handleSubjectChange = (newSubjectId: string) => {
+    pendingRedirectPeriodRef.current = null;
+    setSelectedSubject(newSubjectId);
+    setSelectedPeriod('');
+    setAssessments([]);
+    setStudents([]);
+    setDbGrades([]);
+    setGrades({});
+    setLoadedContextKey('');
+  };
+
   const fetchStudentsAndGrades = React.useCallback(async () => {
-    if (!selectedClass || !selectedSubject) return;
+    if (!selectedClass || !selectedSubject) {
+      setStudents([]);
+      setAssessments([]);
+      setDbGrades([]);
+      setGrades({});
+      setSelectedPeriod('');
+      setLoadedContextKey('');
+      return;
+    }
     
+    const contextKey = `${selectedClass}__${selectedSubject}`;
     setLoading(true);
     setLoadingAssessments(true);
     try {
@@ -195,6 +244,7 @@ export function Grades() {
       setStudents(classStudents);
       setAssessments(assessmentsList as Assessment[] || []);
       setDbGrades(gradesList || []);
+      setLoadedContextKey(contextKey);
     } catch (error: any) {
       console.error("Error fetching data:", error);
       const errorMsg = error.message || '';
@@ -236,9 +286,7 @@ export function Grades() {
   // Se a turma selecionada não for mais permitida, limpa a seleção e os alunos para evitar vazamento
   useEffect(() => {
     if (selectedClass && !availableClasses.some(c => c.id === selectedClass)) {
-      setSelectedClass('');
-      setSelectedSubject('');
-      setStudents([]);
+      handleClassChange('');
     }
   }, [availableClasses, selectedClass]);
 
@@ -246,18 +294,36 @@ export function Grades() {
     fetchStudentsAndGrades();
   }, [fetchStudentsAndGrades]);
 
+  // Sync selectedPeriod strictly after assessments for the current (Class, Subject) pair have finished loading
   useEffect(() => {
-    if (availablePeriods.length > 0 && !loadingAssessments) {
-      const exists = availablePeriods.some(p => p.id === selectedPeriod);
-      if (!exists) {
-        setSelectedPeriod(availablePeriods[0].id);
-      }
+    if (!selectedClass || !selectedSubject) return;
+    if (loadingAssessments || loadedContextKey !== `${selectedClass}__${selectedSubject}`) return;
+
+    if (availablePeriods.length === 0) {
+      if (selectedPeriod !== '') setSelectedPeriod('');
+      return;
     }
-  }, [availablePeriods, selectedPeriod, loadingAssessments]);
+
+    const pendingId = pendingRedirectPeriodRef.current;
+    if (pendingId && availablePeriods.some(p => p.id === pendingId)) {
+      pendingRedirectPeriodRef.current = null;
+      if (selectedPeriod !== pendingId) setSelectedPeriod(pendingId);
+      return;
+    }
+    pendingRedirectPeriodRef.current = null;
+
+    const exists = availablePeriods.some(p => p.id === selectedPeriod);
+    if (!selectedPeriod || !exists) {
+      setSelectedPeriod(availablePeriods[0].id);
+    }
+  }, [availablePeriods, selectedPeriod, loadingAssessments, selectedClass, selectedSubject, loadedContextKey]);
 
   // Handle client-side mapping of loaded grades into local active edit state
   useEffect(() => {
-    if (!selectedPeriod) return;
+    if (!selectedPeriod) {
+      setGrades({});
+      return;
+    }
 
     const currentAssessment = assessments.find(a => a.id === selectedPeriod);
     const periodGrades = dbGrades.filter(g => {
@@ -318,7 +384,7 @@ export function Grades() {
       return combined.filter(s => teacherScope.allowedSubjectIds.has(s.id));
     }
 
-    return subs.length > 0 ? subs : subjects.filter(isSubjectActive);
+    return subs;
   }, [selectedClass, classes, subjects, assessments, dbGrades, teacherScope]);
 
   // Se o professor tiver apenas 1 disciplina disponível para a turma, pré-seleciona automaticamente
@@ -333,18 +399,19 @@ export function Grades() {
     if (selectedClass && selectedSubject) {
       const isAllowed = filteredSubjects.some(s => s.id === selectedSubject);
       if (!isAllowed) {
-        setSelectedSubject('');
+        handleSubjectChange('');
       }
     }
   }, [filteredSubjects, selectedClass, selectedSubject]);
 
   const handleGradeChange = (studentId: string, value: string) => {
-    if (selectedPeriod === 'Resultado Final') {
-      setNotification({ 
-        type: 'err', 
-        message: 'O Resultado Final é calculado automaticamente. Para alterar a nota, edite as avaliações individuais.' 
+    if (!selectedClass || !selectedSubject || !activeAssessment) {
+      setNotification({
+        type: 'err',
+        message: selectedPeriod === 'Resultado Final'
+          ? 'O Resultado Final é calculado automaticamente. Selecione uma avaliação cadastrada para lançar notas.'
+          : 'Selecione uma turma, uma disciplina e uma avaliação cadastrada antes de atribuir notas.'
       });
-      setTimeout(() => setNotification(null), 5000);
       return;
     }
 
@@ -358,13 +425,13 @@ export function Grades() {
       if (parts.length === 2 && parts[1].length > 2) return; // more than two decimal places
     }
 
-    // Strict validation: values must be between 1 and 10 inclusive
+    // Strict validation: values must be between 0 and 10 inclusive
     if (value !== '') {
       const rawValue = value.replace(',', '.');
       const numValue = parseFloat(rawValue);
 
       if (!isNaN(numValue)) {
-        if (numValue < 1 || numValue > 10) {
+        if (numValue < 0 || numValue > 10) {
           return;
         }
       } else {
@@ -402,19 +469,19 @@ export function Grades() {
         student_id: studentId,
         class_id: selectedClass,
         subject_id: selectedSubject,
-        period: selectedPeriod,
-        value: value, // Store as string to allow typing decimals
+        period: activeAssessment.id,
+        value: value,
         status: status
       }
     }));
   };
 
   const calculateFinalResults = async () => {
-    if (selectedPeriod !== 'Resultado Final') return;
+    if (selectedPeriod !== 'Resultado Final' || scopedClassSubjectAssessments.length === 0) return;
     setLoading(true);
     try {
       // 1. Fetch all academic components necessary for calculation
-      const [allGrades, assessmentsList, attendances, calendarEvents, excusedEvents] = await Promise.all([
+      const [allGrades, assessmentsList, attendances, calendarEvents] = await Promise.all([
         fetchQuery('grades', [
           { field: 'class_id', operator: '==', value: selectedClass },
           { field: 'subject_id', operator: '==', value: selectedSubject }
@@ -425,15 +492,10 @@ export function Grades() {
         ]),
         fetchQuery('attendances', [
           { field: 'class_id', operator: '==', value: selectedClass },
-          { field: 'subject_id', operator: '==', value: selectedSubject },
-          { field: 'status', operator: '==', value: 'F' } // Just focus on absences
+          { field: 'subject_id', operator: '==', value: selectedSubject }
         ]),
         fetchQuery('calendar_events', [
           { field: 'type', operator: '==', value: 'class_day' }
-        ]),
-        fetchQuery('calendar_events', [
-          { field: 'type', operator: '==', value: 'excused_class' },
-          { field: 'class_id', operator: '==', value: selectedClass }
         ])
       ]);
       
@@ -537,7 +599,31 @@ export function Grades() {
   };
 
   const saveGrades = async () => {
-    if (!userAuth || !selectedClass || !selectedSubject || !selectedPeriod) return;
+    if (!userAuth || !selectedClass || !selectedSubject) {
+      setNotification({
+        type: 'err',
+        message: 'Selecione uma turma e uma disciplina antes de salvar notas.'
+      });
+      return;
+    }
+
+    if (!activeAssessment) {
+      setNotification({
+        type: 'err',
+        message: 'Para salvar notas, é obrigatório vincular a uma avaliação ou trabalho cadastrado.'
+      });
+      return;
+    }
+
+    const isSubjectAllowed = filteredSubjects.some(s => s.id === selectedSubject);
+    if (!isSubjectAllowed) {
+      setNotification({
+        type: 'err',
+        message: 'A disciplina selecionada não pertence a esta turma.'
+      });
+      return;
+    }
+
     setSaving(true);
     try {
       const targetClass = classes.find(c => c.id === selectedClass);
@@ -551,9 +637,9 @@ export function Grades() {
           ? (record.value.trim() === '' ? null : parseFloat(record.value.replace(',', '.')))
           : record.value;
         
-        const docId = record.id || `${selectedClass}_${selectedSubject}_${selectedPeriod}_${record.student_id}`;
+        const docId = record.id || `${selectedClass}_${selectedSubject}_${activeAssessment.id}_${record.student_id}`;
 
-        if (numericValue === null) {
+        if (numericValue === null || Number.isNaN(numericValue)) {
           if (record.id) {
             recordsToToDelete.push(record.id);
           }
@@ -564,7 +650,7 @@ export function Grades() {
             value: numericValue,
             class_id: selectedClass,
             subject_id: selectedSubject,
-            period: selectedPeriod,
+            period: activeAssessment.id,
             unit_id: effectiveUnitId,
             user_id: userAuth.uid,
             updated_at: new Date().toISOString()
@@ -583,7 +669,6 @@ export function Grades() {
       }
 
       setNotification({ type: 'success', message: 'Notas salvas com sucesso!' });
-      setTimeout(() => setNotification(null), 3000);
       await fetchStudentsAndGrades();
     } catch (error: any) {
       console.error("Error saving grades:", error);
@@ -1033,26 +1118,34 @@ export function Grades() {
   };
 
   const handleClearAll = () => {
-    if (window.confirm('Deseja realmente limpar TODAS as notas desta pauta?')) {
-      const clearedGrades: Record<string, GradeRecord> = {};
-      students.forEach(student => {
-        clearedGrades[student.id] = {
-          ...grades[student.id],
-          student_id: student.id,
-          class_id: selectedClass,
-          subject_id: selectedSubject,
-          period: selectedPeriod,
-          value: '',
-          status: 'Pendente'
-        };
-      });
-      setGrades(clearedGrades);
-      setNotification({ type: 'success', message: 'Campos de notas limpos!' });
-      setTimeout(() => setNotification(null), 3000);
+    if (!activeAssessment) return;
+    setClearAllConfirm(true);
+  };
+
+  const confirmClearAll = () => {
+    if (!activeAssessment) {
+      setClearAllConfirm(false);
+      return;
     }
+    const clearedGrades: Record<string, GradeRecord> = {};
+    students.forEach(student => {
+      clearedGrades[student.id] = {
+        ...grades[student.id],
+        student_id: student.id,
+        class_id: selectedClass,
+        subject_id: selectedSubject,
+        period: activeAssessment.id,
+        value: '',
+        status: 'Pendente'
+      };
+    });
+    setGrades(clearedGrades);
+    setClearAllConfirm(false);
+    setNotification({ type: 'success', message: 'Campos de notas limpos! Clique em "Salvar Notas" para confirmar a remoção.' });
   };
 
   const clearStudentGrade = (studentId: string) => {
+    if (!activeAssessment) return;
     setGrades(prev => ({
       ...prev,
       [studentId]: {
@@ -1063,410 +1156,429 @@ export function Grades() {
     }));
   };
 
-  const getStatusColor = (status: GradeRecord['status']) => {
+  const getStatusTextClass = (status: GradeRecord['status']) => {
     switch (status) {
-      case 'Aprovado': return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      case 'Recuperação': return 'bg-amber-50 text-amber-700 border-amber-200';
-      case 'Reprovado': return 'bg-red-50 text-red-700 border-red-200';
-      case 'Pendente': return 'bg-slate-50 text-slate-500 border-slate-200';
-      default: return 'bg-slate-50 text-slate-500 border-slate-200';
+      case 'Aprovado': return 'text-emerald-700';
+      case 'Recuperação': return 'text-amber-700';
+      case 'Reprovado': return 'text-red-700';
+      default: return 'text-slate-400';
     }
   };
 
+  const canShowGradingWorkspace = Boolean(
+    selectedClass &&
+    selectedSubject &&
+    loadedContextKey === `${selectedClass}__${selectedSubject}`
+  );
+  const hasAssessmentsForSubject = scopedClassSubjectAssessments.length > 0;
+
   return (
-    <div className="w-full space-y-3 sm:space-y-3.5">
-      <PageHeader
-        title="Apontamento de Notas"
-        description="Registro interno de avaliação e aproveitamento escolar."
-        icon={FileSpreadsheet}
-      >
-        {students.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {selectedPeriod === 'Resultado Final' && (
-              <button 
-                onClick={calculateFinalResults}
-                title="Calcular e consolidar as médias finais desta turma e disciplina"
-                className="flex items-center gap-1.5 px-4 h-10 bg-amber-600 text-white rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-amber-700 transition-all cursor-pointer shadow-sm"
-              >
-                <RefreshCw size={14} />
-                Calcular Médias
-              </button>
-            )}
+    <div className="w-full space-y-3 sm:space-y-4">
+      {/* Clean Minimal Header */}
+      <PageHeader title="Apontamento de Notas">
+        {canShowGradingWorkspace && hasAssessmentsForSubject && students.length > 0 && selectedPeriod && (
+          <div className="flex flex-wrap items-center gap-2">
             {selectedPeriod === 'Resultado Final' ? (
-              <button 
-                onClick={handleFinalPrint}
-                title="Imprimir pauta consolidada com o resultado final dos alunos"
-                className="flex items-center gap-1.5 px-4 h-10 bg-slate-800 text-white rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-slate-900 transition-all cursor-pointer shadow-sm"
-              >
-                <Printer size={14} />
-                Imprimir Resultado Final
-              </button>
-            ) : (
               <>
                 <button 
+                  type="button"
+                  onClick={calculateFinalResults}
+                  title="Calcular e consolidar as médias finais desta turma e disciplina"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw size={14} />
+                  Calcular Médias
+                </button>
+                <button 
+                  type="button"
+                  onClick={handleFinalPrint}
+                  title="Imprimir pauta consolidada com o resultado final dos alunos"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 text-white rounded-lg text-xs font-semibold hover:bg-slate-900 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Printer size={14} />
+                  Imprimir
+                </button>
+              </>
+            ) : activeAssessment ? (
+              <>
+                <button 
+                  type="button"
                   onClick={handleClearAll}
                   title="Limpar todas as notas digitadas na tela atual"
-                  className="flex items-center gap-1.5 px-4 h-10 bg-white text-red-600 border border-slate-200 rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-red-50 transition-all cursor-pointer shadow-sm"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-white text-red-600 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-red-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Eraser size={14} />
                   Limpar Tudo
                 </button>
                 <button 
+                  type="button"
                   onClick={handlePrint}
                   title="Imprimir pauta de notas da avaliação selecionada"
-                  className="flex items-center gap-1.5 px-4 h-10 bg-slate-800 text-white rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-slate-900 transition-all cursor-pointer shadow-sm"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-white text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Printer size={14} />
                   Imprimir
                 </button>
                 <button 
+                  type="button"
                   disabled={saving}
                   onClick={saveGrades}
-                  title="Gravar todas as notas lançadas no sistema"
-                  className="flex items-center gap-1.5 px-5 h-10 bg-indigo-600 text-white rounded-lg text-xs font-bold uppercase tracking-wider hover:bg-indigo-700 disabled:opacity-50 transition-all cursor-pointer shadow-sm"
+                  title="Gravar todas as notas lançadas nesta avaliação"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                   Salvar Notas
                 </button>
               </>
-            )}
+            ) : null}
           </div>
         )}
       </PageHeader>
 
-      {/* Teacher Scope Notification / Indicator & Unit Conflict Alert */}
-      <TeacherScopeBanner scope={teacherScope} availableClassesCount={availableClasses.length} className="mb-6" />
+      <TeacherScopeBanner scope={teacherScope} availableClassesCount={availableClasses.length} className="mb-3" />
 
-      <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700 ml-1">Turma</label>
-            <div className="relative">
-              <School className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-              <select
-                value={selectedClass}
-                onChange={e => setSelectedClass(e.target.value)}
-                title="Selecionar a turma para apontamento ou consulta de notas"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none transition-all"
+      {/* Notification Modal */}
+      <AnimatePresence>
+        {notification && (
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className={cn(
+                "w-full max-w-sm bg-white rounded-2xl shadow-xl border p-6 flex flex-col items-center text-center space-y-4",
+                notification.type === 'success' ? "border-emerald-100" : "border-red-100"
+              )}
+            >
+              <div className={cn(
+                "w-12 h-12 rounded-full flex items-center justify-center shadow-xs",
+                notification.type === 'success' ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"
+              )}>
+                {notification.type === 'success' ? <Check size={24} /> : <AlertTriangle size={24} />}
+              </div>
+              
+              <div className="space-y-1.5">
+                <h4 className="text-sm font-bold text-slate-900">
+                  {notification.type === 'success' ? 'Sucesso' : 'Atenção'}
+                </h4>
+                <p className="text-xs text-slate-600 leading-relaxed font-medium">
+                  {notification.message}
+                </p>
+              </div>
+
+              <button 
+                type="button"
+                onClick={() => setNotification(null)}
+                className={cn(
+                  "w-full py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer",
+                  notification.type === 'success' 
+                    ? "bg-emerald-600 text-white hover:bg-emerald-700" 
+                    : "bg-red-600 text-white hover:bg-red-700"
+                )}
               >
-                <option value="">
-                  {availableClasses.length === 0
-                    ? (teacherScope.hasUnitConflict ? 'Nenhuma turma nesta unidade (Conflito de Polo)' : 'Nenhuma turma disponível...')
-                    : 'Selecione uma turma...'}
-                </option>
-                {availableClasses.map((c, idx) => {
-                  const clsUnitName = getUnitName(getItemUnitId(c));
-                  const statusTag = c.status && c.status !== 'Ativo' ? ` • [${String(c.status).toUpperCase()}]` : '';
-                  return (
-                    <option key={`grd-cls-${c.id}-${idx}`} value={c.id}>
-                      {c.name} ({c.code}){clsUnitName && units.length > 1 ? ` • [${clsUnitName}]` : ''}{statusTag}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+                Entendido
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Clear All Confirmation Modal */}
+      <AnimatePresence>
+        {clearAllConfirm && (
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-sm bg-white rounded-xl shadow-xl border border-slate-200 p-6 text-center space-y-4"
+            >
+              <div className="space-y-1.5">
+                <h4 className="text-sm font-bold text-slate-900">Limpar notas desta pauta?</h4>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Todos os valores preenchidos para esta avaliação serão limpos na tela. Você poderá confirmar salvando em seguida.
+                </p>
+              </div>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setClearAllConfirm(false)}
+                  className="flex-1 py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmClearAll}
+                  className="flex-1 py-2 px-3 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Limpar Tudo
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Clean Cascading Filter Bar */}
+      <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 space-y-5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700">Turma</label>
+            <select
+              value={selectedClass}
+              onChange={e => handleClassChange(e.target.value)}
+              title="Selecionar a turma para apontamento de notas"
+              className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-colors cursor-pointer"
+            >
+              <option value="">
+                {availableClasses.length === 0
+                  ? (teacherScope.hasUnitConflict ? 'Nenhuma turma nesta unidade' : 'Nenhuma turma disponível')
+                  : 'Selecione uma turma...'}
+              </option>
+              {availableClasses.map((c, idx) => {
+                const clsUnitName = getUnitName(getItemUnitId(c));
+                const statusTag = c.status && c.status !== 'Ativo' ? ` · ${String(c.status).toUpperCase()}` : '';
+                return (
+                  <option key={`grd-cls-${c.id}-${idx}`} value={c.id}>
+                    {c.name} ({c.code}){clsUnitName && units.length > 1 ? ` · ${clsUnitName}` : ''}{statusTag}
+                  </option>
+                );
+              })}
+            </select>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700 ml-1">Disciplina</label>
-            <div className="relative">
-              <BookOpen className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-              <select
-                value={selectedSubject}
-                onChange={e => setSelectedSubject(e.target.value)}
-                title="Selecionar a disciplina da turma"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none transition-all"
-              >
-                <option value="">Selecione uma disciplina...</option>
-                {filteredSubjects.map((s, idx) => {
-                  const currentClassObj = classes.find(c => c.id === selectedClass);
-                  return (
-                    <option key={`grd-sub-${s.id}-${idx}`} value={s.id}>
-                      {formatSubjectDisplayName(s, currentClassObj)}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700">Disciplina</label>
+            <select
+              value={selectedSubject}
+              disabled={!selectedClass}
+              onChange={e => handleSubjectChange(e.target.value)}
+              title="Selecionar a disciplina vinculada à turma"
+              className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
+            >
+              <option value="">
+                {!selectedClass
+                  ? 'Selecione uma turma primeiro...'
+                  : filteredSubjects.length === 0
+                    ? 'Nenhuma disciplina vinculada à turma'
+                    : 'Selecione uma disciplina...'}
+              </option>
+              {filteredSubjects.map((s, idx) => {
+                const currentClassObj = classes.find(c => c.id === selectedClass);
+                return (
+                  <option key={`grd-sub-${s.id}-${idx}`} value={s.id}>
+                    {formatSubjectDisplayName(s, currentClassObj)}
+                  </option>
+                );
+              })}
+            </select>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700 ml-1">Período/Avaliação</label>
-            <div className="relative">
-              <Clock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-              <select
-                value={selectedPeriod}
-                onChange={e => setSelectedPeriod(e.target.value)}
-                title="Selecionar a avaliação para lançamento ou o Resultado Final consolidado"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none transition-all"
-              >
-                {availablePeriods.map((p, pIdx) => (
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700">Avaliação / Trabalho</label>
+            <select
+              value={selectedPeriod}
+              disabled={!selectedClass || !selectedSubject || loadingAssessments || availablePeriods.length === 0}
+              onChange={e => setSelectedPeriod(e.target.value)}
+              title="Selecionar a avaliação cadastrada para lançar notas"
+              className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {!selectedClass || !selectedSubject ? (
+                <option value="">Selecione turma e disciplina...</option>
+              ) : loadingAssessments ? (
+                <option value="">Carregando avaliações...</option>
+              ) : availablePeriods.length === 0 ? (
+                <option value="">Nenhuma avaliação cadastrada</option>
+              ) : (
+                availablePeriods.map((p, pIdx) => (
                   <option key={`grd-per-${p.id || pIdx}-${pIdx}`} value={p.id}>
                     {p.label}
                   </option>
-                ))}
-              </select>
-            </div>
+                ))
+              )}
+            </select>
           </div>
         </div>
 
-        <AnimatePresence>
-          {notification && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className={cn(
-                  "w-full max-w-sm bg-white rounded-2xl shadow-xl border p-6 flex flex-col items-center text-center space-y-4",
-                  notification.type === 'success' ? "border-emerald-100" : "border-red-100"
-                )}
-              >
-                <div className={cn(
-                  "w-12 h-12 rounded-full flex items-center justify-center shadow-xs",
-                  notification.type === 'success' ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"
-                )}>
-                  {notification.type === 'success' ? <Check size={24} /> : <AlertTriangle size={24} />}
-                </div>
-                
-                <div className="space-y-1.5">
-                  <h4 className="text-sm font-bold text-slate-900">
-                    {notification.type === 'success' ? 'Sucesso!' : 'Atenção / Aviso'}
-                  </h4>
-                  <p className="text-xs text-slate-500 leading-relaxed font-semibold">
-                    {notification.message}
-                  </p>
-                </div>
-
-                <button 
-                  onClick={() => setNotification(null)}
-                  title="Fechar mensagem"
-                  className={cn(
-                    "w-full py-2 rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer",
-                    notification.type === 'success' 
-                      ? "bg-emerald-600 text-white hover:bg-emerald-700" 
-                      : "bg-red-600 text-white hover:bg-red-700"
-                  )}
-                >
-                  Entendido
-                </button>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
-
+        {/* Main Workspace */}
         {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-4">
-            <div className="w-12 h-12 border-4 border-blue-600/20 border-t-blue-600 rounded-full animate-spin" />
-            <p className="text-xs font-black text-slate-400 uppercase tracking-widest">Buscando pautas...</p>
+          <div className="py-16 flex flex-col items-center justify-center gap-3">
+            <div className="w-8 h-8 border-2 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin" />
+            <p className="text-xs font-medium text-slate-400">Carregando pauta de notas...</p>
           </div>
-        ) : selectedClass && selectedSubject ? (
-          <div className="space-y-6">
-            {/* Bloco de Ajuda/Orientação para Lançamento de Notas */}
-            {selectedPeriod === 'Resultado Final' && (
-              <div className="bg-sky-50/70 p-5 rounded-xl border border-sky-100 flex flex-col sm:flex-row items-start gap-4">
-                <div className="w-10 h-10 bg-sky-100 rounded-lg flex items-center justify-center text-sky-600 shrink-0">
-                  <Info size={20} />
-                </div>
-                <div className="space-y-3 flex-1">
-                  <div>
-                    <h4 className="text-xs font-bold text-sky-900 uppercase tracking-wider">Como Lançar ou Alterar Notas / Avaliações?</h4>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      Você está visualizando a tela de <strong>Resultado Final</strong> (soma e cálculo automático de médias). Para poder lançar ou editar as notas individuais dos alunos:
-                    </p>
-                  </div>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                    {assessments.length === 0 ? (
-                      <div className="bg-white/80 p-3 rounded-lg border border-amber-200 col-span-2">
-                        <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wider mb-1">Atenção: Nenhuma avaliação cadastrada ainda!</p>
-                        <p className="text-xs text-slate-500 leading-normal mb-3">
-                          Para lançar notas, você precisa primeiro cadastrar uma avaliação específica (ex: Prova 1, Resenha, Seminário) para esta turma e disciplina.
-                        </p>
-                        <button 
-                          onClick={() => {
-                            sessionStorage.setItem('assessments_redirect', JSON.stringify({ classId: selectedClass, subjectId: selectedSubject }));
-                            navigate('/assessments');
-                          }}
-                          title="Ir para o módulo de Avaliações para cadastrar uma nova atividade"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded text-xs font-semibold hover:bg-indigo-700 transition-colors shadow-sm cursor-pointer"
-                        >
-                          Ir para Cadastrar Avaliações
-                          <ChevronRight size={12} />
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="bg-white/80 p-3 rounded-lg border border-sky-100/50">
-                          <p className="text-[11px] font-bold text-sky-900 uppercase tracking-wider mb-1">Passo 1: Selecionar a Avaliação</p>
-                          <p className="text-xs text-slate-500 leading-normal">
-                            Mude o campo <strong>"Período/Avaliação"</strong> acima para uma das avaliações cadastradas da lista (ex: <em>"{assessments[0].title}"</em>).
-                          </p>
-                        </div>
-                        <div className="bg-white/80 p-3 rounded-lg border border-sky-100/50">
-                          <p className="text-[11px] font-bold text-sky-900 uppercase tracking-wider mb-1">Passo 2: Digitar e Salvar</p>
-                          <p className="text-xs text-slate-500 leading-normal font-sans">
-                            Assim que a avaliação for selecionada, os campos de digitação de notas ficarão desbloqueados para inserção de notas. Lembre-se de clicar em "Salvar Notas" ao terminar.
-                          </p>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
+        ) : !selectedClass || !selectedSubject ? (
+          <div className="py-16 text-center">
+            <p className="text-sm font-medium text-slate-500">
+              Selecione a turma, a disciplina e uma avaliação cadastrada para lançar notas.
+            </p>
+          </div>
+        ) : canShowGradingWorkspace && !hasAssessmentsForSubject ? (
+          <div className="py-14 px-6 text-center bg-slate-50/70 rounded-xl border border-dashed border-slate-200 max-w-lg mx-auto space-y-3">
+            <p className="text-sm font-semibold text-slate-800">
+              Nenhuma avaliação ou trabalho cadastrado para esta disciplina.
+            </p>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Não é possível atribuir notas sem vínculo com uma avaliação registrada. Cadastre primeiro uma atividade avaliativa para liberar o lançamento.
+            </p>
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  sessionStorage.setItem('assessments_redirect', JSON.stringify({ classId: selectedClass, subjectId: selectedSubject }));
+                  navigate('/assessments');
+                }}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Cadastrar Avaliação
+              </button>
+            </div>
+          </div>
+        ) : canShowGradingWorkspace && hasAssessmentsForSubject ? (
+          <div className="space-y-3">
+            {/* Compact contextual line */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500 tabular-nums border-b border-slate-100 pb-2.5">
+              <div>
+                {selectedPeriod === 'Resultado Final' ? (
+                  <span>
+                    <strong className="font-semibold text-slate-700">Resultado Final (somente leitura)</strong>
+                    <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                    <span>Para lançar ou editar notas, selecione uma avaliação específica acima.</span>
+                  </span>
+                ) : activeAssessment ? (
+                  <span>
+                    <strong className="font-semibold text-slate-800">{activeAssessment.title}</strong>
+                    <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                    <span>{formatDateBR(activeAssessment.date)}</span>
+                    <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                    <span>Peso {activeAssessment.weight}</span>
+                  </span>
+                ) : null}
               </div>
-            )}
-
-            <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-100 flex items-start gap-4">
-              <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center text-amber-600 shrink-0">
-                <Info size={18} />
-              </div>
-              <div className="space-y-1">
-                <p className="text-[10px] font-black text-amber-800 uppercase tracking-widest">Critérios Acadêmicos</p>
-                <p className="text-[11px] font-medium text-slate-600 leading-relaxed">
-                  Para aprovação, é necessária uma média igual ou superior a <span className="text-emerald-700 font-bold underline decoration-emerald-200 decoration-2 underline-offset-2">{(academicParams.approval_grade || 5.0).toFixed(2).replace('.', ',')}</span>. 
-                  Resultados inferiores a <span className="text-red-700 font-bold">{(academicParams.approval_grade || 5.0).toFixed(2).replace('.', ',')}</span> configuram reprovação. 
-                  O aluno deve manter uma presença mínima de <span className="text-slate-900 font-bold underline decoration-slate-200 decoration-2 underline-offset-2">{100 - (academicParams.absence_limit_percentage || 40)}%</span> das aulas.
-                </p>
+              <div className="text-[11px] text-slate-400">
+                Média mínima {(academicParams.approval_grade || 5.0).toFixed(2).replace('.', ',')}
+                <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                Frequência mínima {100 - (academicParams.absence_limit_percentage || 40)}%
               </div>
             </div>
 
+            {/* Students Grade Table */}
             <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
               {students.length > 0 ? (
                 students.map((student, idx) => (
-                  <div key={`grd-st-${student.id || idx}-${idx}`} className={cn(
-                    "flex flex-col md:flex-row md:items-center justify-between p-4 transition-all hover:bg-slate-50",
-                    idx % 2 === 0 ? "bg-white" : "bg-slate-50/30"
-                  )}>
-                    <div className="flex items-center gap-4 mb-4 md:mb-0">
-                      <div className="w-8 h-8 rounded bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-semibold">
-                        {idx + 1}
-                      </div>
-                      <div>
+                  <div
+                    key={`grd-st-${student.id || idx}-${idx}`}
+                    className={cn(
+                      "flex flex-col sm:flex-row sm:items-center justify-between px-4 py-3 transition-colors hover:bg-slate-50/80 gap-3",
+                      idx % 2 === 0 ? "bg-white" : "bg-slate-50/30"
+                    )}
+                  >
+                    <div className="flex items-baseline gap-3 min-w-0">
+                      <span className="text-xs font-medium text-slate-400 tabular-nums w-6 text-right shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-slate-900 leading-tight">{student.name}</p>
+                          <p className="text-sm font-semibold text-slate-900 leading-tight truncate">
+                            {student.name}
+                          </p>
                           {!isStudentActive(student) && (
-                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold uppercase tracking-wider">
-                              {getInactiveStudentTag(student)}
+                            <span className="text-[10px] font-semibold text-amber-700">
+                              · {getInactiveStudentTag(student)}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] font-mono font-bold text-slate-700 mt-0.5">Matrícula: {formatRegistrationNumber(student.registration_number)}</p>
+                        <p className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                          RA {formatRegistrationNumber(student.registration_number)}
+                        </p>
                         {grades[student.id]?.observations && (
-                          <p className="text-[10px] font-medium text-red-600 flex items-center gap-1 mt-0.5">
-                            <AlertTriangle size={12} />
+                          <p className="text-[11px] font-medium text-red-600 mt-0.5">
                             {grades[student.id].observations}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row items-center gap-6">
-                      <div className="flex items-center gap-3 w-full sm:w-auto">
-                        <label className="text-[11px] font-medium text-slate-500 sm:hidden">Nota:</label>
-                        <div className="relative w-full sm:w-24 group">
-                          <input
-                            id={`grade-input-${idx}`}
-                            type="text"
-                            placeholder="0,00"
-                            title={selectedPeriod === 'Resultado Final' ? 'Média calculada automaticamente (somente leitura)' : `Digitar nota de ${student.name}`}
-                            value={grades[student.id]?.value ?? ''}
-                            readOnly={selectedPeriod === 'Resultado Final'}
-                            onClick={() => {
-                              if (selectedPeriod === 'Resultado Final') {
-                                setNotification({ 
-                                  type: 'err', 
-                                  message: 'O Resultado Final é gerado automaticamente. Mude o seletor "Período/Avaliação" no topo da página para a avaliação desejada para lançar as notas.' 
-                                });
-                                setTimeout(() => setNotification(null), 6000);
-                              }
-                            }}
-                            onChange={e => handleGradeChange(student.id, e.target.value)}
-                            onBlur={() => {
-                              const currentValue = grades[student.id]?.value ?? '';
-                              if (currentValue !== '') {
-                                const rawValue = currentValue.toString().replace(',', '.');
-                                const numValue = parseFloat(rawValue);
-                                if (!isNaN(numValue)) {
-                                  let formattedValue = '';
-                                  if (Number.isInteger(numValue) || numValue % 1 === 0) {
-                                    formattedValue = numValue.toString();
-                                  } else {
-                                    const fixedValue = Number(numValue.toFixed(2));
-                                    if (Number.isInteger(fixedValue)) {
-                                      formattedValue = fixedValue.toString();
-                                    } else {
-                                      formattedValue = fixedValue.toString().replace('.', ',');
-                                    }
+                    <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 pl-9 sm:pl-0">
+                      <div className="relative w-24">
+                        <input
+                          id={`grade-input-${idx}`}
+                          type="text"
+                          placeholder="0,00"
+                          title={!activeAssessment ? 'Selecione uma avaliação para editar notas' : `Digitar nota de ${student.name}`}
+                          value={grades[student.id]?.value ?? ''}
+                          readOnly={!activeAssessment}
+                          onChange={e => handleGradeChange(student.id, e.target.value)}
+                          onBlur={() => {
+                            const currentValue = grades[student.id]?.value ?? '';
+                            if (currentValue !== '') {
+                              const rawValue = currentValue.toString().replace(',', '.');
+                              const numValue = parseFloat(rawValue);
+                              if (!isNaN(numValue)) {
+                                let formattedValue = '';
+                                if (Number.isInteger(numValue) || numValue % 1 === 0) {
+                                  formattedValue = numValue.toString();
+                                } else {
+                                  const fixedValue = Number(numValue.toFixed(2));
+                                  formattedValue = Number.isInteger(fixedValue)
+                                    ? fixedValue.toString()
+                                    : fixedValue.toString().replace('.', ',');
+                                }
+
+                                setGrades(prev => ({
+                                  ...prev,
+                                  [student.id]: {
+                                    ...prev[student.id],
+                                    value: formattedValue
                                   }
-                                  
-                                  // Update state with formatted value
-                                  setGrades(prev => ({
-                                    ...prev,
-                                    [student.id]: {
-                                      ...prev[student.id],
-                                      value: formattedValue
-                                    }
-                                  }));
-                                }
+                                }));
                               }
-                            }}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                const nextInput = document.getElementById(`grade-input-${idx + 1}`);
-                                if (nextInput) {
-                                  nextInput.focus();
-                                  (nextInput as HTMLInputElement).select();
-                                }
+                            }
+                          }}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              const nextInput = document.getElementById(`grade-input-${idx + 1}`);
+                              if (nextInput) {
+                                nextInput.focus();
+                                (nextInput as HTMLInputElement).select();
                               }
-                            }}
-                            className={cn(
-                              "w-full px-3 py-1.5 bg-white border border-slate-200 rounded text-center text-sm font-semibold text-slate-700 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all pr-7",
-                              selectedPeriod === 'Resultado Final' && "bg-slate-100 cursor-not-allowed opacity-80"
-                            )}
-                          />
-                          {grades[student.id]?.value && selectedPeriod !== 'Resultado Final' && (
-                            <button 
-                              onClick={() => clearStudentGrade(student.id)}
-                              title={`Apagar nota lançada de ${student.name}`}
-                              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-300 hover:text-red-500 transition-colors"
-                            >
-                              <Trash2 size={12} />
-                            </button>
+                            }
+                          }}
+                          className={cn(
+                            "w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center text-sm font-semibold text-slate-800 tabular-nums focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-colors pr-7",
+                            !activeAssessment && "bg-slate-100 text-slate-500 cursor-not-allowed"
                           )}
-                        </div>
+                        />
+                        {grades[student.id]?.value && activeAssessment && (
+                          <button 
+                            type="button"
+                            onClick={() => clearStudentGrade(student.id)}
+                            title={`Apagar nota lançada de ${student.name}`}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-300 hover:text-red-500 transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
                       </div>
 
-                      <div className={cn(
-                        "w-full sm:w-28 px-3 py-1.5 rounded border text-[11px] font-semibold text-center whitespace-nowrap",
-                        grades[student.id] ? getStatusColor(grades[student.id].status) : "bg-slate-50 text-slate-400 border-slate-200"
+                      <span className={cn(
+                        "w-24 text-xs font-semibold text-right whitespace-nowrap",
+                        grades[student.id] ? getStatusTextClass(grades[student.id].status) : "text-slate-400"
                       )}>
-                        {grades[student.id]?.status || '---'}
-                      </div>
+                        {grades[student.id]?.status || 'Pendente'}
+                      </span>
                     </div>
                   </div>
                 ))
               ) : (
-                <div className="py-20 text-center space-y-4">
-                  <div className="w-16 h-16 bg-slate-50 text-slate-300 rounded-2xl flex items-center justify-center mx-auto">
-                    <AlertTriangle size={32} />
-                  </div>
-                  <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Lista de alunos vazia.</p>
+                <div className="py-12 text-center">
+                  <p className="text-sm font-medium text-slate-500">Nenhum aluno encontrado nesta turma.</p>
                 </div>
               )}
             </div>
           </div>
-        ) : (
-          <div className="py-24 text-center space-y-6">
-            <div className="w-24 h-24 bg-slate-50 text-slate-300 rounded-[2.5rem] flex items-center justify-center mx-auto">
-              <Trophy size={48} />
-            </div>
-            <div>
-              <p className="text-lg font-black text-slate-400 tracking-tight">Gestão de Aproveitamento</p>
-              <p className="text-sm font-bold text-slate-300">Selecione os parâmetros acima para lançar os resultados.</p>
-            </div>
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

@@ -519,7 +519,7 @@ const getExpectedMonthsForStudent = useCallback((student: Student, year: number,
 // 1. Resolve pelas configurações do sistema por ano letivo e curso/turma (Regra Customizada -> Curso -> Turno/Período -> Ano -> Padrão Geral)
 // 2. Procura histórico recente de contribuições do próprio aluno ou turma
 // 3. Fallback padrão configurado no sistema ou R$ 100,00
-const getStudentFee = useCallback((student: Student) => {
+const getStudentFee = useCallback((student: Student, month?: number) => {
   const studentClass = classes.find(c => 
     c.id === student.class_id ||
     ((student as any).enrollments && (student as any).enrollments.some((e: any) => e.class_id === c.id)) ||
@@ -528,6 +528,7 @@ const getStudentFee = useCallback((student: Student) => {
   );
   const resolved = financialConfigService.resolveFee({
     year: Number(selectedYear) || new Date().getFullYear(),
+    month,
     classId: student.class_id || studentClass?.id,
     className: studentClass?.name,
     studentClass,
@@ -620,8 +621,6 @@ const reportData = useMemo(() => {
     const studentClass = classes.find(c => c.id === student.class_id) ||
       classes.find(c => enrollments.some(e => e.student_id === student.id && e.class_id === c.id)) ||
       (filterTarget === 'class' && selectedClassId ? classes.find(c => c.id === selectedClassId) : undefined);
-    const fee = getStudentFee(student);
-    
     // Contribuições deste aluno no ano selecionado
     const studentContribs = contributions.filter(
       c => c.student_id === student.id && Number(c.reference_year) === yearNum
@@ -635,15 +634,20 @@ const reportData = useMemo(() => {
     const shouldIncludeMatricula = (periodType === 'anual' || (periodType === 'semestral' && selectedSemester === '1') || (periodType === 'intervalo' && periodMonths.includes(1))) && (allExpectedInYear.includes(0) || paidMonthsInYear.includes(0));
     const relevantPeriods = shouldIncludeMatricula ? [0, ...periodMonths] : periodMonths;
 
+    const representativeMonth = periodType === 'mensal'
+      ? periodMonths[0]
+      : (relevantPeriods[relevantPeriods.length - 1] ?? 1);
+    const fee = getStudentFee(student, representativeMonth);
+
     const expectedInPeriod = relevantPeriods.filter(m => allExpectedInYear.includes(m));
 
     // Contribuições correspondentes aos meses do período
     const contribsInPeriod = studentContribs.filter(c => relevantPeriods.includes(Number(c.reference_month)));
 
-    // 1. Valor Previsto: Para ativos ou inativos com janela datada em aberto, considera os meses esperados; para legado sem data, equipara ao realizado
+    // 1. Valor Previsto: soma mês a mês respeitando vigência de reajuste por competência
     const hasUnresolvedExpected = expectedInPeriod.some(m => !paidMonthsInYear.includes(m));
     const valorPrevisto = (isActiveStudent || hasUnresolvedExpected)
-      ? expectedInPeriod.length * fee
+      ? expectedInPeriod.reduce((sum, m) => sum + getStudentFee(student, m), 0)
       : contribsInPeriod.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
 
     // 2. Valor Efetuado: Total arrecadado no período
@@ -661,6 +665,7 @@ const reportData = useMemo(() => {
     let futurePendingTotal = 0;
 
     const monthsStatus = relevantPeriods.map(m => {
+      const monthFee = getStudentFee(student, m);
       const isExpected = allExpectedInYear.includes(m);
       const amountPaid = paidByMonth.get(m) || 0;
       const monthContribs = contribsInPeriod.filter(c => Number(c.reference_month) === m);
@@ -671,16 +676,16 @@ const reportData = useMemo(() => {
         (c as any).status === 'abonado' ||
         (c.observations && typeof c.observations === 'string' && c.observations.startsWith('[ABONO]'))
       );
-      const isPaid = !isWaived && (amountPaid >= fee || (amountPaid > 0 && isExpected && amountPaid >= fee * 0.9));
+      const isPaid = !isWaived && (amountPaid >= monthFee || (amountPaid > 0 && isExpected && amountPaid >= monthFee * 0.9));
       const isOverdue = isExpected && !isPaid && !isWaived && isMonthOverdue(m, yearNum);
       const isCurrent = isMonthCurrent(m, yearNum);
       const isFuture = isMonthFuture(m, yearNum);
 
       if (isOverdue) {
-        overdueDebtTotal += Math.max(0, fee - amountPaid);
+        overdueDebtTotal += Math.max(0, monthFee - amountPaid);
         overdueMonthsCount++;
       } else if (isExpected && !isPaid && !isWaived) {
-        futurePendingTotal += Math.max(0, fee - amountPaid);
+        futurePendingTotal += Math.max(0, monthFee - amountPaid);
       }
 
       return {
@@ -694,7 +699,7 @@ const reportData = useMemo(() => {
         isCurrent,
         isFuture,
         amountPaid,
-        fee,
+        fee: monthFee,
         paymentDate: latestContrib?.payment_date,
         paymentMethod: latestContrib?.payment_method,
         observations: latestContrib?.observations

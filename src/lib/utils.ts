@@ -703,16 +703,19 @@ export function mergeClassStudentsWithHistory(
 }
 
 /**
- * Formats a student registration number (Matrícula / RA) for optimal visual presentation on screen and print.
- * Converts raw continuous 10-digit formats (e.g. '0020202017' -> '002020/2017')
- * and normalizes unpadded slashed codes (e.g. '2530/2026' -> '002530/2026').
+ * Normalizes a student registration number (Matrícula / RA) to the canonical format `000000/AAAA`
+ * (6 zero-padded sequential digits + `/` + 4-digit year).
+ * - Converts continuous 10-digit codes (`0025442026` -> `002544/2026`)
+ * - Normalizes unpadded or spaced slashed codes (`2536/2026` or `2536 / 2026` -> `002536/2026`)
+ * - Normalizes year-first 10-digit codes (`2026002536` -> `002536/2026`)
+ * - Preserves non-standard/legacy text codes trimmed
  */
-export function formatRegistrationNumber(reg: string | number | null | undefined, fallback: string = '---'): string {
-  if (reg === null || reg === undefined) return fallback;
+export function normalizeRegistrationNumber(reg: string | number | null | undefined): string {
+  if (reg === null || reg === undefined) return '';
   const clean = String(reg).trim();
-  if (!clean) return fallback;
+  if (!clean) return '';
 
-  // Already has slash: e.g. "2530/2026" or "002530/2026"
+  // Already has slash: e.g. "2530/2026", "002530/2026", "2530 / 2026"
   if (clean.includes('/')) {
     const parts = clean.split('/');
     if (parts.length === 2) {
@@ -726,24 +729,69 @@ export function formatRegistrationNumber(reg: string | number | null | undefined
     return clean;
   }
 
-  // 10 digits continuous (e.g. "0020202017" -> 6 digits sequential + 4 digits year "002020/2017")
-  if (/^\d{10}$/.test(clean)) {
-    const numPart = clean.substring(0, 6);
-    const yearPart = clean.substring(6);
-    return `${numPart}/${yearPart}`;
-  }
-
-  // Pure digits: 7 to 9 digits where the last 4 represent a valid 4-digit year (1970 - 2099)
+  // Pure digits: 7 to 10 digits
   if (/^\d+$/.test(clean) && clean.length >= 7 && clean.length <= 10) {
-    const yearPart = clean.slice(-4);
-    const yearNum = parseInt(yearPart, 10);
-    if (yearNum >= 1970 && yearNum <= 2099) {
+    const last4 = clean.slice(-4);
+    const last4Num = parseInt(last4, 10);
+    if (last4Num >= 1970 && last4Num <= 2099) {
       const numPart = clean.slice(0, -4);
-      return `${numPart.padStart(6, '0')}/${yearPart}`;
+      return `${numPart.padStart(6, '0')}/${last4}`;
+    }
+
+    // Legacy year-first 10-digit format (e.g. "2026002536" -> "002536/2026")
+    if (clean.length === 10 && /^(19|20)\d{2}/.test(clean)) {
+      const yearPart = clean.substring(0, 4);
+      const yearNum = parseInt(yearPart, 10);
+      if (yearNum >= 1970 && yearNum <= 2099) {
+        const seqPart = clean.substring(4);
+        return `${seqPart.padStart(6, '0')}/${yearPart}`;
+      }
     }
   }
 
   return clean;
+}
+
+/**
+ * Extracts the 4-digit year from a student registration number (supports both `000000/AAAA` and legacy `000000AAAA`).
+ */
+export function getRegistrationYear(reg: string | number | null | undefined): string {
+  const normalized = normalizeRegistrationNumber(reg);
+  if (!normalized) return '';
+  if (normalized.includes('/')) {
+    const yearPart = normalized.split('/')[1]?.trim() || '';
+    if (/^\d{4}$/.test(yearPart)) return yearPart;
+  }
+  if (/^\d{10}$/.test(normalized)) {
+    return normalized.substring(6);
+  }
+  return '';
+}
+
+/**
+ * Checks if two registration numbers refer to the same canonical RA (ignoring `/` and leading zeros).
+ */
+export function registrationNumbersMatch(
+  regA: string | number | null | undefined,
+  regB: string | number | null | undefined
+): boolean {
+  const normA = normalizeRegistrationNumber(regA).toLowerCase();
+  const normB = normalizeRegistrationNumber(regB).toLowerCase();
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+  const digitsA = normA.replace(/\D/g, '').replace(/^0+/, '');
+  const digitsB = normB.replace(/\D/g, '').replace(/^0+/, '');
+  return Boolean(digitsA && digitsB && digitsA === digitsB);
+}
+
+/**
+ * Formats a student registration number (Matrícula / RA) for optimal visual presentation on screen and print.
+ * Converts raw continuous 10-digit formats (e.g. '0020202017' -> '002020/2017')
+ * and normalizes unpadded slashed codes (e.g. '2530/2026' -> '002530/2026').
+ */
+export function formatRegistrationNumber(reg: string | number | null | undefined, fallback: string = '---'): string {
+  const normalized = normalizeRegistrationNumber(reg);
+  return normalized || fallback;
 }
 
 /**
@@ -794,7 +842,7 @@ export function matchesSearchText(
 /**
  * Specialized helper to check if a student matches a search term across:
  * - Full name (accent-insensitive, multi-word matching)
- * - Registration number (both raw continuous and formatted e.g. "002020/2017")
+ * - Registration number (both raw continuous, canonical `000000/AAAA`, unpadded `2536/2026`, or digits-only)
  * - CPF (digits and formatted)
  * - Email (if provided)
  */
@@ -822,15 +870,33 @@ export function matchesStudentSearch(
     return true;
   }
 
-  // 2. Match registration number (both raw continuous and formatted e.g. "002020/2017")
+  // 2. Match registration number (raw, canonical 000000/AAAA, unpadded, or digits-only without '/')
   const regRaw = String(student.registration_number || student.code || '').trim();
   if (regRaw) {
     const normReg = normalizeSearchString(regRaw);
     if (normReg.includes(normTerm)) return true;
 
     const regFormatted = formatRegistrationNumber(regRaw, '');
-    if (regFormatted && normalizeSearchString(regFormatted).includes(normTerm)) {
-      return true;
+    if (regFormatted) {
+      const normFormatted = normalizeSearchString(regFormatted);
+      if (normFormatted.includes(normTerm)) return true;
+
+      const normTermCanonical = normalizeSearchString(normalizeRegistrationNumber(rawTerm));
+      if (normTermCanonical && (normFormatted === normTermCanonical || normFormatted.includes(normTermCanonical))) {
+        return true;
+      }
+
+      const regDigits = normFormatted.replace(/\D/g, '');
+      const termDigits = rawTerm.replace(/\D/g, '');
+      if (termDigits && !rawTerm.includes('/') && regDigits.includes(termDigits)) {
+        return true;
+      }
+
+      if (normFormatted.includes('/')) {
+        const [seqPart, yearPart] = normFormatted.split('/');
+        const compactSlashed = `${seqPart.replace(/^0+/, '') || '0'}/${yearPart}`;
+        if (compactSlashed.includes(normTerm)) return true;
+      }
     }
   }
 
@@ -887,6 +953,8 @@ export function calculateStudentSearchRank(
   const name = normalizeSearchString(student.name || student.full_name || '');
   const reg = normalizeSearchString(String(student.registration_number || student.code || ''));
   const regFormatted = normalizeSearchString(formatRegistrationNumber(student.registration_number || student.code, ''));
+  const regFormattedDigits = regFormatted.replace(/\D/g, '');
+  const normTermCanonical = normalizeSearchString(normalizeRegistrationNumber(searchTerm));
   const cpfDigits = String(student.cpf || '').replace(/\D/g, '');
   const termDigits = searchTerm.replace(/\D/g, '');
 
@@ -900,9 +968,21 @@ export function calculateStudentSearchRank(
   const words = name.split(/\s+/).filter(Boolean);
   if (words.some(w => w.startsWith(normTerm))) return 3;
 
-  // Registration number match
-  if (reg === normTerm || regFormatted === normTerm) return 4;
-  if (reg.startsWith(normTerm) || regFormatted.startsWith(normTerm)) return 5;
+  // Registration number match (handles canonical 000000/AAAA, unpadded, or continuous 10 digits)
+  if (
+    reg === normTerm ||
+    regFormatted === normTerm ||
+    (normTermCanonical && regFormatted === normTermCanonical)
+  ) {
+    return 4;
+  }
+  if (
+    reg.startsWith(normTerm) ||
+    regFormatted.startsWith(normTerm) ||
+    (termDigits && !searchTerm.includes('/') && regFormattedDigits.startsWith(termDigits))
+  ) {
+    return 5;
+  }
 
   // CPF match
   if (termDigits && cpfDigits.startsWith(termDigits)) return 6;
@@ -915,7 +995,14 @@ export function calculateStudentSearchRank(
   if (tokens.length > 1 && tokens.every(t => name.includes(t))) return 8;
 
   // Registration or CPF contains search term
-  if (reg.includes(normTerm) || regFormatted.includes(normTerm) || (termDigits && cpfDigits.includes(termDigits))) return 9;
+  if (
+    reg.includes(normTerm) ||
+    regFormatted.includes(normTerm) ||
+    (termDigits && regFormattedDigits.includes(termDigits)) ||
+    (termDigits && cpfDigits.includes(termDigits))
+  ) {
+    return 9;
+  }
 
   return 10;
 }

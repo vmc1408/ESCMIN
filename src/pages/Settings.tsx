@@ -49,10 +49,10 @@ import {
   DollarSign,
   Wrench
 } from 'lucide-react';
-import { fetchCount, uploadImage, saveData, fetchAll, getInstitutionSettings, saveBatch, deleteBatch, deleteData, cleanOrphanEnrollments, autoIdentifyAllStudentsCourses } from '../lib/database';
+import { fetchCount, uploadImage, saveData, fetchAll, getInstitutionSettings, saveBatch, deleteBatch, deleteData, cleanOrphanEnrollments, autoIdentifyAllStudentsCourses, standardizeStudentRegistrationNumbers } from '../lib/database';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Student, Class, InstitutionSettings, UserProfile, AcademicParameters } from '../types';
-import { cn, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { cn, isInstitutionPhoneWhatsapp, getRegistrationYear } from '../lib/utils';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { UnitsSettingsTab } from '../components/UnitsSettingsTab';
 import { FinancialSettingsTab } from '../components/FinancialSettingsTab';
@@ -70,10 +70,7 @@ import { fetchAddressByCEP } from '../lib/cepUtils';
 
 
 const getYearFromRegistration = (reg: string | undefined): string => {
-  if (!reg) return '';
-  if (reg.includes('/')) return reg.split('/')[1];
-  if (reg.length === 10) return reg.substring(6);
-  return '';
+  return getRegistrationYear(reg);
 };
 
 const extractYearFromText = (text: string | undefined): number | null => {
@@ -401,6 +398,36 @@ export function Settings() {
         } finally {
           setIsCleaningStudents(false);
           setTimeout(() => setNotification(null), 4000);
+        }
+      }
+    });
+  };
+
+  const handleStandardizeRegistrationNumbersAction = async () => {
+    setShowConfirmModal({
+      show: true,
+      title: 'Padronizar Matrículas (000000/AAAA)',
+      message: 'Esta ação converte os códigos de matrícula (RA) antigos sem barra (ex: 0025442026) ou sem zeros à esquerda (ex: 2536/2026) para o padrão único 000000/AAAA, preservando registros em caso de colisão. Deseja prosseguir?',
+      type: 'warning',
+      onConfirm: async () => {
+        try {
+          setIsCleaningStudents(true);
+          setShowConfirmModal(prev => ({ ...prev, show: false }));
+          const res = await standardizeStudentRegistrationNumbers();
+          const skipInfo = res.skippedDuplicates > 0
+            ? ` (${res.skippedDuplicates} registro(s) ignorado(s) por colisão de duplicidade)`
+            : '';
+          setNotification({
+            type: 'success',
+            message: `Padronização concluída! ${res.updatedCount} de ${res.totalChecked} matrícula(s) atualizada(s) para 000000/AAAA${skipInfo}.`
+          });
+          fetchCounts();
+        } catch (error: any) {
+          console.error('Error standardizing registration numbers:', error);
+          setNotification({ type: 'error', message: 'Erro ao padronizar matrículas: ' + error.message });
+        } finally {
+          setIsCleaningStudents(false);
+          setTimeout(() => setNotification(null), 5000);
         }
       }
     });
@@ -2236,6 +2263,7 @@ export function Settings() {
               </h4>
               <div className="space-y-2">
                 {[
+                  { label: 'Padronizar Matrículas (000000/AAAA)', action: handleStandardizeRegistrationNumbersAction, icon: <CheckCircle size={14} /> },
                   { label: 'Identificar Cursos de Todos os Alunos', action: handleAutoIdentifyCoursesAction, icon: <GraduationCap size={14} /> },
                   { label: 'Corrigir Matrículas e Vínculos Órfãos', action: handleCleanOrphanEnrollmentsAction, icon: <ShieldCheck size={14} /> },
                   { label: 'Inativar Alunos Antigos (< 2023)', action: handleInactivateOldStudents, icon: <Clock size={14} /> },

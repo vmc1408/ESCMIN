@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { CreditCard, Download, Plus, Calendar, User as UserIcon, Loader2, CheckCircle2, FileText, Printer, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, TrendingUp, AlertCircle, Link2Off, X, FileDown, DollarSign, Trash2, Search, GraduationCap, Award, Clock, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Receipt, RotateCcw, AlertTriangle, Save, FileSpreadsheet } from 'lucide-react';
+import { CreditCard, Download, Plus, Calendar, User as UserIcon, Loader2, CheckCircle2, FileText, Printer, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, TrendingUp, AlertCircle, Link2Off, X, FileDown, DollarSign, Trash2, Search, GraduationCap, Award, Clock, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Receipt, RotateCcw, AlertTriangle, Save, FileSpreadsheet, Pencil } from 'lucide-react';
 import { financialService } from '../services/financialService';
 import { financialConfigService } from '../services/financialConfigService';
 import { fetchAll, saveData, deleteData, fetchQuery, fetchById } from '../lib/database';
 import { Student, Contribution, Class, FinancialSettings } from '../types';
-import { formatCurrency, cn, safeFormat, parseSafeDate, maskDate, formatDateForDisplay, parseDateToDB, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, detectCourseFromClass, isInstitutionPhoneWhatsapp, isStudentActive, isStudentInClass, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { formatCurrency, cn, safeFormat, parseSafeDate, maskDate, formatDateForDisplay, parseDateToDB, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, detectCourseFromClass, isInstitutionPhoneWhatsapp, isStudentActive, isStudentInClass, getInactiveStudentTag, formatStudentDisplayName, formatRegistrationNumber, registrationNumbersMatch } from '../lib/utils';
 import { drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
@@ -314,6 +314,25 @@ export function Contributions() {
   const [academicSettingsList, setAcademicSettingsList] = useState<any[]>([]);
   const [financialSettings, setFinancialSettings] = useState<FinancialSettings | null>(null);
   const [isResultsCollapsed, setIsResultsCollapsed] = useState(false);
+
+  const resolveStudentFeeForPeriod = useCallback((
+    student: Student,
+    year: number,
+    month?: number | null
+  ) => {
+    const sClass = resolveStudentClass(student);
+    return financialConfigService.resolveFee({
+      year,
+      month,
+      classId: student.class_id || sClass?.id,
+      className: sClass?.name,
+      studentClass: sClass,
+      student,
+      subjectId: (student as any).subject_id || (student as any).enrollments?.[0]?.subject_id || sClass?.subject_id,
+      courseName: sClass?.course || (student as any).course || (sClass ? detectCourseFromClass(sClass) : ''),
+      period: (student as any).period || sClass?.period
+    }, financialSettings);
+  }, [financialSettings, resolveStudentClass]);
   
   const { profile, canDelete } = useAuth();
   const [enteredPin, setEnteredPin] = useState('');
@@ -362,16 +381,48 @@ export function Contributions() {
   const [nameSuggestions, setNameSuggestions] = useState<Student[]>([]);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
-  const [selectedFormMonth, setSelectedFormMonth] = useState<number>(() => new Date().getMonth() + 1);
-  const [formMonthText, setFormMonthText] = useState<string>(() => String(new Date().getMonth() + 1).padStart(2, '0'));
+  const [selectedFormMonth, setSelectedFormMonth] = useState<number>(0);
+  const [formMonthText, setFormMonthText] = useState<string>('');
   const [selectedFormYear, setSelectedFormYear] = useState<number>(() => new Date().getFullYear());
-  const [selectedPaymentDate, setSelectedPaymentDate] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
-  const [formAmount, setFormAmount] = useState<string>('80,00');
+  const [selectedPaymentDate, setSelectedPaymentDate] = useState<string>('');
+  const [formAmount, setFormAmount] = useState<string>('');
+  const [isAmountManuallyEdited, setIsAmountManuallyEdited] = useState<boolean>(false);
   const [formMethod, setFormMethod] = useState<'Dinheiro' | 'PIX' | 'Cartão' | 'Cartão de Débito' | 'Cartão de Crédito' | 'Abono'>('Dinheiro');
   const [formObservations, setFormObservations] = useState<string>('');
+  const [isFormUnlocked, setIsFormUnlocked] = useState<boolean>(false);
+  const [isNewEntryMode, setIsNewEntryMode] = useState<boolean>(false);
+  const isNewEntryModeRef = React.useRef<boolean>(false);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
   const [editingContributionId, setEditingContributionId] = useState<string | null>(null);
   const [originalContributionData, setOriginalContributionData] = useState<Contribution | null>(null);
+
+  // Em novo lançamento, recalcula automaticamente o valor sugerido quando Mês/Ano referente muda
+  useEffect(() => {
+    if (
+      !selectedStudent ||
+      !isFormUnlocked ||
+      editingContributionId ||
+      isAmountManuallyEdited ||
+      formMethod === 'Abono'
+    ) {
+      return;
+    }
+    if (formMonthText.trim() === '' || selectedFormMonth < 0 || selectedFormMonth > 12) return;
+    if (!selectedFormYear || selectedFormYear < 2000 || selectedFormYear > 2099) return;
+
+    const fee = resolveStudentFeeForPeriod(selectedStudent, selectedFormYear, selectedFormMonth);
+    setFormAmount(fee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  }, [
+    selectedStudent,
+    isFormUnlocked,
+    editingContributionId,
+    isAmountManuallyEdited,
+    formMethod,
+    formMonthText,
+    selectedFormMonth,
+    selectedFormYear,
+    resolveStudentFeeForPeriod
+  ]);
   const [historySortBy, setHistorySortBy] = useState<'month' | 'date' | 'method' | 'amount'>('month');
   const [historySortDirection, setHistorySortDirection] = useState<'asc' | 'desc'>('asc');
   const raInputRef = React.useRef<HTMLInputElement>(null);
@@ -384,6 +435,25 @@ export function Contributions() {
   const obsInputRef = React.useRef<HTMLInputElement>(null);
   const saveButtonRef = React.useRef<HTMLButtonElement>(null);
   const newButtonRef = React.useRef<HTMLButtonElement>(null);
+  const manualDateRef = React.useRef<HTMLInputElement>(null);
+  const manualObsRef = React.useRef<HTMLTextAreaElement>(null);
+  const manualSaveBtnRef = React.useRef<HTMLButtonElement>(null);
+
+  const focusField = useCallback((el: HTMLElement | null | undefined, shouldSelect = false) => {
+    if (!el || (el as HTMLInputElement).disabled) return false;
+    setTimeout(() => {
+      try {
+        el.focus();
+        if (shouldSelect && typeof (el as HTMLInputElement).select === 'function') {
+          const inputType = (el as HTMLInputElement).type;
+          if (inputType !== 'date' && inputType !== 'number') {
+            (el as HTMLInputElement).select();
+          }
+        }
+      } catch {}
+    }, 0);
+    return true;
+  }, []);
 
   // Helper para posicionar o cursor no campo ativo de busca do aluno (código ou nome)
   const focusStudentSearchField = useCallback(() => {
@@ -608,7 +678,7 @@ export function Contributions() {
             window.history.replaceState({}, document.title);
           } else {
             setSelectedStudent(typedStudent);
-            setFormRAInput(typedStudent.registration_number || '');
+            setFormRAInput(formatRegistrationNumber(typedStudent.registration_number, ''));
             setFormNameInput(typedStudent.name || '');
             setStudents([typedStudent]);
             setViewMode('individual');
@@ -888,17 +958,15 @@ export function Contributions() {
       // Unpaid months
       const unpaidMonths = expectedMonths.filter(m => !paidMonths.includes(m));
       
-      const studentClass = resolveStudentClass(student);
-      const studentFee = financialConfigService.resolveFee({
-        year: unpaidYear,
-        classId: student.class_id || studentClass?.id,
-        className: studentClass?.name,
-        studentClass,
-        student,
-        subjectId: (student as any).subject_id || (student as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
-        courseName: studentClass?.course || (student as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
-        period: (student as any).period || studentClass?.period
-      }, financialSettings);
+      const feeByMonth: Record<number, number> = {};
+      let estimatedDebt = 0;
+      unpaidMonths.forEach(m => {
+        const mf = resolveStudentFeeForPeriod(student, unpaidYear, m);
+        feeByMonth[m] = mf;
+        estimatedDebt += mf;
+      });
+      const representativeMonth = unpaidMonths[unpaidMonths.length - 1] ?? (periodOption === 'mensal' ? selectedMonth : 1);
+      const studentFee = resolveStudentFeeForPeriod(student, unpaidYear, representativeMonth);
 
       return {
         student,
@@ -907,7 +975,8 @@ export function Contributions() {
         unpaidMonths,
         pendingCount: unpaidMonths.length,
         studentFee,
-        estimatedDebt: unpaidMonths.length * studentFee
+        feeByMonth,
+        estimatedDebt
       };
     })
     .filter(item => item.pendingCount > 0) // only show if there are outstanding/pending months
@@ -930,21 +999,19 @@ export function Contributions() {
       if (!targetClass || targetClass === 'all') return true;
       return isStudentInClass(item.student, targetClass, allEnrollments);
     });
-  }, [allStudents, allActiveStudents, allEnrollments, unpaidContributions, unpaidYear, unpaidSearchTerm, searchTerm, searchByName, unpaidClassFilter, selectedClassId, reportTarget, selectedStudent, periodOption, selectedMonth, selectedSemester, selectedUnitId, activeUnits, classes, financialSettings, resolveStudentClass]);
+  }, [allStudents, allActiveStudents, allEnrollments, unpaidContributions, unpaidYear, unpaidSearchTerm, searchTerm, searchByName, unpaidClassFilter, selectedClassId, reportTarget, selectedStudent, periodOption, selectedMonth, selectedSemester, selectedUnitId, activeUnits, resolveStudentFeeForPeriod]);
 
   // Calculate stats breakdown for top overview cards (overdue vs future/to-be-due)
   const unpaidStats = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth() + 1; // 1-indexed
-    
     let totalOverdueMonths = 0;
     let totalFutureMonths = 0;
     let totalOverdueDebt = 0;
     let totalFutureDebt = 0;
     
     unpaidReportList.forEach(item => {
-      const fee = item.studentFee || 100;
+      const fallbackFee = item.studentFee || 100;
       item.unpaidMonths.forEach(m => {
+        const fee = item.feeByMonth?.[m] ?? fallbackFee;
         const isFuture = isPeriodFuture(m, unpaidYear);
         if (isFuture) {
           totalFutureMonths++;
@@ -994,17 +1061,7 @@ export function Contributions() {
       .map(m => {
         const isOverdue = isPeriodOverdue(m, selectedYear);
         const isFacultative = Boolean(studentPlan?.isFirstYear && studentPlan.facultativeMonths.includes(m));
-        const studentClass = resolveStudentClass(selectedStudent);
-        const fee = financialConfigService.resolveFee({
-          year: selectedYear,
-          classId: selectedStudent.class_id || studentClass?.id,
-          className: studentClass?.name,
-          studentClass,
-          student: selectedStudent,
-          subjectId: (selectedStudent as any).subject_id || (selectedStudent as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
-          courseName: studentClass?.course || (selectedStudent as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
-          period: (selectedStudent as any).period || studentClass?.period
-        }, financialSettings);
+        const fee = resolveStudentFeeForPeriod(selectedStudent, selectedYear, m);
         return {
           month: m,
           monthName: MONTHS[m - 1],
@@ -1014,7 +1071,7 @@ export function Contributions() {
           amount: fee
         };
       });
-  }, [selectedStudent, contributions, currentExpectedMonths, selectedYear, studentPlan, classes, financialSettings]);
+  }, [selectedStudent, contributions, currentExpectedMonths, selectedYear, studentPlan, resolveStudentFeeForPeriod]);
 
   const togglePendingMonthSelection = (m: number) => {
     setSelectedPendingMonths(prev => 
@@ -1026,18 +1083,8 @@ export function Contributions() {
     if (!selectedStudent || monthsToPay.length === 0) return;
     const limitedMonths = monthsToPay.slice(0, 6);
     setManualMonths(limitedMonths);
-    const studentClass = resolveStudentClass(selectedStudent);
-    const resolvedFee = financialConfigService.resolveFee({
-      year: selectedYear,
-      classId: selectedStudent.class_id || studentClass?.id,
-      className: studentClass?.name,
-      studentClass,
-      student: selectedStudent,
-      subjectId: (selectedStudent as any).subject_id || (selectedStudent as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
-      courseName: studentClass?.course || (selectedStudent as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
-      period: (selectedStudent as any).period || studentClass?.period
-    }, financialSettings);
-    setManualAmount((resolvedFee * limitedMonths.length).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const totalFee = limitedMonths.reduce((sum, m) => sum + resolveStudentFeeForPeriod(selectedStudent, selectedYear, m), 0);
+    setManualAmount(totalFee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     setManualMethod('Dinheiro');
     setManualDate(format(new Date(), 'yyyy-MM-dd'));
   };
@@ -1135,7 +1182,7 @@ export function Contributions() {
       // 3. Table Rows
       const tableRows = unpaidReportList.map((item, index) => {
         const studentName = item.student.name?.toUpperCase() || 'SEM NOME';
-        const studentRA = item.student.registration_number || 'S/ RA';
+        const studentRA = formatRegistrationNumber(item.student.registration_number, 'S/ RA');
         const className = classes.find(c => c.id === item.student.class_id)?.name?.toUpperCase() || 'SEM TURMA';
         const pendingMonthsText = item.unpaidMonths.map(m => formatContributionMonth(m, true).toUpperCase()).join(', ');
         
@@ -1252,7 +1299,7 @@ export function Contributions() {
 
   useEffect(() => {
     if (viewMode === 'individual' && selectedStudent) {
-      setFormRAInput((prev) => prev || selectedStudent.registration_number || '');
+      setFormRAInput((prev) => prev || formatRegistrationNumber(selectedStudent.registration_number, ''));
       setFormNameInput((prev) => prev || selectedStudent.name || '');
     }
   }, [viewMode, selectedStudent?.id]);
@@ -1269,45 +1316,57 @@ export function Contributions() {
     if (targetYear !== undefined && targetYear !== selectedYear) {
       setSelectedYear(targetYear);
     }
+    const shouldUnlockForNew = isNewEntryModeRef.current;
+    isNewEntryModeRef.current = false;
+    setIsNewEntryMode(false);
+
     setSelectedStudent(student);
     setIsSearchModalOpen(false);
     setSelectedHistoryId(null);
+    setEditingContributionId(null);
+    setOriginalContributionData(null);
     setViewMode('individual');
     setReportTarget('student');
-    
-    // Sincroniza formulário
-    setFormRAInput(student.registration_number || '');
+
+    // Carrega dados básicos de identificação
+    setFormRAInput(formatRegistrationNumber(student.registration_number, ''));
     setFormNameInput(student.name || '');
     setIsSuggestionsOpen(false);
-    
-    const sClass = resolveStudentClass(student);
-    const resolvedFee = financialConfigService.resolveFee({
-      year: refYear,
-      classId: student.class_id || sClass?.id,
-      className: sClass?.name,
-      studentClass: sClass,
-      student,
-      subjectId: (student as any).subject_id || (student as any).enrollments?.[0]?.subject_id || sClass?.subject_id,
-      courseName: sClass?.course || (student as any).course || (sClass ? detectCourseFromClass(sClass) : ''),
-      period: (student as any).period || sClass?.period
-    }, financialSettings);
-    
-    setFormAmount(resolvedFee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
-    setSelectedFormYear(refYear);
-    
-    const curMonth = new Date().getMonth() + 1;
-    setSelectedFormMonth(curMonth);
-    setFormMonthText(String(curMonth).padStart(2, '0'));
 
-    fetchContributions(student.id, refYear);
+    if (shouldUnlockForNew) {
+      // Em modo de adição (+ Novo): após localizar o aluno, habilita o lançamento e foca Mês referente
+      setIsFormUnlocked(true);
+      setIsAmountManuallyEdited(false);
+      const curMonth = new Date().getMonth() + 1;
+      const resolvedFee = resolveStudentFeeForPeriod(student, refYear, curMonth);
+      setSelectedFormMonth(curMonth);
+      setFormMonthText(String(curMonth).padStart(2, '0'));
+      setSelectedFormYear(refYear);
+      setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
+      setFormAmount(resolvedFee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+      setFormMethod('Dinheiro');
+      setFormObservations('');
 
-    // Pula para o campo Mês de Referência
-    setTimeout(() => {
-      monthInputRef.current?.focus();
-      monthInputRef.current?.select();
-    }, 120);
-  }, [resolveStudentClass, isStudentInActiveUnit, selectedYear, financialSettings]);
+      fetchContributions(student.id, refYear);
+
+      setTimeout(() => {
+        monthInputRef.current?.focus();
+        monthInputRef.current?.select();
+      }, 60);
+    } else {
+      // Em modo consulta: mantém formulário bloqueado até clicar em Alterar
+      setIsFormUnlocked(false);
+      setFormMonthText('');
+      setSelectedFormMonth(0);
+      setSelectedFormYear(refYear);
+      setSelectedPaymentDate('');
+      setFormAmount('');
+      setFormMethod('Dinheiro');
+      setFormObservations('');
+
+      fetchContributions(student.id, refYear);
+    }
+  }, [isStudentInActiveUnit, selectedYear, resolveStudentClass, financialSettings]);
 
   // Busca rápida por RA ao pressionar Enter ou perder foco no input de RA
   const handleLookupByRA = (raValue: string) => {
@@ -1319,10 +1378,10 @@ export function Contributions() {
       : baseStudents.filter(s => isStudentInActiveUnit(s));
 
     const found = scopedPool.find(s =>
-      (s.registration_number && s.registration_number.toLowerCase() === cleanRA) ||
+      registrationNumbersMatch(s.registration_number, raValue) ||
       (s.id && s.id.toLowerCase() === cleanRA)
     ) || scopedPool.find(s =>
-      s.registration_number && s.registration_number.toLowerCase().includes(cleanRA)
+      s.registration_number && matchesStudentSearch({ registration_number: s.registration_number }, raValue)
     );
 
     if (found) {
@@ -1331,7 +1390,8 @@ export function Contributions() {
     }
 
     const outsideUnitMatch = baseStudents.find(s =>
-      (s.registration_number && s.registration_number.toLowerCase().includes(cleanRA)) ||
+      registrationNumbersMatch(s.registration_number, raValue) ||
+      (s.registration_number && matchesStudentSearch({ registration_number: s.registration_number }, raValue)) ||
       (s.id && s.id.toLowerCase() === cleanRA)
     );
     if (outsideUnitMatch) {
@@ -1385,8 +1445,11 @@ export function Contributions() {
     }
   };
 
+  const selectedStudentRef = React.useRef<Student | null>(null);
+  selectedStudentRef.current = selectedStudent;
+
   useEffect(() => {
-    if (viewMode === 'individual') {
+    if (viewMode === 'individual' && !selectedStudentRef.current) {
       focusStudentSearchField();
     }
   }, [readingType, viewMode, focusStudentSearchField]);
@@ -1409,6 +1472,13 @@ export function Contributions() {
       setSelectedHistoryId(null);
       setEditingContributionId(null);
       setOriginalContributionData(null);
+      setIsFormUnlocked(false);
+      setFormMonthText('');
+      setSelectedFormMonth(0);
+      setSelectedPaymentDate('');
+      setFormAmount('');
+      setFormMethod('Dinheiro');
+      setFormObservations('');
     }
   }, [selectedStudent]);
 
@@ -1465,11 +1535,7 @@ export function Contributions() {
         });
 
     if (!q) return pool.slice(0, 60);
-    return pool.filter(s => 
-      (s.name && s.name.toLowerCase().includes(q)) ||
-      (s.registration_number && s.registration_number.toLowerCase().includes(q)) ||
-      (s.cpf && s.cpf.replace(/\D/g, '').includes(q.replace(/\D/g, '')))
-    ).slice(0, 60);
+    return pool.filter(s => matchesStudentSearch(s, q)).slice(0, 60);
   }, [allStudents, allActiveStudents, searchModalQuery, selectedUnitId, activeUnits, resolveStudentClass]);
 
   // Formatação consistente do campo de valor monetário
@@ -1531,12 +1597,18 @@ export function Contributions() {
     }
   };
 
-  // Carrega informações do histórico automaticamente no formulário e habilita o botão Desfazer/Salvar Alteração
+  // Seleciona item do histórico: exibe detalhes no formulário e só habilita edição se Alterar já estiver ativo
   const handleSelectHistoryItem = (c: Contribution) => {
     if (!selectedStudent) return;
     setSelectedHistoryId(c.id);
-    setEditingContributionId(c.id);
-    setOriginalContributionData(c);
+
+    if (isFormUnlocked) {
+      setEditingContributionId(c.id);
+      setOriginalContributionData(c);
+    } else {
+      setEditingContributionId(null);
+      setOriginalContributionData(null);
+    }
 
     setSelectedFormMonth(c.reference_month);
     setFormMonthText(c.reference_month === 0 ? '00' : String(c.reference_month).padStart(2, '0'));
@@ -1548,6 +1620,8 @@ export function Contributions() {
       } catch {
         setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
       }
+    } else {
+      setSelectedPaymentDate('');
     }
 
     const isWaived = isContributionWaived(c) || c.payment_method === 'Abono';
@@ -1563,11 +1637,87 @@ export function Contributions() {
     setFormObservations(c.observations || '');
   };
 
+  // Botão Alterar: habilita a edição (de registro selecionado do histórico ou novo lançamento para o aluno) e exibe Desfazer
+  const handleEnableEdit = () => {
+    if (!selectedStudent) return;
+    setIsFormUnlocked(true);
+
+    if (selectedHistoryId) {
+      const selectedItem = contributions.find(c => c.id === selectedHistoryId);
+      if (selectedItem) {
+        setEditingContributionId(selectedItem.id);
+        setOriginalContributionData(selectedItem);
+        setSelectedFormMonth(selectedItem.reference_month);
+        setFormMonthText(selectedItem.reference_month === 0 ? '00' : String(selectedItem.reference_month).padStart(2, '0'));
+        setSelectedFormYear(selectedItem.reference_year);
+
+        if (selectedItem.payment_date) {
+          try {
+            setSelectedPaymentDate(format(parseSafeDate(selectedItem.payment_date), 'yyyy-MM-dd'));
+          } catch {
+            setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
+          }
+        } else {
+          setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
+        }
+
+        const isWaived = isContributionWaived(selectedItem) || selectedItem.payment_method === 'Abono';
+        setFormMethod(isWaived ? 'Abono' : (selectedItem.pix_id ? 'PIX' : (selectedItem.payment_method as any || 'Dinheiro')));
+        setFormAmount((selectedItem.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        setFormObservations(selectedItem.observations || '');
+
+        setTimeout(() => {
+          monthInputRef.current?.focus();
+          monthInputRef.current?.select();
+        }, 60);
+        return;
+      }
+    }
+
+    setEditingContributionId(null);
+    setOriginalContributionData(null);
+    setIsAmountManuallyEdited(false);
+
+    const refYear = selectedYear;
+    const curMonth = new Date().getMonth() + 1;
+    const resolvedFee = resolveStudentFeeForPeriod(selectedStudent, refYear, curMonth);
+
+    setSelectedFormMonth(curMonth);
+    setFormMonthText(String(curMonth).padStart(2, '0'));
+    setSelectedFormYear(refYear);
+    setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
+    setFormAmount(resolvedFee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    setFormMethod('Dinheiro');
+    setFormObservations('');
+
+    setTimeout(() => {
+      monthInputRef.current?.focus();
+      monthInputRef.current?.select();
+    }, 60);
+  };
+
   // Salvar Lançamento no Form Eclesial (Criação de novo ou Alteração do registro existente)
   const handleSaveForm = async () => {
     if (!selectedStudent) {
       setNotification({ type: 'error', message: 'Selecione um aluno primeiro.' });
       setIsSearchModalOpen(true);
+      return;
+    }
+
+    if (!isFormUnlocked) {
+      setNotification({ type: 'info', message: 'Clique no botão Alterar para habilitar a edição.' });
+      return;
+    }
+
+    if (!formMonthText.trim() || selectedFormMonth < 0 || selectedFormMonth > 12) {
+      setNotification({ type: 'error', message: 'Informe um mês de referência válido (01 a 12).' });
+      monthInputRef.current?.focus();
+      return;
+    }
+
+    if (!selectedPaymentDate) {
+      setNotification({ type: 'error', message: 'Informe a data do pagamento.' });
+      dateInputRef.current?.focus();
       return;
     }
 
@@ -1655,8 +1805,13 @@ export function Contributions() {
         setContributions(prev => [...prev, newContrib as any]);
       }
 
+      setIsFormUnlocked(false);
+      setIsAmountManuallyEdited(false);
+      isNewEntryModeRef.current = false;
+      setIsNewEntryMode(false);
       setFormMonthText('');
       setSelectedFormMonth(0);
+      setSelectedPaymentDate('');
       setFormAmount('');
       setFormObservations('');
       setFormMethod('Dinheiro');
@@ -1674,6 +1829,10 @@ export function Contributions() {
 
   const handleNewEntry = () => {
     setSelectedStudent(null);
+    setIsFormUnlocked(false);
+    setIsAmountManuallyEdited(false);
+    isNewEntryModeRef.current = true;
+    setIsNewEntryMode(true);
     setContributions([]);
     setSelectedHistoryId(null);
     setEditingContributionId(null);
@@ -1687,17 +1846,20 @@ export function Contributions() {
     setFormObservations('');
     setFormMethod('Dinheiro');
     setFormAmount('');
-    const curMonth = new Date().getMonth() + 1;
-    setSelectedFormMonth(curMonth);
-    setFormMonthText(String(curMonth).padStart(2, '0'));
-    setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
+    setSelectedFormMonth(0);
+    setFormMonthText('');
+    setSelectedPaymentDate('');
     
-    // O cursor deve retornar para o campo cod/ nome do aluno
+    // O cursor deve retornar para o campo cod/ nome do aluno para localizar o estudante do novo lançamento
     focusStudentSearchField();
   };
 
-  // Botão Desfazer: funciona como um CLEAR do formulário em relação a qualquer informação carregada
+  // Botão Desfazer: cancela a edição em andamento e retorna ao modo somente consulta (com botão Alterar)
   const handleResetForm = () => {
+    setIsFormUnlocked(false);
+    setIsAmountManuallyEdited(false);
+    isNewEntryModeRef.current = false;
+    setIsNewEntryMode(false);
     setSelectedHistoryId(null);
     setEditingContributionId(null);
     setOriginalContributionData(null);
@@ -1706,7 +1868,7 @@ export function Contributions() {
     setFormAmount('');
     setFormObservations('');
     setFormMethod('Dinheiro');
-    setSelectedPaymentDate(format(new Date(), 'yyyy-MM-dd'));
+    setSelectedPaymentDate('');
 
     // O cursor deve retornar para o campo cod/ nome do aluno
     focusStudentSearchField();
@@ -1853,17 +2015,7 @@ export function Contributions() {
   const handleAddContribution = (periodNumber: number) => {
     if (!selectedStudent) return;
     setManualMonths([periodNumber]);
-    const studentClass = resolveStudentClass(selectedStudent);
-    const resolvedFee = financialConfigService.resolveFee({
-      year: selectedYear,
-      classId: selectedStudent.class_id || studentClass?.id,
-      className: studentClass?.name,
-      studentClass,
-      student: selectedStudent,
-      subjectId: (selectedStudent as any).subject_id || (selectedStudent as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
-      courseName: studentClass?.course || (selectedStudent as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
-      period: (selectedStudent as any).period || studentClass?.period
-    }, financialSettings);
+    const resolvedFee = resolveStudentFeeForPeriod(selectedStudent, selectedYear, periodNumber);
     setManualAmount(resolvedFee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     setManualMethod('Dinheiro');
     setManualDate(format(new Date(), 'yyyy-MM-dd'));
@@ -1900,18 +2052,8 @@ export function Contributions() {
       }
 
       if (selectedStudent && next.length > 0) {
-        const studentClass = resolveStudentClass(selectedStudent);
-        const resolvedFee = financialConfigService.resolveFee({
-          year: selectedYear,
-          classId: selectedStudent.class_id || studentClass?.id,
-          className: studentClass?.name,
-          studentClass,
-          student: selectedStudent,
-          subjectId: (selectedStudent as any).subject_id || (selectedStudent as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
-          courseName: studentClass?.course || (selectedStudent as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
-          period: (selectedStudent as any).period || studentClass?.period
-        }, financialSettings);
-        setManualAmount((resolvedFee * next.length).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        const totalFee = next.reduce((sum, m) => sum + resolveStudentFeeForPeriod(selectedStudent, selectedYear, m), 0);
+        setManualAmount(totalFee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
       }
 
       return next;
@@ -1938,7 +2080,6 @@ export function Contributions() {
 
     setIsSavingManual(true);
     try {
-      const amountPerMonth = totalAmount / manualMonths.length;
       const finalDate = parseSafeDate(manualDate).toISOString();
 
       // Check for existing contributions
@@ -1961,17 +2102,37 @@ export function Contributions() {
       const studentClass = resolveStudentClass(selectedStudent);
       const studentUnitId = (selectedStudent as any).unit_id || studentClass?.unit_id || (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz');
 
-      const recordsToInsert = manualMonths.map(periodNum => ({
-        student_id: selectedStudent.id,
-        amount: amountPerMonth,
-        reference_month: periodNum,
-        reference_year: selectedYear,
-        payment_date: finalDate,
-        payment_method: manualMethod,
-        observations: manualObservations,
-        unit_id: studentUnitId,
-        created_at: new Date().toISOString()
+      // Distribui o valor total proporcionalmente ao valor vigente de cada mês (preservando centavos exatos)
+      const resolvedPerMonth = manualMonths.map(periodNum => ({
+        periodNum,
+        expectedFee: resolveStudentFeeForPeriod(selectedStudent, selectedYear, periodNum)
       }));
+      const expectedSum = resolvedPerMonth.reduce((sum, item) => sum + item.expectedFee, 0);
+
+      let allocatedSoFar = 0;
+      const recordsToInsert = resolvedPerMonth.map((item, idx) => {
+        let monthAmount: number;
+        if (idx === resolvedPerMonth.length - 1) {
+          monthAmount = Math.round((totalAmount - allocatedSoFar) * 100) / 100;
+        } else if (expectedSum > 0) {
+          monthAmount = Math.round((totalAmount * (item.expectedFee / expectedSum)) * 100) / 100;
+        } else {
+          monthAmount = Math.round((totalAmount / resolvedPerMonth.length) * 100) / 100;
+        }
+        allocatedSoFar = Math.round((allocatedSoFar + monthAmount) * 100) / 100;
+
+        return {
+          student_id: selectedStudent.id,
+          amount: monthAmount,
+          reference_month: item.periodNum,
+          reference_year: selectedYear,
+          payment_date: finalDate,
+          payment_method: manualMethod,
+          observations: manualObservations,
+          unit_id: studentUnitId,
+          created_at: new Date().toISOString()
+        };
+      });
 
       const savedDocs = await Promise.all(recordsToInsert.map(async (rec) => {
         const finalId = await saveData('contributions', undefined, rec);
@@ -2164,7 +2325,7 @@ export function Contributions() {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(0);
-      doc.text(`${student.registration_number || '---'} - ${student.name.toUpperCase()}`, margin + 3, startY + 36);
+      doc.text(`${formatRegistrationNumber(student.registration_number, '---')} - ${student.name.toUpperCase()}`, margin + 3, startY + 36);
       
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.5);
@@ -2349,7 +2510,7 @@ export function Contributions() {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(0);
-      doc.text(`${student.registration_number || '---'} - ${formatStudentDisplayName(student, true).toUpperCase()}`, margin + 3, startY + 37);
+      doc.text(`${formatRegistrationNumber(student.registration_number, '---')} - ${formatStudentDisplayName(student, true).toUpperCase()}`, margin + 3, startY + 37);
       
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.5);
@@ -2516,7 +2677,7 @@ export function Contributions() {
       doc.setFontSize(8.5);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(71, 85, 105); // slate-600
-      doc.text(`Matrícula: ${selectedStudent.registration_number || '---'}`, margin + 4, boxY + 15);
+      doc.text(`Matrícula: ${formatRegistrationNumber(selectedStudent.registration_number, '---')}`, margin + 4, boxY + 15);
       
       const studentClass = resolveStudentClass(selectedStudent);
       doc.text(`Turma: ${studentClass?.name || '---'}`, margin + 4, boxY + 19);
@@ -2694,10 +2855,19 @@ export function Contributions() {
 
   const clearSelection = () => {
     setSelectedStudent(null);
+    setIsFormUnlocked(false);
+    isNewEntryModeRef.current = false;
+    setIsNewEntryMode(false);
     setContributions([]);
     setSelectedHistoryId(null);
     setEditingContributionId(null);
     setOriginalContributionData(null);
+    setFormMonthText('');
+    setSelectedFormMonth(0);
+    setSelectedPaymentDate('');
+    setFormAmount('');
+    setFormObservations('');
+    setFormMethod('Dinheiro');
     setHistorySortBy('month');
     setHistorySortDirection('asc');
     setFormRAInput('');
@@ -2733,6 +2903,9 @@ export function Contributions() {
 
     // Limpa todos os filtros, alvos, seleções e resultados ao alternar entre as abas
     setSelectedStudent(null);
+    setIsFormUnlocked(false);
+    isNewEntryModeRef.current = false;
+    setIsNewEntryMode(false);
     setContributions([]);
     setSelectedHistoryId(null);
     setEditingContributionId(null);
@@ -2980,7 +3153,7 @@ export function Contributions() {
                       </span>
                     )}
                     <span className="text-[10px] font-bold text-blue-700 bg-blue-100/80 px-1.5 py-0.5 rounded font-mono">
-                      {selectedStudent.registration_number}
+                      {formatRegistrationNumber(selectedStudent.registration_number)}
                     </span>
                     <button
                       type="button"
@@ -3059,7 +3232,7 @@ export function Contributions() {
                                 </span>
                               )}
                             </p>
-                            <p className="text-[10px] text-slate-400 font-mono">RA: {s.registration_number}</p>
+                            <p className="text-[10px] text-slate-400 font-mono">RA: {formatRegistrationNumber(s.registration_number)}</p>
                           </div>
                           <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded shrink-0">
                             Selecionar
@@ -3326,7 +3499,7 @@ export function Contributions() {
                       "w-9 h-9 rounded-lg flex items-center justify-center font-black text-[10px] shrink-0",
                       selectedStudent?.id === student.id ? "bg-white/20 text-white" : "bg-rose-100/70 text-rose-900"
                     )}>
-                      {student.registration_number.split('/')[0]}
+                      {formatRegistrationNumber(student.registration_number).split('/')[0]}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-black truncate">{student.name}</p>
@@ -3334,7 +3507,7 @@ export function Contributions() {
                         "text-[10px] font-bold truncate opacity-80",
                         selectedStudent?.id === student.id ? "text-rose-100" : "text-rose-900/70"
                       )}>
-                        {student.registration_number}
+                        {formatRegistrationNumber(student.registration_number)}
                       </p>
                     </div>
                   </button>
@@ -3546,7 +3719,7 @@ export function Contributions() {
                                       <p className="text-sm font-black text-[#131b2e] leading-snug">
                                         {hideStudentName ? 'ALUNO RESERVADO' : item.student.name}
                                       </p>
-                                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{item.student.registration_number}</p>
+                                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{formatRegistrationNumber(item.student.registration_number)}</p>
                                     </div>
                                   </div>
                                 </td>
@@ -3680,10 +3853,15 @@ export function Contributions() {
                   </span>
                   {selectedStudent && (
                     <span className="text-xs bg-white/20 text-cyan-50 px-2.5 py-0.5 rounded-full font-medium">
-                      {formatStudentDisplayName(selectedStudent, true)} ({selectedStudent.registration_number})
+                      {formatStudentDisplayName(selectedStudent, true)} ({formatRegistrationNumber(selectedStudent.registration_number)})
                     </span>
                   )}
-                  {editingContributionId && (
+                  {(isNewEntryMode || (isFormUnlocked && !editingContributionId)) && (
+                    <span className="text-xs bg-emerald-400 text-emerald-950 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-xs">
+                      + Novo Lançamento
+                    </span>
+                  )}
+                  {isFormUnlocked && editingContributionId && (
                     <span className="text-xs bg-amber-400 text-amber-950 px-2.5 py-0.5 rounded-full font-black flex items-center gap-1 shadow-xs animate-pulse">
                       ✏️ Alterando Lançamento
                     </span>
@@ -3873,10 +4051,7 @@ export function Contributions() {
                                       return isItemInUnit(studentUnit, selectedUnitId, activeUnits);
                                     });
                                 const matches = pool
-                                  .filter(s => 
-                                    s.name.toLowerCase().includes(clean) || 
-                                    (s.registration_number && s.registration_number.toLowerCase().includes(clean))
-                                  )
+                                  .filter(s => matchesStudentSearch(s, clean))
                                   .sort((a, b) => (isStudentActive(a) ? 0 : 1) - (isStudentActive(b) ? 0 : 1))
                                   .slice(0, 8);
                                 setNameSuggestions(matches);
@@ -3947,7 +4122,7 @@ export function Contributions() {
                                           )}
                                         </p>
                                         <p className="text-[10px] text-slate-500 font-mono">
-                                          RA: {s.registration_number || '---'} {sClass ? `• ${sClass.name}` : ''}
+                                          RA: {formatRegistrationNumber(s.registration_number, '---')} {sClass ? `• ${sClass.name}` : ''}
                                         </p>
                                       </div>
                                       <span className="text-[9.5px] font-bold text-cyan-700 bg-cyan-50 px-2 py-0.5 rounded border border-cyan-200 shrink-0">
@@ -4015,7 +4190,7 @@ export function Contributions() {
                           readOnly
                           disabled
                           tabIndex={-1}
-                          value={selectedStudent?.registration_number || ''}
+                          value={formatRegistrationNumber(selectedStudent?.registration_number, '')}
                           placeholder="Preenchido automaticamente pelo Nome..."
                           title="Código de matrícula (RA) do aluno selecionado"
                           className="flex-1 max-w-sm h-8.5 px-3 bg-slate-100/90 border border-slate-300 rounded-md text-xs font-mono font-bold text-slate-700 select-none cursor-default"
@@ -4057,7 +4232,7 @@ export function Contributions() {
                           ref={monthInputRef}
                           type="text"
                           maxLength={2}
-                          disabled={!selectedStudent}
+                          disabled={!selectedStudent || !isFormUnlocked}
                           value={formMonthText}
                           placeholder="01"
                           title="Digite o número do mês de referência (01 a 12)"
@@ -4086,30 +4261,21 @@ export function Contributions() {
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
+                              e.stopPropagation();
+                              if (!isFormUnlocked) return;
                               const num = parseInt(formMonthText, 10);
-                              if (!isNaN(num) && num >= 1 && num <= 12) {
+                              if (formMonthText.trim() !== '' && !isNaN(num) && num >= 0 && num <= 12) {
                                 setSelectedFormMonth(num);
                                 setFormMonthText(String(num).padStart(2, '0'));
-                                if (!formAmount && selectedStudent) {
-                                  const sClass = resolveStudentClass(selectedStudent);
-                                  const fee = financialConfigService.resolveFee({
-                                    year: selectedFormYear,
-                                    classId: selectedStudent.class_id || sClass?.id,
-                                    className: sClass?.name,
-                                    studentClass: sClass,
-                                    student: selectedStudent,
-                                    subjectId: (selectedStudent as any).subject_id || (selectedStudent as any).enrollments?.[0]?.subject_id || sClass?.subject_id,
-                                    courseName: sClass?.course || (selectedStudent as any).course || (sClass ? detectCourseFromClass(sClass) : ''),
-                                    period: (selectedStudent as any).period || sClass?.period
-                                  }, financialSettings);
+                                if ((!formAmount || (!editingContributionId && !isAmountManuallyEdited && formMethod !== 'Abono')) && selectedStudent) {
+                                  const fee = resolveStudentFeeForPeriod(selectedStudent, selectedFormYear, num);
                                   if (fee > 0) {
                                     setFormAmount(fee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
                                   }
                                 }
-                                yearInputRef.current?.focus();
-                                yearInputRef.current?.select();
+                                focusField(yearInputRef.current);
                               } else {
-                                setNotification({ type: 'error', message: 'Digite um mês válido entre 01 e 12.' });
+                                setNotification({ type: 'error', message: 'Digite um mês válido entre 01 e 12 (ou 00 para matrícula).' });
                               }
                             }
                           }}
@@ -4118,7 +4284,9 @@ export function Contributions() {
                         <span className="text-[11px] font-bold text-cyan-800 bg-cyan-50 border border-cyan-200/80 px-2 py-1 rounded-md min-w-[75px] text-center">
                           {formMonthText && parseInt(formMonthText, 10) >= 1 && parseInt(formMonthText, 10) <= 12
                             ? MONTHS[parseInt(formMonthText, 10) - 1]
-                            : '---'}
+                            : formMonthText === '00'
+                              ? 'Matrícula'
+                              : '---'}
                         </span>
                       </div>
 
@@ -4131,14 +4299,16 @@ export function Contributions() {
                         <input
                           ref={yearInputRef}
                           type="number"
-                          disabled={!selectedStudent}
+                          disabled={!selectedStudent || !isFormUnlocked}
                           value={selectedFormYear}
                           title="Informe o ano referente à contribuição"
                           onChange={(e) => setSelectedFormYear(parseInt(e.target.value) || selectedYear)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              dateInputRef.current?.focus();
+                              e.stopPropagation();
+                              if (!isFormUnlocked) return;
+                              focusField(dateInputRef.current);
                             }
                           }}
                           className="w-20 h-8.5 px-2.5 text-center bg-white border border-slate-300 rounded-md text-xs font-mono font-bold text-slate-800 focus:outline-none focus:border-cyan-600 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
@@ -4157,15 +4327,20 @@ export function Contributions() {
                     <input
                       ref={dateInputRef}
                       type="date"
-                      disabled={!selectedStudent}
+                      disabled={!selectedStudent || !isFormUnlocked}
                       value={selectedPaymentDate}
                       title="Selecione a data em que o pagamento foi realizado"
                       onChange={(e) => setSelectedPaymentDate(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          amountInputRef.current?.focus();
-                          amountInputRef.current?.select();
+                          e.stopPropagation();
+                          if (!isFormUnlocked) return;
+                          if (amountInputRef.current && !amountInputRef.current.disabled) {
+                            focusField(amountInputRef.current, true);
+                          } else {
+                            focusField(methodSelectRef.current);
+                          }
                         }
                       }}
                       className="h-8.5 px-3 bg-white border border-slate-300 rounded-md text-xs font-bold text-slate-800 w-44 focus:outline-none focus:border-cyan-600 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
@@ -4199,19 +4374,22 @@ export function Contributions() {
                           <input
                             ref={amountInputRef}
                             type="text"
-                            disabled={!selectedStudent || formMethod === 'Abono'}
+                            disabled={!selectedStudent || !isFormUnlocked || formMethod === 'Abono'}
                             value={formAmount}
                             placeholder="0,00"
                             onChange={(e) => {
                               const val = e.target.value.replace(/[^\d.,]/g, '');
+                              setIsAmountManuallyEdited(true);
                               setFormAmount(val);
                             }}
                             onBlur={handleAmountBlur}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
+                                e.stopPropagation();
+                                if (!isFormUnlocked) return;
                                 handleAmountBlur();
-                                methodSelectRef.current?.focus();
+                                focusField(methodSelectRef.current);
                               }
                             }}
                             className={cn(
@@ -4257,7 +4435,7 @@ export function Contributions() {
                     </label>
                     <select
                       ref={methodSelectRef}
-                      disabled={!selectedStudent}
+                      disabled={!selectedStudent || !isFormUnlocked}
                       value={formMethod}
                       title="Selecionar forma de recebimento da contribuição"
                       onChange={(e) => {
@@ -4267,8 +4445,9 @@ export function Contributions() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          obsInputRef.current?.focus();
-                          obsInputRef.current?.select();
+                          e.stopPropagation();
+                          if (!isFormUnlocked) return;
+                          focusField(obsInputRef.current, true);
                         }
                       }}
                       className="flex-1 max-w-sm h-8.5 px-3 bg-white border border-slate-300 rounded-md text-xs font-bold text-slate-800 focus:outline-none focus:border-cyan-600 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
@@ -4289,14 +4468,16 @@ export function Contributions() {
                     <input
                       ref={obsInputRef}
                       type="text"
-                      disabled={!selectedStudent}
+                      disabled={!selectedStudent || !isFormUnlocked}
                       value={formObservations}
                       title="Digite observações opcionais sobre o pagamento"
                       onChange={(e) => setFormObservations(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
-                          saveButtonRef.current?.focus();
+                          e.stopPropagation();
+                          if (!isFormUnlocked) return;
+                          focusField(saveButtonRef.current);
                         }
                       }}
                       placeholder="Descrição ou observação adicional (opcional)"
@@ -4391,7 +4572,7 @@ export function Contributions() {
                         ) : (
                           sortedContributions.map((c) => {
                             const isSelected = selectedHistoryId === c.id;
-                            const isEditing = editingContributionId === c.id;
+                            const isEditing = isFormUnlocked && editingContributionId === c.id;
                             const isWaived = isContributionWaived(c);
                             return (
                               <tr
@@ -4405,7 +4586,7 @@ export function Contributions() {
                                       ? "bg-cyan-50 text-cyan-900 font-semibold"
                                       : "hover:bg-slate-50 text-slate-700"
                                 )}
-                                title="Clique para carregar e editar este lançamento no formulário"
+                                title={isFormUnlocked ? "Clique para carregar e editar este lançamento no formulário" : "Clique para visualizar os detalhes (use o botão Alterar para editar)"}
                               >
                                 <td className="py-2 px-2.5 font-bold">
                                   <div className="flex items-center gap-1.5">
@@ -4533,7 +4714,7 @@ export function Contributions() {
                   ref={saveButtonRef}
                   title={editingContributionId ? 'Salvar alteração no lançamento' : 'Salvar novo lançamento de contribuição'}
                   onClick={handleSaveForm}
-                  disabled={!selectedStudent || isSavingManual}
+                  disabled={!selectedStudent || !isFormUnlocked || isSavingManual}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
@@ -4547,20 +4728,33 @@ export function Contributions() {
                   ) : (
                     <Save size={15} />
                   )}
-                  <span>{editingContributionId ? 'Salvar Alteração' : 'Salvar'}</span>
+                  <span>{isFormUnlocked && editingContributionId ? 'Salvar Alteração' : 'Salvar'}</span>
                 </button>
 
-                {/* ↺ Desfazer (Laranja) */}
-                <button
-                  type="button"
-                  onClick={handleResetForm}
-                  disabled={!selectedStudent}
-                  className="h-9 px-4 bg-[#ea580c] hover:bg-[#c2410c] text-white disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
-                  title="Limpar formulário e cancelar alteração"
-                >
-                  <RotateCcw size={15} />
-                  <span>Desfazer</span>
-                </button>
+                {/* ✏️ Alterar (quando bloqueado) / ↺ Desfazer (após clicar em Alterar) */}
+                {!isFormUnlocked ? (
+                  <button
+                    type="button"
+                    onClick={handleEnableEdit}
+                    disabled={!selectedStudent}
+                    className="h-9 px-4 bg-[#007b8f] hover:bg-[#006677] text-white disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95 focus:ring-2 focus:ring-cyan-400 focus:outline-none"
+                    title="Habilitar edição ou lançamento para o aluno selecionado"
+                  >
+                    <Pencil size={15} />
+                    <span>Alterar</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResetForm}
+                    disabled={!selectedStudent}
+                    className="h-9 px-4 bg-[#ea580c] hover:bg-[#c2410c] text-white disabled:opacity-40 disabled:cursor-not-allowed rounded-md text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-95"
+                    title="Cancelar edição e voltar ao modo de consulta"
+                  >
+                    <RotateCcw size={15} />
+                    <span>Desfazer</span>
+                  </button>
+                )}
               </div>
             </div>
 ) : (
@@ -4863,7 +5057,7 @@ export function Contributions() {
                                       <p className="text-sm font-black text-[#131b2e] leading-snug">
                                         {group.student ? formatStudentDisplayName(group.student, true) : 'Contribuinte Histórico'}
                                       </p>
-                                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">{group.student?.registration_number || 'S/ MATRÍCULA'}</p>
+                                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">{formatRegistrationNumber(group.student?.registration_number, 'S/ MATRÍCULA')}</p>
                                     </div>
                                   </div>
                                 </td>
@@ -5242,7 +5436,14 @@ export function Contributions() {
                       title="Digite o valor total da contribuição"
                       onChange={(e) => setManualAmount(e.target.value)}
                       onBlur={formatManualAmount}
-                      onKeyDown={(e) => e.key === 'Enter' && formatManualAmount()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          formatManualAmount();
+                          focusField(manualDateRef.current);
+                        }
+                      }}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-11 pr-4 text-xl font-black text-[#00174b] focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all placeholder:text-slate-300"
                       placeholder="0,00"
                     />
@@ -5253,10 +5454,18 @@ export function Contributions() {
                 <div className="space-y-1">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Data do Pagamento</label>
                   <input 
+                    ref={manualDateRef}
                     type="date"
                     value={manualDate}
                     title="Selecione a data do pagamento"
                     onChange={(e) => setManualDate(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        focusField(manualObsRef.current, true);
+                      }
+                    }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3.5 text-sm font-bold text-[#00174b] focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all h-[46px]"
                   />
                 </div>
@@ -5298,9 +5507,17 @@ export function Contributions() {
               <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Observações</label>
                 <textarea 
+                  ref={manualObsRef}
                   value={manualObservations}
                   title="Digite observações adicionais sobre o pagamento"
                   onChange={(e) => setManualObservations(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      focusField(manualSaveBtnRef.current);
+                    }
+                  }}
                   placeholder="Informações adicionais sobre este pagamento..."
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs font-medium text-[#00174b] focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all resize-none h-16"
                 />
@@ -5308,6 +5525,7 @@ export function Contributions() {
               
               <div className="pt-2">
                 <button 
+                  ref={manualSaveBtnRef}
                   title="Confirmar e registrar pagamentos selecionados"
                   onClick={saveManualContribution}
                   disabled={isSavingManual || manualMonths.length === 0}
@@ -5362,7 +5580,7 @@ export function Contributions() {
               <div className="bg-blue-50/70 p-3 rounded-xl border border-blue-100/90 space-y-1.5">
                 <div className="flex justify-between items-center text-[10px]">
                   <span className="font-bold text-slate-500 uppercase tracking-wider">Aluno(a):</span>
-                  <span className="font-mono text-slate-600 font-bold">Matrícula: {selectedStudent.registration_number || '---'}</span>
+                  <span className="font-mono text-slate-600 font-bold">Matrícula: {formatRegistrationNumber(selectedStudent.registration_number, '---')}</span>
                 </div>
                 <p className="text-xs font-black text-[#00174b] truncate">{selectedStudent.name}</p>
                 <div className="pt-1 flex items-center gap-1.5 flex-wrap">
@@ -5519,7 +5737,7 @@ export function Contributions() {
                         <div>
                           <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Matricula / Aluno(a)</p>
                           <p className="text-sm font-black text-[#00174b]">
-                            {(receiptPreviewData?.[0] as any)?.student?.registration_number || selectedStudent?.registration_number || '---'} - {(receiptPreviewData?.[0] as any)?.student?.name || selectedStudent?.name || 'NOME NÃO ENCONTRADO'}
+                            {formatRegistrationNumber((receiptPreviewData?.[0] as any)?.student?.registration_number || selectedStudent?.registration_number, '---')} - {(receiptPreviewData?.[0] as any)?.student?.name || selectedStudent?.name || 'NOME NÃO ENCONTRADO'}
                           </p>
                         </div>
                         <div>
@@ -5738,7 +5956,7 @@ export function Contributions() {
                     <div>
                       <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.1em] mb-1">Matricula / Aluno(a)</p>
                       <p className="text-xs font-black text-[#00174b]">
-                        {(receiptPreviewData?.[0] as any)?.student?.registration_number || selectedStudent?.registration_number || '---'} - {(receiptPreviewData?.[0] as any)?.student?.name || selectedStudent?.name || 'NOME NÃO ENCONTRADO'}
+                        {formatRegistrationNumber((receiptPreviewData?.[0] as any)?.student?.registration_number || selectedStudent?.registration_number, '---')} - {(receiptPreviewData?.[0] as any)?.student?.name || selectedStudent?.name || 'NOME NÃO ENCONTRADO'}
                       </p>
                     </div>
                     <div>
@@ -5963,7 +6181,7 @@ export function Contributions() {
                   <div className="space-y-0.5">
                     <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Dados do Aluno</span>
                     <p className="text-sm font-bold text-black uppercase">{formatStudentDisplayName(selectedStudent, true)}</p>
-                    <p className="text-[11px] text-slate-600 font-medium">Matrícula: {selectedStudent.registration_number || 'Não Informada'}</p>
+                    <p className="text-[11px] text-slate-600 font-medium">Matrícula: {formatRegistrationNumber(selectedStudent.registration_number, 'Não Informada')}</p>
                     <p className="text-[11px] text-slate-600 font-medium">Turma: {classes.find(cl => cl.id === selectedStudent?.class_id)?.name || 'Não informada'}</p>
                   </div>
                   <div className="text-right space-y-1">
@@ -6158,7 +6376,7 @@ export function Contributions() {
                           )}
                         </p>
                         <p className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                          <span className="font-mono font-bold text-slate-600">RA: {student.registration_number || '---'}</span>
+                          <span className="font-mono font-bold text-slate-600">RA: {formatRegistrationNumber(student.registration_number, '---')}</span>
                           <span>•</span>
                           <span className="truncate">{sClass?.name || (student as any).course || 'Sem Turma'}</span>
                         </p>

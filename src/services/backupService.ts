@@ -17,6 +17,7 @@ import {
   LOCAL_STORAGE_DELETED_UNITS_KEY
 } from '../lib/unitService';
 import { financialConfigService } from './financialConfigService';
+import { normalizeRegistrationNumber } from '../lib/utils';
 
 export type BackupCategory =
   | 'Administrativo'
@@ -667,7 +668,9 @@ function sanitizeRecordForRestore(tableId: string, raw: any, rowIndex: number): 
   if (tableId === 'students') {
     const reg = record.registration_number ? String(record.registration_number).trim() : '';
     if (!reg || reg === 'null' || reg === 'undefined') {
-      record.registration_number = `${String(rowIndex + 1).padStart(6, '0')}${new Date().getFullYear()}`;
+      record.registration_number = `${String(rowIndex + 1).padStart(6, '0')}/${new Date().getFullYear()}`;
+    } else {
+      record.registration_number = normalizeRegistrationNumber(reg);
     }
     if (!record.name) record.name = 'Aluno Restaurado';
   } else if (tableId === 'users') {
@@ -760,17 +763,23 @@ async function resolveUniqueConflictAndSaveRow(tableId: string, row: any): Promi
     if (!val) continue;
 
     try {
-      const { data: existing } = await supabase
-        .from(tableId)
-        .select('id')
-        .eq(field, val)
-        .maybeSingle();
+      const candidateValues = field === 'registration_number'
+        ? Array.from(new Set([String(val), normalizeRegistrationNumber(val), String(val).replace(/\//g, '')].filter(Boolean)))
+        : [val];
 
-      if (existing?.id) {
-        // Atualiza o registro existente preservando seu ID no banco para evitar violação UNIQUE
-        const updatePayload = { ...row, id: existing.id };
-        await saveData(tableId, existing.id, updatePayload, 20000);
-        return true;
+      for (const candidate of candidateValues) {
+        const { data: existing } = await supabase
+          .from(tableId)
+          .select('id')
+          .eq(field, candidate)
+          .maybeSingle();
+
+        if (existing?.id) {
+          // Atualiza o registro existente preservando seu ID no banco para evitar violação UNIQUE
+          const updatePayload = { ...row, id: existing.id };
+          await saveData(tableId, existing.id, updatePayload, 20000);
+          return true;
+        }
       }
     } catch {}
   }

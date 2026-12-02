@@ -26,7 +26,7 @@ import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { getClassSchoolDays, getScheduledDaysByMonth, getSubjectTotalClassDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
-import { Student, Class, Subject, Assessment, Grade, Certificate } from '../types';
+import { Student, Class, Subject, Assessment, Grade, Certificate, FinancialSettings } from '../types';
 import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
@@ -314,6 +314,20 @@ export function StudentFicha() {
   const [searchTerm, setSearchTerm] = useState('');
   const [studentContributions, setStudentContributions] = useState<any[]>([]);
   const [academicSettingsList, setAcademicSettingsList] = useState<any[]>([]);
+  const [financialSettings, setFinancialSettings] = useState<FinancialSettings | null>(null);
+
+  useEffect(() => {
+    financialConfigService.getSettings().then(setFinancialSettings).catch(() => {});
+    const handleSettingsUpdated = (e: any) => {
+      if (e.detail) {
+        setFinancialSettings(e.detail);
+      } else {
+        financialConfigService.getSettings().then(setFinancialSettings).catch(() => {});
+      }
+    };
+    window.addEventListener('financial_settings_updated', handleSettingsUpdated);
+    return () => window.removeEventListener('financial_settings_updated', handleSettingsUpdated);
+  }, []);
 
   // Fetch student contributions (all years) for alerts on change of selected student
   useEffect(() => {
@@ -592,19 +606,20 @@ export function StudentFicha() {
       });
 
       if (unpaidMonths.length > 0) {
-        const studentFee = financialConfigService.resolveFee({
-          year: yr,
-          classId: student.class_id || studentClass?.id,
-          className: studentClass?.name,
-          studentClass,
-          student,
-          subjectId: (student as any).subject_id || (student as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
-          courseName: studentClass?.course || (student as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
-          period: (student as any).period || studentClass?.period
-        });
-        if (!baseFee) baseFee = studentFee;
-        totalEstimated += unpaidMonths.length * studentFee;
         unpaidMonths.forEach(m => {
+          const monthFee = financialConfigService.resolveFee({
+            year: yr,
+            month: m,
+            classId: student.class_id || studentClass?.id,
+            className: studentClass?.name,
+            studentClass,
+            student,
+            subjectId: (student as any).subject_id || (student as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
+            courseName: studentClass?.course || (student as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
+            period: (student as any).period || studentClass?.period
+          }, financialSettings);
+          if (!baseFee) baseFee = monthFee;
+          totalEstimated += monthFee;
           if (yr === currentYear) currentYearUnpaidMonths.push(m);
           pendingLabels.push(sortedYears.length > 1 && yr !== currentYear
             ? `${formatContributionMonth(m)}/${yr}`
@@ -624,7 +639,7 @@ export function StudentFicha() {
     }
 
     return null;
-  }, [selectedStudentId, studentContributions, scopedStudents, classes, academicSettingsList, enrollments]);
+  }, [selectedStudentId, studentContributions, scopedStudents, classes, academicSettingsList, enrollments, financialSettings]);
 
   // Handle auto-selection when coming from other screens (bloqueia aluno de outro polo)
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { FinancialSettings, Class } from '../types';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { saveData, fetchAll } from '../lib/database';
+import { saveData } from '../lib/database';
 import { detectCourseFromClass } from '../lib/utils';
 
 export const DEFAULT_FINANCIAL_SETTINGS: FinancialSettings = {
@@ -26,6 +26,73 @@ const cleanString = (val?: string | null): string => {
     .trim()
     .toLowerCase();
 };
+
+export const normalizeCompetenceMonth = (
+  month: number | string | null | undefined,
+  targetYear: number,
+  nowDate: Date = new Date()
+): number => {
+  if (month === 0 || month === '0' || month === '00') {
+    // Taxa de matrícula segue o valor vigente na abertura do exercício (Janeiro)
+    return 1;
+  }
+  if (month !== undefined && month !== null && String(month).trim() !== '') {
+    const parsed = Number(month);
+    if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 12) {
+      return Math.floor(parsed);
+    }
+  }
+  const currentYear = nowDate.getFullYear();
+  if (targetYear === currentYear) {
+    return nowDate.getMonth() + 1;
+  }
+  if (targetYear < currentYear) {
+    return 12;
+  }
+  return 1;
+};
+
+export const toCompetenceKey = (year: number, month: number): number => {
+  const safeYear = Math.max(1900, Math.floor(Number(year) || 0));
+  const safeMonth = Math.min(12, Math.max(1, Math.floor(Number(month) || 1)));
+  return safeYear * 100 + safeMonth;
+};
+
+const getRuleEffectiveKey = (
+  effectiveYear?: number | null,
+  effectiveMonth?: number | null
+): number => {
+  if (!effectiveYear || Number(effectiveYear) <= 0) {
+    return 0; // Sem data de início específica: vigência base/atemporal
+  }
+  return toCompetenceKey(Number(effectiveYear), Number(effectiveMonth) || 1);
+};
+
+function pickLatestChronologicalRule<T extends { amount: number }>(
+  items: T[] | undefined,
+  predicate: (item: T) => boolean,
+  getEffYear: (item: T) => number | undefined,
+  getEffMonth: (item: T) => number | undefined,
+  targetKey: number
+): T | null {
+  if (!items || items.length === 0) return null;
+
+  let best: T | null = null;
+  let bestKey = -1;
+
+  for (const item of items) {
+    if (!item || Number(item.amount) <= 0) continue;
+    if (!predicate(item)) continue;
+
+    const effKey = getRuleEffectiveKey(getEffYear(item), getEffMonth(item));
+    if (effKey <= targetKey && effKey >= bestKey) {
+      best = item;
+      bestKey = effKey;
+    }
+  }
+
+  return best;
+}
 
 const extractFinancialSettingsFromText = (text?: string | null): FinancialSettings | null => {
   if (!text) return null;
@@ -86,6 +153,21 @@ const replaceFinancialSettingsInText = (text: string, newSettings: FinancialSett
   return text.substring(0, startIdx) + tag + text.substring(endIdx + 1);
 };
 
+export interface FeeResolveParams {
+  year?: number | string | null;
+  month?: number | string | null;
+  classId?: string | null;
+  className?: string | null;
+  courseId?: string | null;
+  courseName?: string | null;
+  subjectId?: string | null;
+  subjectName?: string | null;
+  subject?: any | null;
+  period?: string | null;
+  studentClass?: Class | null;
+  student?: any | null;
+}
+
 export const financialConfigService = {
   /**
    * Obtém a versão SQL da migração para criação/atualização da tabela no Supabase.
@@ -93,7 +175,7 @@ export const financialConfigService = {
   getMigrationSql(): string {
     return `-- =========================================================
 -- Atualização da Base de Dados: Tabela de Configurações Financeiras
--- Define valores de referência por Ano Letivo e Mensalidades por Curso
+-- Define valores de referência por Competência (Mês/Ano) e Mensalidades por Curso/Turma/Disciplina
 -- =========================================================
 
 CREATE TABLE IF NOT EXISTS public.financial_settings (
@@ -293,7 +375,7 @@ ON CONFLICT (id) DO NOTHING;`;
         // Tabela pode não existir no schema cache, prossegue com institution_settings
       }
 
-      // 2. Persistir a configuração COMPLETA (incluindo subject_fees, custom_rules, etc.) em institution_settings
+      // 2. Persistir a configuração COMPLETA (incluindo subject_fees, vigências, etc.) em institution_settings
       try {
         const { data: instData } = await supabase
           .from('institution_settings')
@@ -312,17 +394,18 @@ ON CONFLICT (id) DO NOTHING;`;
         console.warn('Aviso ao sincronizar configurações financeiras em institution_settings:', instErr);
       }
 
-      // 3. Sincronizar mensalidades de turmas específicas diretamente no metadata da turma
-      if (toSave.class_fees && toSave.class_fees.length > 0) {
+      // 3. Sincronizar apenas regras fixas (sem vigência futura) de turmas no metadata da turma
+      const permanentClassFees = (toSave.class_fees || []).filter(cf => !cf.effective_year);
+      if (permanentClassFees.length > 0) {
         try {
-          for (const cf of toSave.class_fees) {
+          for (const cf of permanentClassFees) {
             if (!cf.class_id || !Number(cf.amount)) continue;
             const { data: clsData } = await supabase
               .from('classes')
               .select('id, observations')
               .eq('id', cf.class_id)
               .maybeSingle();
-            
+
             if (clsData) {
               let obs = clsData.observations || '';
               const match = obs.match(/\[METADATA:(\{[\s\S]*?\})\]/);
@@ -348,17 +431,18 @@ ON CONFLICT (id) DO NOTHING;`;
         }
       }
 
-      // 4. Sincronizar mensalidades de disciplinas específicas diretamente no metadata da disciplina
-      if (toSave.subject_fees && toSave.subject_fees.length > 0) {
+      // 4. Sincronizar apenas regras fixas (sem vigência futura) de disciplinas no metadata da disciplina
+      const permanentSubjectFees = (toSave.subject_fees || []).filter(sf => !sf.effective_year);
+      if (permanentSubjectFees.length > 0) {
         try {
-          for (const sf of toSave.subject_fees) {
+          for (const sf of permanentSubjectFees) {
             if (!sf.subject_id || !Number(sf.amount)) continue;
             const { data: subData } = await supabase
               .from('subjects')
               .select('id, program_content')
               .eq('id', sf.subject_id)
               .maybeSingle();
-            
+
             if (subData) {
               let pc = subData.program_content || '';
               const match = pc.match(/\[METADATA:(\{[\s\S]*?\})\]/);
@@ -392,48 +476,64 @@ ON CONFLICT (id) DO NOTHING;`;
   },
 
   /**
-   * Resolve o valor oficial da contribuição mensal para um aluno/turma/disciplina/ano específico,
-   * respeitando a seguinte hierarquia rigorosa:
-   * 1. Definição específica para a Turma (monthly_fee na própria turma ou class_fees)
-   * 2. Definição específica para a Disciplina (monthly_fee na disciplina ou subject_fees)
-   * 3. Definição específica para o Curso (configurada em course_fees pelo administrador)
-   * 4. CASO NÃO HAJA DEFINIÇÃO ESPECÍFICA (Regra Padrão Definida):
-   *    - Aplica o valor de referência do ano letivo (year_fees se cadastrado)
-   *    - Caso não definido para o ano, aplica a mensalidade padrão global definida (default_monthly_fee)
+   * Resolve o valor oficial da contribuição mensal para uma competência (Mês/Ano) específica,
+   * respeitando a hierarquia cronológica (vigência <= competência alvo):
+   * 1. Definição específica para a Turma (class_fees por vigência <= competência, ou monthly_fee no cadastro da Turma)
+   * 2. Definição específica para a Disciplina (subject_fees por vigência <= competência, ou monthly_fee na Disciplina)
+   * 3. Definição específica para o Curso (course_fees por vigência <= competência)
+   * 4. Linha do tempo geral por Competência (year_fees: regra mais recente com início <= Mês/Ano alvo)
+   * 5. Mensalidade padrão global institucional (default_monthly_fee)
    */
   resolveFee(
-    params: {
-      year?: number | string | null;
-      classId?: string | null;
-      className?: string | null;
-      courseId?: string | null;
-      courseName?: string | null;
-      subjectId?: string | null;
-      subjectName?: string | null;
-      subject?: any | null;
-      period?: string | null;
-      studentClass?: Class | null;
-      student?: any | null;
-    },
+    params: FeeResolveParams,
     settings?: FinancialSettings | null
   ): number {
     const config = settings || cachedSettings || DEFAULT_FINANCIAL_SETTINGS;
     const fallbackDefault = Number(config.default_monthly_fee) || 100;
 
     const studentClass = params.studentClass;
+    const targetYearNum = Number(
+      params.year ||
+      studentClass?.start_year ||
+      (studentClass?.name ? studentClass.name.match(/\b(20\d\d)\b/)?.[1] : null) ||
+      new Date().getFullYear()
+    );
+    const targetMonthNum = normalizeCompetenceMonth(params.month, targetYearNum);
+    const targetKey = toCompetenceKey(targetYearNum, targetMonthNum);
+
     const classId = params.classId || studentClass?.id || params.student?.class_id || '';
     const cleanClsName = cleanString(params.className || studentClass?.name);
 
     // -------------------------------------------------------------------------
-    // 1. DEFINIÇÃO ESPECÍFICA PARA A TURMA
+    // 1. DEFINIÇÃO ESPECÍFICA PARA A TURMA (com suporte a vigência por Mês/Ano)
     // -------------------------------------------------------------------------
-    // 1.1 Mensalidade definida diretamente no cadastro da Turma
+    if (config.class_fees && config.class_fees.length > 0 && (classId || cleanClsName)) {
+      const classMatch = pickLatestChronologicalRule(
+        config.class_fees,
+        (cf) => {
+          if (classId && cf.class_id && cf.class_id === classId) return true;
+          if (cleanClsName && cf.class_name) {
+            const cfClean = cleanString(cf.class_name);
+            if (cfClean === cleanClsName || cleanClsName.includes(cfClean) || cfClean.includes(cleanClsName)) return true;
+          }
+          return false;
+        },
+        (cf) => cf.effective_year,
+        (cf) => cf.effective_month,
+        targetKey
+      );
+
+      if (classMatch && Number(classMatch.amount) > 0) {
+        return Number(classMatch.amount);
+      }
+    }
+
+    // Fallback para mensalidade definida diretamente no cadastro da Turma
     if (studentClass) {
       if (studentClass.monthly_fee !== undefined && studentClass.monthly_fee !== null && Number(studentClass.monthly_fee) > 0) {
         return Number(studentClass.monthly_fee);
       }
 
-      // Verificação em metadados dentro das observações da turma caso não normalizado
       if (studentClass.observations) {
         try {
           const match = String(studentClass.observations).match(/\[METADATA:(\{[\s\S]*?\})\]/);
@@ -447,32 +547,22 @@ ON CONFLICT (id) DO NOTHING;`;
       }
     }
 
-    // 1.2 Mensalidade atribuída a uma Turma específica nas configurações (class_fees)
-    if (config.class_fees && config.class_fees.length > 0 && (classId || cleanClsName)) {
-      const classMatch = config.class_fees.find(cf => {
-        if (classId && cf.class_id && cf.class_id === classId) return true;
-        if (cleanClsName && cf.class_name) {
-          const cfClean = cleanString(cf.class_name);
-          if (cfClean === cleanClsName || cleanClsName.includes(cfClean) || cfClean.includes(cleanClsName)) return true;
-        }
-        return false;
-      });
-
-      if (classMatch && Number(classMatch.amount) > 0) {
-        return Number(classMatch.amount);
-      }
-    }
-
-    // Também verificar se por ventura alguma regra de turma foi gravada em course_fees
+    // Legado: verificar se regra de turma foi gravada em course_fees
     if (config.course_fees && config.course_fees.length > 0 && (classId || cleanClsName)) {
-      const matchInCourseFees = config.course_fees.find(cf => {
-        if (classId && cf.course_id === classId) return true;
-        if (cleanClsName && cf.course_name) {
-          const cfClean = cleanString(cf.course_name);
-          if (cfClean === cleanClsName || cleanClsName.includes(cfClean) || cfClean.includes(cleanClsName)) return true;
-        }
-        return false;
-      });
+      const matchInCourseFees = pickLatestChronologicalRule(
+        config.course_fees,
+        (cf) => {
+          if (classId && cf.course_id === classId) return true;
+          if (cleanClsName && cf.course_name) {
+            const cfClean = cleanString(cf.course_name);
+            if (cfClean === cleanClsName || cleanClsName.includes(cfClean) || cfClean.includes(cleanClsName)) return true;
+          }
+          return false;
+        },
+        (cf) => cf.effective_year,
+        (cf) => cf.effective_month,
+        targetKey
+      );
 
       if (matchInCourseFees && Number(matchInCourseFees.amount) > 0) {
         return Number(matchInCourseFees.amount);
@@ -488,7 +578,29 @@ ON CONFLICT (id) DO NOTHING;`;
       ? studentClass.subject_ids
       : (studentClass?.subject_id ? [studentClass.subject_id] : []);
 
-    // 2.1 Mensalidade definida diretamente no cadastro da Disciplina
+    if (config.subject_fees && config.subject_fees.length > 0 && (targetSubjectId || cleanSubjName || classSubjectIds.length > 0)) {
+      const subjectMatch = pickLatestChronologicalRule(
+        config.subject_fees,
+        (sf) => {
+          if (targetSubjectId && sf.subject_id && sf.subject_id === targetSubjectId) return true;
+          if (classSubjectIds.length > 0 && sf.subject_id && classSubjectIds.includes(sf.subject_id)) return true;
+          if (cleanSubjName && sf.subject_name) {
+            const sfClean = cleanString(sf.subject_name);
+            if (sfClean === cleanSubjName || cleanSubjName.includes(sfClean) || sfClean.includes(cleanSubjName)) return true;
+          }
+          return false;
+        },
+        (sf) => sf.effective_year,
+        (sf) => sf.effective_month,
+        targetKey
+      );
+
+      if (subjectMatch && Number(subjectMatch.amount) > 0) {
+        return Number(subjectMatch.amount);
+      }
+    }
+
+    // Fallback para mensalidade definida diretamente no cadastro da Disciplina
     if (params.subject) {
       if (params.subject.monthly_fee !== undefined && params.subject.monthly_fee !== null && Number(params.subject.monthly_fee) > 0) {
         return Number(params.subject.monthly_fee);
@@ -507,53 +619,41 @@ ON CONFLICT (id) DO NOTHING;`;
       }
     }
 
-    // 2.2 Mensalidade atribuída a uma Disciplina específica nas configurações (subject_fees)
-    if (config.subject_fees && config.subject_fees.length > 0 && (targetSubjectId || cleanSubjName || classSubjectIds.length > 0)) {
-      const subjectMatch = config.subject_fees.find(sf => {
-        if (targetSubjectId && sf.subject_id && sf.subject_id === targetSubjectId) return true;
-        if (classSubjectIds.length > 0 && sf.subject_id && classSubjectIds.includes(sf.subject_id)) return true;
-        if (cleanSubjName && sf.subject_name) {
-          const sfClean = cleanString(sf.subject_name);
-          if (sfClean === cleanSubjName || cleanSubjName.includes(sfClean) || sfClean.includes(cleanSubjName)) return true;
-        }
-        return false;
-      });
-
-      if (subjectMatch && Number(subjectMatch.amount) > 0) {
-        return Number(subjectMatch.amount);
-      }
-    }
-
     // -------------------------------------------------------------------------
     // 3. DEFINIÇÃO ESPECÍFICA PARA O CURSO (course_fees)
     // -------------------------------------------------------------------------
     const detectedCourse = studentClass ? detectCourseFromClass(studentClass) : '';
     const cleanCrsName = cleanString(
-      params.courseName || 
-      studentClass?.course || 
-      params.student?.course || 
+      params.courseName ||
+      studentClass?.course ||
+      params.student?.course ||
       detectedCourse
     );
 
     const targetCourseId = params.courseId || (studentClass as any)?.course_id || '';
 
     if (config.course_fees && config.course_fees.length > 0 && (cleanCrsName || targetCourseId || cleanClsName)) {
-      const courseMatch = config.course_fees.find(cf => {
-        if (targetCourseId && cf.course_id && cf.course_id === targetCourseId) return true;
-        if (!cf.course_name) return false;
+      const courseMatch = pickLatestChronologicalRule(
+        config.course_fees,
+        (cf) => {
+          if (targetCourseId && cf.course_id && cf.course_id === targetCourseId) return true;
+          if (!cf.course_name) return false;
 
-        const cfClean = cleanString(cf.course_name);
-        if (cleanCrsName && (cfClean === cleanCrsName || cleanCrsName.includes(cfClean) || cfClean.includes(cleanCrsName))) {
-          return true;
-        }
+          const cfClean = cleanString(cf.course_name);
+          if (cleanCrsName && (cfClean === cleanCrsName || cleanCrsName.includes(cfClean) || cfClean.includes(cleanCrsName))) {
+            return true;
+          }
 
-        // Se o nome da turma contiver o nome do curso (ex: "Turma Doutrina Social 2026" contém "Doutrina Social")
-        if (cleanClsName && (cleanClsName.includes(cfClean) || cfClean.includes(cleanClsName))) {
-          return true;
-        }
+          if (cleanClsName && (cleanClsName.includes(cfClean) || cfClean.includes(cleanClsName))) {
+            return true;
+          }
 
-        return false;
-      });
+          return false;
+        },
+        (cf) => cf.effective_year,
+        (cf) => cf.effective_month,
+        targetKey
+      );
 
       if (courseMatch && Number(courseMatch.amount) > 0) {
         return Number(courseMatch.amount);
@@ -561,27 +661,46 @@ ON CONFLICT (id) DO NOTHING;`;
     }
 
     // -------------------------------------------------------------------------
-    // 4. CASO NÃO HAJA DEFINIÇÃO ESPECÍFICA (Aplica o Valor Padrão Definido):
-    // 4.1 Valor de referência definido para o Ano Letivo (year_fees)
-    // 4.2 Valor padrão institucional global (default_monthly_fee)
+    // 4. REGRA GERAL POR VIGÊNCIA CRONOLÓGICA (year_fees com ano + mês)
     // -------------------------------------------------------------------------
-    const targetYearNum = Number(
-      params.year || 
-      studentClass?.start_year || 
-      (studentClass?.name ? studentClass.name.match(/\b(20\d\d)\b/)?.[1] : null) ||
-      new Date().getFullYear()
-    );
-
     if (config.year_fees && config.year_fees.length > 0 && targetYearNum) {
-      const yearMatch = config.year_fees.find(yf => Number(yf.year) === targetYearNum);
+      const yearMatch = pickLatestChronologicalRule(
+        config.year_fees,
+        () => true,
+        (yf) => Number(yf.year),
+        (yf) => Number(yf.month) || 1,
+        targetKey
+      );
+
       if (yearMatch && Number(yearMatch.amount) > 0) {
         return Number(yearMatch.amount);
       }
     }
 
     // -------------------------------------------------------------------------
-    // 5. Aplica a mensalidade padrão institucional global (default_monthly_fee)
+    // 5. Fallback institucional global (default_monthly_fee)
     // -------------------------------------------------------------------------
     return fallbackDefault;
+  },
+
+  /**
+   * Resolve o valor mês a mês para uma lista de competências dentro do mesmo ano,
+   * retornando o somatório exato e o mapa por mês.
+   */
+  resolveMonthlyBreakdown(
+    months: number[],
+    baseParams: Omit<FeeResolveParams, 'month'>,
+    settings?: FinancialSettings | null
+  ): { total: number; byMonth: Record<number, number> } {
+    const byMonth: Record<number, number> = {};
+    let total = 0;
+
+    for (const m of months) {
+      const fee = this.resolveFee({ ...baseParams, month: m }, settings);
+      byMonth[m] = fee;
+      total += fee;
+    }
+
+    return { total, byMonth };
   }
 };
