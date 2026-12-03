@@ -46,7 +46,7 @@ export interface AssessmentGradeSheetModalProps {
 type SheetMode = 'single' | 'consolidated';
 type FillMode = 'blank' | 'filled';
 
-const ROWS_PER_PAGE = 18;
+const ROWS_PER_PAGE = 16;
 const DEFAULT_CONSOLIDATED_BLANK_SLOTS = ['1ª Av.', '2ª Av.', '3ª Av.', '4ª Av.'];
 
 const formatDateBR = (dateStr?: string): string => {
@@ -592,17 +592,18 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
 
         doc.setFontSize(6.8);
         doc.setTextColor(100, 116, 139);
-        doc.text(filterSummaryText.toUpperCase(), margin, margin + 27.5);
-        doc.text(`EMISSÃO: ${new Date().toLocaleDateString('pt-BR')}`, pageWidth - margin, margin + 27.5, { align: 'right' });
+        if (filterSummaryText) {
+          doc.text(filterSummaryText.toUpperCase(), margin, margin + 27.5);
+        }
 
         // Clean 2-column Metadata Box (zero repetition, dynamic collision-free height)
-        const boxY = margin + 29.5;
+        const boxY = margin + (filterSummaryText ? 29.8 : 27.5);
         const innerW = pageWidth - margin * 2 - 6;
         const c1 = margin + 3;
         const c2 = margin + 3 + innerW * 0.50;
         const col1ValMaxW = innerW * 0.48 - 19;
         const col2ValMaxW = innerW * 0.50 - 22;
-        const lineStep = 3.4;
+        const lineStep = 3.8;
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.5);
@@ -620,12 +621,12 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           : [];
         const descLines = wrappedDesc.length;
 
-        const row1Y = boxY + 4.5;
-        const row2Y = row1Y + row1Lines * lineStep + 2.2;
-        const descY = row2Y + row2Lines * lineStep + 2.2;
+        const row1Y = boxY + 5;
+        const row2Y = row1Y + row1Lines * lineStep + 2.6;
+        const descY = row2Y + row2Lines * lineStep + 2.6;
         const boxH = hasDescRow
-          ? (descY - boxY) + descLines * lineStep + 1.5
-          : (row2Y - boxY) + row2Lines * lineStep + 1.5;
+          ? (descY - boxY) + descLines * lineStep + 2.2
+          : (row2Y - boxY) + row2Lines * lineStep + 2.2;
 
         doc.setFillColor(248, 250, 252);
         doc.setDrawColor(203, 213, 225);
@@ -777,11 +778,11 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
         }
 
         autoTable(doc, {
-          startY: boxY + boxH + 3.5,
+          startY: boxY + boxH + 4.5,
           head,
           body,
           theme: 'grid',
-          margin: { left: margin, right: margin, bottom: 38 },
+          margin: { left: margin, right: margin, bottom: 48 },
           headStyles: {
             fillColor: [241, 245, 249],
             textColor: [15, 23, 42],
@@ -789,16 +790,16 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             fontStyle: 'bold',
             lineWidth: 0.3,
             lineColor: [100, 116, 139],
-            minCellHeight: 8.5,
+            minCellHeight: 9,
             valign: 'middle'
           },
           styles: {
             fontSize: 7.8,
             textColor: [15, 23, 42],
-            cellPadding: 1.6,
+            cellPadding: 1.8,
             lineWidth: 0.25,
             lineColor: [148, 163, 184],
-            minCellHeight: 7.4,
+            minCellHeight: 7.8,
             valign: 'middle'
           },
           alternateRowStyles: {
@@ -807,21 +808,23 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           columnStyles
         });
 
+        const footerLineY = pageHeight - 15;
+
         if (pageIdx === totalPages - 1) {
-          const tableEndY = (doc as any).lastAutoTable?.finalY || pageHeight - 48;
-          const stripY = Math.min(tableEndY + 4, pageHeight - 38);
+          const tableEndY = (doc as any).lastAutoTable?.finalY || pageHeight - 54;
+          const stripY = Math.min(tableEndY + 5.5, footerLineY - 33);
 
           doc.setFillColor(248, 250, 252);
           doc.setDrawColor(203, 213, 225);
           doc.setLineWidth(0.25);
-          doc.rect(margin, stripY, pageWidth - margin * 2, 6.5, 'FD');
+          doc.rect(margin, stripY, pageWidth - margin * 2, 7.5, 'FD');
 
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(6.5);
+          doc.setFontSize(6.6);
           doc.setTextColor(51, 65, 85);
-          doc.text(criteriaSummaryText, pageWidth / 2, stripY + 4.2, { align: 'center' });
+          doc.text(criteriaSummaryText, pageWidth / 2, stripY + 4.8, { align: 'center' });
 
-          const sigY = Math.min(stripY + 19, pageHeight - 19);
+          const sigY = Math.min(stripY + 20, footerLineY - 12.5);
           const sigW = (pageWidth - margin * 2 - 24) / 2;
 
           doc.setDrawColor(51, 65, 85);
@@ -832,17 +835,16 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           doc.setFontSize(7.5);
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(15, 23, 42);
-          doc.text(teacherName.toUpperCase(), margin + 6 + sigW / 2, sigY + 3.8, { align: 'center' });
-          doc.text('SECRETARIA / COORDENAÇÃO ACADÊMICA', pageWidth - margin - 6 - sigW / 2, sigY + 3.8, { align: 'center' });
+          doc.text(teacherName.toUpperCase(), margin + 6 + sigW / 2, sigY + 4, { align: 'center' });
+          doc.text('SECRETARIA / COORDENAÇÃO ACADÊMICA', pageWidth - margin - 6 - sigW / 2, sigY + 4, { align: 'center' });
 
           doc.setFontSize(6.5);
           doc.setFont('helvetica', 'normal');
           doc.setTextColor(100, 116, 139);
-          doc.text('Assinatura do(a) Professor(a)  •  Data: ____/____/________', margin + 6 + sigW / 2, sigY + 7.2, { align: 'center' });
-          doc.text('Recebimento, Conferência e Lançamento no Sistema', pageWidth - margin - 6 - sigW / 2, sigY + 7.2, { align: 'center' });
+          doc.text('Assinatura do(a) Professor(a)  •  Data: ____/____/________', margin + 6 + sigW / 2, sigY + 7.5, { align: 'center' });
+          doc.text('Recebimento, Conferência e Lançamento no Sistema', pageWidth - margin - 6 - sigW / 2, sigY + 7.5, { align: 'center' });
         }
 
-        const footerLineY = pageHeight - 13;
         doc.setDrawColor(15, 23, 42);
         doc.setLineWidth(0.45);
         doc.line(margin, footerLineY, pageWidth - margin, footerLineY);
@@ -856,12 +858,12 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(6.8);
         doc.setTextColor(15, 23, 42);
-        doc.text(`${address} • CEP: ${cep} - ${cityUf} • Tel: ${phone}`, margin, footerLineY + 4);
+        doc.text(`${address} • CEP: ${cep} - ${cityUf} • Tel: ${phone}`, margin, footerLineY + 4.2);
 
         doc.text(
-          `${email}  •  Emissão: ${new Date().toLocaleDateString('pt-BR')}  •  Página ${pageIdx + 1} de ${totalPages}`,
+          `${email}  •  Página ${pageIdx + 1} de ${totalPages}`,
           pageWidth - margin,
-          footerLineY + 4,
+          footerLineY + 4.2,
           { align: 'right' }
         );
       }
@@ -914,7 +916,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     const hasWa = isInstitutionPhoneWhatsapp(institution);
     const logoSrc = institution?.logo || institution?.logo_url || DEFAULT_LOGO;
     const totalPages = studentPages.length;
-    const nowFormatted = new Date().toLocaleString('pt-BR');
 
     const getPrintStatusClass = (status: string) => {
       const low = status.toLowerCase();
@@ -1077,10 +1078,11 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                 <h2 class="doc-title">${escapeHtml(docTitle)}</h2>
               </div>
 
-              <div class="context-line">
-                <span>${escapeHtml(filterSummaryText)}</span>
-                <span>EMISSÃO: ${escapeHtml(nowFormatted)}</span>
-              </div>
+              ${
+                filterSummaryText
+                  ? `<div class="context-line"><span>${escapeHtml(filterSummaryText)}</span></div>`
+                  : ''
+              }
 
               <div class="meta-box">
                 <div><span class="meta-lbl">Turma:</span> <strong>${escapeHtml(classDisplay)}</strong></div>
@@ -1165,17 +1167,17 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             .diocese { font-size: 9px; font-weight: 800; letter-spacing: 1.8px; color: #475569; text-transform: uppercase; margin: 0 0 2px 0; }
             .school { font-size: 16px; font-weight: 900; color: #0f172a; text-transform: uppercase; margin: 0 0 2px 0; }
             .sub { font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase; margin: 0; }
-            .doc-title-wrap { text-align: center; margin: 6px 0 5px 0; }
+            .doc-title-wrap { text-align: center; margin: 7px 0 6px 0; }
             .doc-title { display: inline-block; font-size: 12.5px; font-weight: 900; letter-spacing: 1.4px; text-transform: uppercase; border-bottom: 2px solid #0f172a; padding-bottom: 2px; margin: 0; }
-            .context-line { display: flex; justify-content: space-between; font-size: 7.8px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 5px; }
+            .context-line { display: flex; justify-content: space-between; font-size: 7.8px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 7px; }
             .meta-box {
               display: grid;
               grid-template-columns: repeat(2, minmax(0, 1fr));
-              gap: 5px 16px;
+              gap: 7px 18px;
               background: #f8fafc;
               border: 1px solid #cbd5e1;
-              padding: 7px 11px;
-              margin-bottom: 8px;
+              padding: 9px 12px;
+              margin-bottom: 11px;
               font-size: 9.2px;
               text-transform: uppercase;
             }
@@ -1184,7 +1186,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             th {
               background: #f1f5f9;
               border: 1px solid #94a3b8;
-              padding: 5px 5px;
+              padding: 6px 6px;
               font-size: 8.2px;
               font-weight: 800;
               text-transform: uppercase;
@@ -1193,10 +1195,10 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             }
             td {
               border: 1px solid #94a3b8;
-              padding: 4.5px 6px;
+              padding: 5px 7px;
               font-size: 9.2px;
               color: #0f172a;
-              height: 25px;
+              height: 27px;
             }
             tbody tr:nth-child(even) td { background: #f8fafc; }
             .st-badge {
@@ -1213,28 +1215,28 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             .summary-strip {
               background: #f8fafc;
               border: 1px solid #cbd5e1;
-              padding: 4px 8px;
+              padding: 6px 10px;
               font-size: 8px;
               font-weight: 800;
               text-transform: uppercase;
               color: #334155;
               text-align: center;
-              margin-top: 8px;
+              margin-top: 12px;
             }
             .signatures {
               display: grid;
               grid-template-columns: 1fr 1fr;
-              gap: 44px;
-              margin-top: 18px;
-              margin-bottom: 8px;
+              gap: 48px;
+              margin-top: 34px;
+              margin-bottom: 20px;
             }
             .sig-col { text-align: center; }
-            .sig-line { border-top: 1px solid #0f172a; margin-bottom: 4px; }
+            .sig-line { border-top: 1px solid #0f172a; margin-bottom: 5px; }
             .sig-name { font-size: 9px; font-weight: 800; text-transform: uppercase; }
-            .sig-role { font-size: 8px; color: #475569; }
+            .sig-role { font-size: 8px; color: #475569; margin-top: 2px; }
             .footer {
               border-top: 2px solid #0f172a;
-              padding-top: 5px;
+              padding-top: 6px;
               display: flex;
               justify-content: space-between;
               font-size: 7.8px;
@@ -1511,12 +1513,13 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               inst={institution}
               title={docTitle}
               filterText={filterSummaryText}
+              hideEmission
               pageNumber={pageIdx + 1}
               totalPages={studentPages.length}
               className="shrink-0"
             >
               {/* Clean 2-Column Metadata Context Box (zero repetition, zero truncation) */}
-              <div className="grid grid-cols-2 gap-x-6 gap-y-1 bg-slate-50 border border-slate-300 px-3 py-2 mb-2.5 text-[7.5pt] uppercase shrink-0">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 bg-slate-50 border border-slate-300 px-3.5 py-2.5 mb-3 text-[7.5pt] uppercase shrink-0">
                 <div>
                   <span className="text-slate-500 font-bold mr-1">Turma:</span>
                   <span className="font-extrabold text-slate-950">{classDisplay}</span>
@@ -1538,7 +1541,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                 </div>
 
                 {descriptionDisplay && (
-                  <div className="col-span-2 border-t border-dashed border-slate-300 pt-1 mt-0.5">
+                  <div className="col-span-2 border-t border-dashed border-slate-300 pt-1.5 mt-0.5">
                     <span className="text-slate-500 font-bold mr-1">Conteúdo:</span>
                     <span className="font-bold text-slate-800">{descriptionDisplay}</span>
                   </div>
@@ -1546,7 +1549,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               </div>
 
               {/* Grades / Recording Table */}
-              <div className="flex-1 min-h-0 overflow-hidden">
+              <div className="shrink-0 overflow-hidden">
                 <table className="w-full border-collapse text-[7.8pt]">
                   <thead>
                     <tr className="bg-slate-100 text-slate-900">
@@ -1628,13 +1631,13 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                         const assessMap = gradeLookup.get(String(student.id));
                         return (
                           <tr key={student.id} className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
-                            <td className="border border-slate-300 py-1 px-1.5 text-center text-slate-600 font-semibold tabular-nums h-[23px]">
+                            <td className="border border-slate-300 py-1.5 px-1.5 text-center text-slate-600 font-semibold tabular-nums h-[27px]">
                               {rowNumber}
                             </td>
-                            <td className="border border-slate-300 py-1 px-2 text-center font-mono font-bold text-slate-800 text-[7.2pt] tabular-nums">
+                            <td className="border border-slate-300 py-1.5 px-2 text-center font-mono font-bold text-slate-800 text-[7.2pt] tabular-nums">
                               {formatRegistrationNumber(student.registration_number)}
                             </td>
-                            <td className="border border-slate-300 py-1 px-2 font-bold text-slate-900 uppercase truncate max-w-[210px]">
+                            <td className="border border-slate-300 py-1.5 px-2 font-bold text-slate-900 uppercase truncate max-w-[210px]">
                               {formatStudentDisplayName(student, true)}
                             </td>
                             {sheetMode === 'single' ? (
@@ -1721,25 +1724,27 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
 
               {/* Summary strip + Signatures on final page */}
               {pageIdx === studentPages.length - 1 && (
-                <div className="shrink-0 space-y-2 mt-2">
-                  <div className="bg-slate-50 border border-slate-300 px-2.5 py-1 text-center text-[6.8pt] font-extrabold text-slate-700 uppercase tracking-wide">
+                <div className="mt-auto pt-4 pb-5 shrink-0">
+                  <div className="bg-slate-50 border border-slate-300 px-3 py-1.5 text-center text-[6.8pt] font-extrabold text-slate-700 uppercase tracking-wide">
                     {criteriaSummaryText}
                   </div>
-                  <div className="grid grid-cols-2 gap-10 pt-1 text-center">
+                  <div className="grid grid-cols-2 gap-12 mt-9 text-center">
                     <div>
-                      <div className="border-t border-slate-700 mt-5 pt-1">
+                      <div className="border-t border-slate-700 pt-1.5">
                         <p className="text-[7.5pt] font-extrabold uppercase text-slate-950 truncate">{teacherName}</p>
-                        <p className="text-[6.5pt] text-slate-500">
+                        <p className="text-[6.5pt] text-slate-500 mt-0.5">
                           Assinatura do(a) Professor(a) • Data: ____/____/________
                         </p>
                       </div>
                     </div>
                     <div>
-                      <div className="border-t border-slate-700 mt-5 pt-1">
+                      <div className="border-t border-slate-700 pt-1.5">
                         <p className="text-[7.5pt] font-extrabold uppercase text-slate-950">
                           Secretaria / Coordenação Acadêmica
                         </p>
-                        <p className="text-[6.5pt] text-slate-500">Recebimento, Conferência e Lançamento no Sistema</p>
+                        <p className="text-[6.5pt] text-slate-500 mt-0.5">
+                          Recebimento, Conferência e Lançamento no Sistema
+                        </p>
                       </div>
                     </div>
                   </div>

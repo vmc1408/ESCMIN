@@ -20,12 +20,14 @@ interface StandardHeaderProps {
   inst: any;
   title: string;
   filterText?: string;
+  hideEmission?: boolean;
 }
 
 export function StandardReportHeader({
   inst,
   title,
-  filterText = ''
+  filterText = '',
+  hideEmission = false
 }: StandardHeaderProps) {
   return (
     <div className="shrink-0">
@@ -60,10 +62,14 @@ export function StandardReportHeader({
       </div>
 
       {/* Context Metadata Line */}
-      <div className="flex justify-between items-center text-[7pt] font-bold text-slate-600 mb-2 uppercase">
-        <span className="truncate max-w-[70%]">{filterText}</span>
-        <span className="shrink-0">EMISSÃO: {new Date().toLocaleString('pt-BR')}</span>
-      </div>
+      {(filterText || !hideEmission) && (
+        <div className="flex justify-between items-center text-[7pt] font-bold text-slate-600 mb-2.5 uppercase">
+          <span className="truncate max-w-[75%]">{filterText}</span>
+          {!hideEmission && (
+            <span className="shrink-0">EMISSÃO: {new Date().toLocaleString('pt-BR')}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -121,6 +127,7 @@ interface StandardReportSheetProps {
   inst: any;
   title: string;
   filterText?: string;
+  hideEmission?: boolean;
   pageNumber: number;
   totalPages: number;
   children: React.ReactNode;
@@ -131,6 +138,7 @@ export function StandardReportSheet({
   inst,
   title,
   filterText = '',
+  hideEmission = false,
   pageNumber,
   totalPages,
   children,
@@ -143,7 +151,7 @@ export function StandardReportSheet({
         className
       )}
     >
-      <StandardReportHeader inst={inst} title={title} filterText={filterText} />
+      <StandardReportHeader inst={inst} title={title} filterText={filterText} hideEmission={hideEmission} />
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {children}
       </div>
