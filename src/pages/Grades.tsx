@@ -10,7 +10,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { Student, Class, Subject, AcademicParameters, Assessment, Teacher } from '../types';
-import { cn, formatSubjectDisplayName, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { cn, formatSubjectDisplayName, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, deleteData, fetchQuery, saveBatch } from '../lib/database';
@@ -20,6 +20,7 @@ import { getItemUnitId } from '../lib/unitService';
 import { getTeacherScope } from '../lib/teacherScope';
 import { TeacherScopeBanner } from '../components/TeacherScopeBanner';
 import { financialService } from '../services/financialService';
+import { AssessmentGradeSheetModal } from '../components/print/AssessmentGradeSheetModal';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 
@@ -70,6 +71,21 @@ export function Grades() {
   const [selectedPeriod, setSelectedPeriod] = useState<string>('');
   const [loadedContextKey, setLoadedContextKey] = useState<string>('');
   const [clearAllConfirm, setClearAllConfirm] = useState(false);
+  const [allStudentsCache, setAllStudentsCache] = useState<Student[]>([]);
+  const [allEnrollmentsCache, setAllEnrollmentsCache] = useState<any[]>([]);
+  const [allAssessmentsCache, setAllAssessmentsCache] = useState<Assessment[]>([]);
+  const [allGradesCache, setAllGradesCache] = useState<any[]>([]);
+  const [printSheetModal, setPrintSheetModal] = useState<{
+    open: boolean;
+    assessment: Assessment | null;
+    sheetMode: 'single' | 'consolidated';
+    fillMode: 'blank' | 'filled';
+  }>({
+    open: false,
+    assessment: null,
+    sheetMode: 'single',
+    fillMode: 'blank'
+  });
   const pendingRedirectPeriodRef = React.useRef<string | null>(null);
 
   // Strictly only assessments linked to the currently selected Class + Subject
@@ -242,6 +258,8 @@ export function Grades() {
         }
       });
       const classStudents = mergeClassStudentsWithHistory(allStudents || [], selectedClass, allEnrollments || [], gradeHistoryIds);
+      setAllStudentsCache(allStudents || []);
+      setAllEnrollmentsCache(allEnrollments || []);
       setStudents(classStudents);
       setAssessments(assessmentsList as Assessment[] || []);
       setDbGrades(gradesList || []);
@@ -682,440 +700,56 @@ export function Grades() {
     }
   };
 
+  const openPrintModal = async (options?: {
+    assessment?: Assessment | null;
+    sheetMode?: 'single' | 'consolidated';
+    fillMode?: 'blank' | 'filled';
+  }) => {
+    const hasEnteredGrades = Object.values(grades).some(
+      g => g?.value !== undefined && g?.value !== null && String(g.value).trim() !== ''
+    );
+    const resolvedMode =
+      options?.sheetMode || (selectedPeriod === 'Resultado Final' ? 'consolidated' : 'single');
+    const resolvedFill =
+      options?.fillMode || (hasEnteredGrades ? 'filled' : 'blank');
+
+    // Ensure full lists are available so switching class/subject inside the modal works seamlessly
+    try {
+      const [fullStudents, fullEnrollments, fullAssessments, fullGrades] = await Promise.all([
+        allStudentsCache.length > 0 ? Promise.resolve(allStudentsCache) : fetchAll('students').catch(() => []),
+        allEnrollmentsCache.length > 0 ? Promise.resolve(allEnrollmentsCache) : fetchAll('enrollments').catch(() => []),
+        fetchAll('assessments').catch(() => assessments),
+        fetchAll('grades').catch(() => dbGrades)
+      ]);
+      setAllStudentsCache(fullStudents || []);
+      setAllEnrollmentsCache(fullEnrollments || []);
+      setAllAssessmentsCache((fullAssessments as Assessment[]) || []);
+      setAllGradesCache(fullGrades || []);
+    } catch {
+      // Fallback safely to already-loaded context data
+    }
+
+    setPrintSheetModal({
+      open: true,
+      assessment: options?.assessment !== undefined ? options.assessment : activeAssessment,
+      sheetMode: resolvedMode,
+      fillMode: resolvedFill
+    });
+  };
+
   const handleFinalPrint = () => {
-    // We can reuse the existing handlePrint as it already uses current grades map
-    handlePrint();
+    openPrintModal({
+      assessment: null,
+      sheetMode: 'consolidated',
+      fillMode: 'filled'
+    });
   };
 
   const handlePrint = () => {
-    const className = classes.find(c => c.id === selectedClass)?.name || '';
-    const subjectName = subjects.find(s => s.id === selectedSubject)?.name || '';
-
-    const html = `
-      <html>
-        <head>
-          <title>Relatório de Notas - ${className}</title>
-          <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
-            
-            @page {
-              size: A4 portrait;
-              margin: 15mm 15mm 20mm 15mm;
-            }
-            
-            body {
-              font-family: 'Inter', sans-serif;
-              color: #0f172a;
-              background-color: #ffffff;
-              margin: 0;
-              padding: 0;
-              font-size: 11px;
-              line-height: 1.4;
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-            
-            /* Logo & Diocese Header */
-            .header-container {
-              display: flex;
-              align-items: center;
-              gap: 20px;
-              border-bottom: 2px solid #0f172a;
-              padding-bottom: 12px;
-              margin-bottom: 20px;
-            }
-            
-            .logo-box {
-              width: 75px;
-              height: 75px;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              flex-shrink: 0;
-            }
-            
-            .logo-img {
-              max-height: 75px;
-              max-width: 75px;
-              object-fit: contain;
-            }
-            
-            .logo-placeholder {
-              width: 70px;
-              height: 70px;
-              border: 1px dashed #cbd5e1;
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
-              font-size: 8px;
-              color: #94a3b8;
-              font-weight: bold;
-            }
-            
-            .header-info {
-              flex-grow: 1;
-            }
-            
-            .header-diocese {
-              font-size: 10px;
-              font-weight: 700;
-              letter-spacing: 2px;
-              color: #475569;
-              text-transform: uppercase;
-              margin: 0 0 2px 0;
-            }
-            
-            .header-title {
-              font-size: 18px;
-              font-weight: 900;
-              color: #0f172a;
-              text-transform: uppercase;
-              margin: 0 0 2px 0;
-              letter-spacing: -0.5px;
-            }
-            
-            .header-subtitle {
-              font-size: 11px;
-              font-weight: 600;
-              color: #64748b;
-              text-transform: uppercase;
-              margin: 0;
-            }
-            
-            /* Document Title */
-            .doc-title-container {
-              text-align: center;
-              margin-bottom: 18px;
-            }
-            
-            .doc-title {
-              display: inline-block;
-              font-size: 14px;
-              font-weight: 800;
-              text-transform: uppercase;
-              letter-spacing: 1.5px;
-              border-bottom: 2px solid #0f172a;
-              padding-bottom: 4px;
-              margin: 0;
-            }
-            
-            /* Metadata Grid Row */
-            .metadata-grid {
-              display: grid;
-              grid-template-columns: repeat(4, 1fr);
-              gap: 12px;
-              border: 1px solid #cbd5e1;
-              background-color: #f8fafc;
-              padding: 10px 14px;
-              margin-bottom: 20px;
-            }
-            
-            .metadata-item {
-              display: flex;
-              flex-direction: column;
-            }
-            
-            .metadata-label {
-              font-size: 8px;
-              font-weight: 800;
-              text-transform: uppercase;
-              color: #64748b;
-              letter-spacing: 0.5px;
-              margin-bottom: 2px;
-            }
-            
-            .metadata-value {
-              font-size: 10px;
-              font-weight: 700;
-              color: #0f172a;
-              text-transform: uppercase;
-              white-space: nowrap;
-              overflow: hidden;
-              text-overflow: ellipsis;
-            }
-            
-            /* Main Table */
-            table {
-              width: 100%;
-              border-collapse: collapse;
-              margin-bottom: 30px;
-            }
-            
-            th {
-              background-color: #f1f5f9;
-              border: 1px solid #cbd5e1;
-              color: #334155;
-              font-size: 9px;
-              font-weight: 800;
-              text-transform: uppercase;
-              letter-spacing: 0.5px;
-              padding: 8px 10px;
-              text-align: left;
-            }
-            
-            td {
-              border: 1px solid #cbd5e1;
-              padding: 7px 10px;
-              font-size: 10.5px;
-              color: #1e293b;
-            }
-            
-            .col-number {
-              width: 35px;
-              text-align: center;
-              color: #64748b;
-              font-weight: 600;
-            }
-            
-            .col-name {
-              font-weight: 700;
-              color: #0f172a;
-              text-transform: uppercase;
-            }
-            
-            .col-ra {
-              width: 110px;
-              font-family: 'JetBrains Mono', monospace;
-              font-size: 9.5px;
-              color: #475569;
-            }
-            
-            .col-grade {
-              width: 75px;
-              text-align: center;
-              font-family: 'JetBrains Mono', monospace;
-              font-weight: 800;
-              font-size: 11px;
-            }
-            
-            .col-status {
-              width: 100px;
-              text-align: center;
-            }
-            
-            .col-obs {
-              font-size: 9.5px;
-              color: #475569;
-            }
-            
-            /* Status Badges */
-            .status-badge {
-              display: inline-block;
-              width: 80px;
-              padding: 2.5px 0;
-              font-size: 8.5px;
-              font-weight: 800;
-              text-transform: uppercase;
-              text-align: center;
-              border-radius: 0px;
-              letter-spacing: 0.5px;
-            }
-            
-            .status-aprovado {
-              background-color: #d1fae5;
-              color: #065f46;
-              border: 1px solid #a7f3d0;
-            }
-            
-            .status-recuperacao {
-              background-color: #fef3c7;
-              color: #92400e;
-              border: 1px solid #fde68a;
-            }
-            
-            .status-reprovado {
-              background-color: #fee2e2;
-              color: #991b1b;
-              border: 1px solid #fca5a5;
-            }
-            
-            .status-pendente {
-              background-color: #f1f5f9;
-              color: #475569;
-              border: 1px solid #e2e8f0;
-            }
-            
-            /* Signatures Footer */
-            .signatures-container {
-              display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 50px;
-              margin-top: 40px;
-              page-break-inside: avoid;
-            }
-            
-            .signature-block {
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              text-align: center;
-            }
-            
-            .signature-line {
-              width: 85%;
-              border-top: 1px solid #0f172a;
-              margin-bottom: 6px;
-            }
-            
-            .signature-role {
-              font-size: 8.5px;
-              font-weight: 700;
-              text-transform: uppercase;
-              color: #64748b;
-              letter-spacing: 0.5px;
-            }
-            
-            .signature-name {
-              font-size: 10px;
-              font-weight: 700;
-              color: #0f172a;
-            }
-            
-            /* Footer page tracking */
-            .document-footer {
-              position: fixed;
-              bottom: 10px;
-              left: 15mm;
-              right: 15mm;
-              display: flex;
-              justify-content: space-between;
-              font-size: 8px;
-              color: #94a3b8;
-              font-weight: 600;
-              text-transform: uppercase;
-              border-top: 1px solid #e2e8f0;
-              padding-top: 6px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header-container">
-            <div class="logo-box">
-              ${institution?.logo_url 
-                ? `<img class="logo-img" src="${institution.logo_url}" referrerPolicy="no-referrer" alt="Logo" />`
-                : `<div class="logo-placeholder"><span>SEM</span><span>LOGO</span></div>`
-              }
-            </div>
-            <div class="header-info">
-              <p class="header-diocese">${institution?.city 
-                ? `DIOCESE DE ${institution.city.toUpperCase()}` 
-                : 'DIOCESE DE GUARULHOS'
-              }</p>
-              <h1 class="header-title">${institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}</h1>
-              <p class="header-subtitle">${institution?.subtitle || 'PASTORAL E REGISTRO ACADÊMICO'}</p>
-            </div>
-          </div>
-          
-          <div class="doc-title-container">
-            <h2 class="doc-title">Relatório de Desempenho Escolar</h2>
-          </div>
-          
-          <div class="metadata-grid">
-            <div class="metadata-item">
-              <span class="metadata-label">Turma</span>
-              <span class="metadata-value" title="${className}">${className}</span>
-            </div>
-            <div class="metadata-item">
-              <span class="metadata-label">Disciplina</span>
-              <span class="metadata-value" title="${subjectName}">${subjectName}</span>
-            </div>
-            <div class="metadata-item">
-              <span class="metadata-label">Período/Avaliação</span>
-              <span class="metadata-value" title="${selectedPeriod}">${selectedPeriod}</span>
-            </div>
-            <div class="metadata-item">
-              <span class="metadata-label">Data de Emissão</span>
-              <span class="metadata-value">${new Date().toLocaleDateString('pt-BR')}</span>
-            </div>
-          </div>
-          
-          <table>
-            <thead>
-              <tr>
-                <th class="col-number">Nº</th>
-                <th>Nome do Aluno</th>
-                <th style="width: 110px">RA</th>
-                <th style="width: 75px; text-align: center;">Nota</th>
-                <th style="width: 100px; text-align: center;">Situação</th>
-                <th>Observações</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${students.map((student, idx) => {
-                const gradeInfo = grades[student.id];
-                const gradeValue = gradeInfo?.value !== undefined && gradeInfo?.value !== null && gradeInfo?.value !== ''
-                  ? gradeInfo.value
-                  : '---';
-                
-                let statusClass = 'status-pendente';
-                let statusLabel = 'Pendente';
-                
-                if (gradeInfo?.status) {
-                  statusLabel = gradeInfo.status;
-                  const statusLower = gradeInfo.status.toLowerCase();
-                  if (statusLower === 'aprovado') statusClass = 'status-aprovado';
-                  else if (statusLower === 'recuperação') statusClass = 'status-recuperacao';
-                  else if (statusLower === 'reprovado') statusClass = 'status-reprovado';
-                }
-                
-                return `
-                  <tr>
-                    <td class="col-number">${idx + 1}</td>
-                    <td class="col-name">${formatStudentDisplayName(student)}</td>
-                    <td class="col-ra font-mono" style="font-weight: bold; font-family: monospace;">${formatRegistrationNumber(student.registration_number)}</td>
-                    <td class="col-grade" style="text-align: center;">${gradeValue}</td>
-                    <td class="col-status">
-                      <span class="status-badge ${statusClass}">
-                        ${statusLabel}
-                      </span>
-                    </td>
-                    <td class="col-obs">${gradeInfo?.observations || ''}</td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-          
-          <div class="document-footer">
-            <span></span>
-            <span>Emitido em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}</span>
-          </div>
-        </body>
-      </html>
-    `;
-
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentWindow?.document || iframe.contentDocument;
-    if (doc) {
-      doc.open();
-      doc.write(html);
-      doc.close();
-      setTimeout(() => {
-        try {
-          iframe.contentWindow?.focus();
-          iframe.contentWindow?.print();
-        } catch {
-          window.print();
-        } finally {
-          setTimeout(() => {
-            if (document.body.contains(iframe)) {
-              document.body.removeChild(iframe);
-            }
-          }, 2000);
-        }
-      }, 350);
-    } else {
-      window.print();
-    }
+    openPrintModal({
+      assessment: activeAssessment,
+      sheetMode: 'single'
+    });
   };
 
   const handleClearAll = () => {
@@ -1177,63 +811,77 @@ export function Grades() {
     <div className="w-full space-y-3 sm:space-y-4">
       {/* Clean Minimal Header */}
       <PageHeader title="Apontamento de Notas">
-        {canShowGradingWorkspace && hasAssessmentsForSubject && students.length > 0 && selectedPeriod && (
-          <div className="flex flex-wrap items-center gap-2">
-            {selectedPeriod === 'Resultado Final' ? (
-              <>
-                <button 
-                  type="button"
-                  onClick={calculateFinalResults}
-                  title="Calcular e consolidar as médias finais desta turma e disciplina"
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <RefreshCw size={14} />
-                  Calcular Médias
-                </button>
-                <button 
-                  type="button"
-                  onClick={handleFinalPrint}
-                  title="Imprimir pauta consolidada com o resultado final dos alunos"
-                  className={cn(SYS_BTN.printPrimary, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
-                >
-                  <Printer size={14} />
-                  Imprimir
-                </button>
-              </>
-            ) : activeAssessment ? (
-              <>
-                <button 
-                  type="button"
-                  onClick={handleClearAll}
-                  title="Limpar todas as notas digitadas na tela atual"
-                  className={cn(SYS_BTN.delete, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
-                >
-                  <Eraser size={14} />
-                  Limpar Tudo
-                </button>
-                <button 
-                  type="button"
-                  onClick={handlePrint}
-                  title="Imprimir pauta de notas da avaliação selecionada"
-                  className={cn(SYS_BTN.doc, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
-                >
-                  <Printer size={14} />
-                  Imprimir
-                </button>
-                <button 
-                  type="button"
-                  disabled={saving}
-                  onClick={saveGrades}
-                  title="Gravar todas as notas lançadas nesta avaliação"
-                  className={cn(SYS_BTN.save, "px-4 py-2 text-xs font-semibold whitespace-nowrap")}
-                >
-                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                  Salvar Notas
-                </button>
-              </>
-            ) : null}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!(canShowGradingWorkspace && hasAssessmentsForSubject && students.length > 0 && selectedPeriod) && (
+            <button
+              type="button"
+              onClick={() => openPrintModal({ assessment: null, sheetMode: 'single', fillMode: 'blank' })}
+              title="Gerar pauta em branco para lançamento escrito ou relatório de notas"
+              className={cn(SYS_BTN.doc, "px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
+            >
+              <Printer size={14} />
+              Impresso / Pauta
+            </button>
+          )}
+
+          {canShowGradingWorkspace && hasAssessmentsForSubject && students.length > 0 && selectedPeriod && (
+            <>
+              {selectedPeriod === 'Resultado Final' ? (
+                <>
+                  <button 
+                    type="button"
+                    onClick={calculateFinalResults}
+                    title="Calcular e consolidar as médias finais desta turma e disciplina"
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw size={14} />
+                    Calcular Médias
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={handleFinalPrint}
+                    title="Gerar relatório consolidado para impressão (em branco ou com notas)"
+                    className={cn(SYS_BTN.printPrimary, "px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
+                  >
+                    <Printer size={14} />
+                    Impresso / Relatório
+                  </button>
+                </>
+              ) : activeAssessment ? (
+                <>
+                  <button 
+                    type="button"
+                    onClick={handleClearAll}
+                    title="Limpar todas as notas digitadas na tela atual"
+                    className={cn(SYS_BTN.delete, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
+                  >
+                    <Eraser size={14} />
+                    Limpar Tudo
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={handlePrint}
+                    title="Gerar impresso da pauta (em branco para lançamento escrito ou com notas lançadas)"
+                    className={cn(SYS_BTN.doc, "px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
+                  >
+                    <Printer size={14} />
+                    Impresso / Relatório
+                  </button>
+                  <button 
+                    type="button"
+                    disabled={saving}
+                    onClick={saveGrades}
+                    title="Gravar todas as notas lançadas nesta avaliação"
+                    className={cn(SYS_BTN.save, "px-4 py-2 text-xs font-semibold whitespace-nowrap")}
+                  >
+                    {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                    Salvar Notas
+                  </button>
+                </>
+              ) : null}
+            </>
+          )}
+        </div>
       </PageHeader>
 
       <TeacherScopeBanner scope={teacherScope} availableClassesCount={availableClasses.length} className="mb-3" />
@@ -1581,6 +1229,29 @@ export function Grades() {
           </div>
         ) : null}
       </div>
+
+      {/* Unified Grade Recording Sheet / Report Modal */}
+      <AssessmentGradeSheetModal
+        isOpen={printSheetModal.open}
+        onClose={() => setPrintSheetModal(prev => ({ ...prev, open: false }))}
+        initialAssessment={printSheetModal.assessment}
+        initialClassId={selectedClass}
+        initialSubjectId={selectedSubject}
+        initialSheetMode={printSheetModal.sheetMode}
+        initialFillMode={printSheetModal.fillMode}
+        selectedYear={new Date().getFullYear()}
+        assessments={allAssessmentsCache.length > 0 ? allAssessmentsCache : assessments}
+        classes={availableClasses}
+        subjects={subjects}
+        teachers={teachers}
+        students={allStudentsCache.length > 0 ? allStudentsCache : students}
+        enrollments={allEnrollmentsCache}
+        grades={allGradesCache.length > 0 ? allGradesCache : dbGrades}
+        institution={institution}
+        academicParams={academicParams}
+        units={units}
+        teacherScope={teacherScope}
+      />
     </div>
   );
 }

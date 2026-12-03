@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, fetchQuery, saveData as saveRecord, deleteData as deleteRecord } from '../lib/database';
-import { Assessment, Class, Subject, Teacher } from '../types';
+import { AcademicParameters, Assessment, Class, Subject, Teacher } from '../types';
 import { cn, formatSubjectDisplayName, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { getAvailablePeriodsForSubject } from '../lib/academicUtils';
@@ -59,6 +59,7 @@ export const Assessments: React.FC = () => {
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [grades, setGrades] = useState<any[]>([]);
   const [institution, setInstitution] = useState<any>(null);
+  const [academicParams, setAcademicParams] = useState<Partial<AcademicParameters> | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<'consult' | 'register'>('consult');
@@ -104,7 +105,7 @@ export const Assessments: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [assessData, classesData, subjectsData, studentsData, enrollmentsData, gradesData, teachersData, instData] = await Promise.all([
+      const [assessData, classesData, subjectsData, studentsData, enrollmentsData, gradesData, teachersData, instData, paramsData] = await Promise.all([
         fetchAll('assessments'),
         fetchAll('classes', '*', 'name'),
         fetchAll('subjects', 'id,name,code,year,semester,status,program_content,teacher_id'),
@@ -112,7 +113,8 @@ export const Assessments: React.FC = () => {
         fetchAll('enrollments').catch(() => []),
         fetchAll('grades'),
         fetchAll('teachers', '*', 'name'),
-        financialService.getInstitutionSettings().catch(() => null)
+        financialService.getInstitutionSettings().catch(() => null),
+        fetchAll('academic_parameters', '*', '').catch(() => [])
       ]);
 
       const normalizedSubjects = (subjectsData || []).map((s: any) => normalizeSubject(s));
@@ -142,6 +144,7 @@ export const Assessments: React.FC = () => {
       setGrades(gradesData || []);
       setTeachers(teachersData || []);
       setInstitution(instData || null);
+      setAcademicParams(paramsData && paramsData.length > 0 ? (paramsData[0] as AcademicParameters) : null);
     } catch (error: any) {
       console.error('Erro ao carregar dados:', error);
       const errorMsg = error.message || '';
@@ -1100,6 +1103,8 @@ export const Assessments: React.FC = () => {
         enrollments={enrollments}
         grades={grades}
         institution={institution}
+        academicParams={academicParams}
+        units={units}
         teacherScope={teacherScope}
       />
     </div>
