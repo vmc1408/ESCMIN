@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
+  Printer,
   X
 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
@@ -20,6 +21,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
 import { getTeacherScope } from '../lib/teacherScope';
 import { TeacherScopeBanner } from '../components/TeacherScopeBanner';
+import { financialService } from '../services/financialService';
+import { AssessmentGradeSheetModal } from '../components/print/AssessmentGradeSheetModal';
 
 const getEmptyFormData = (): Partial<Assessment> => ({
   title: '',
@@ -55,6 +58,7 @@ export const Assessments: React.FC = () => {
   const [students, setStudents] = useState<any[]>([]);
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [grades, setGrades] = useState<any[]>([]);
+  const [institution, setInstitution] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<'consult' | 'register'>('consult');
@@ -62,6 +66,10 @@ export const Assessments: React.FC = () => {
   
   // Dialog / Warning states instead of native browser prompts
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [printSheetModal, setPrintSheetModal] = useState<{ open: boolean; assessment: Assessment | null }>({
+    open: false,
+    assessment: null
+  });
   const [notification, setNotification] = useState<{ type: 'success' | 'error', message: string } | null>(null);
 
   const [formData, setFormData] = useState<Partial<Assessment>>(getEmptyFormData);
@@ -96,14 +104,15 @@ export const Assessments: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [assessData, classesData, subjectsData, studentsData, enrollmentsData, gradesData, teachersData] = await Promise.all([
+      const [assessData, classesData, subjectsData, studentsData, enrollmentsData, gradesData, teachersData, instData] = await Promise.all([
         fetchAll('assessments'),
         fetchAll('classes', '*', 'name'),
         fetchAll('subjects', 'id,name,code,year,semester,status,program_content,teacher_id'),
         fetchAll('students'),
         fetchAll('enrollments').catch(() => []),
         fetchAll('grades'),
-        fetchAll('teachers', '*', 'name')
+        fetchAll('teachers', '*', 'name'),
+        financialService.getInstitutionSettings().catch(() => null)
       ]);
 
       const normalizedSubjects = (subjectsData || []).map((s: any) => normalizeSubject(s));
@@ -132,6 +141,7 @@ export const Assessments: React.FC = () => {
       setEnrollments(enrollmentsData || []);
       setGrades(gradesData || []);
       setTeachers(teachersData || []);
+      setInstitution(instData || null);
     } catch (error: any) {
       console.error('Erro ao carregar dados:', error);
       const errorMsg = error.message || '';
@@ -565,41 +575,53 @@ export const Assessments: React.FC = () => {
               </span>
             </p>
 
-            {/* Compact Year Pagination */}
-            <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs">
+            {/* Actions & Compact Year Pagination */}
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setSelectedYear(prev => prev - 1)}
-                title={`Carregar avaliações de ${selectedYear - 1}`}
-                aria-label="Ano anterior"
-                className="p-1.5 rounded-md text-slate-500 hover:text-indigo-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                onClick={() => setPrintSheetModal({ open: true, assessment: null })}
+                title="Gerar relatório ou impresso para apontamento de notas por turma e disciplina"
+                className={cn(SYS_BTN.doc, "px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
               >
-                <ChevronLeft size={15} />
+                <Printer size={14} />
+                Impresso de Pauta
               </button>
 
-              <select
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(Number(e.target.value))}
-                title="Selecionar ano letivo"
-                className="px-2.5 py-1 bg-transparent text-xs font-semibold text-slate-800 tabular-nums outline-none cursor-pointer"
-              >
-                {availableYears.map(yr => (
-                  <option key={yr} value={yr}>
-                    {yr}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear(prev => prev - 1)}
+                  title={`Carregar avaliações de ${selectedYear - 1}`}
+                  aria-label="Ano anterior"
+                  className="p-1.5 rounded-md text-slate-500 hover:text-indigo-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft size={15} />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setSelectedYear(prev => prev + 1)}
-                disabled={selectedYear >= currentYear + 1}
-                title={`Carregar avaliações de ${selectedYear + 1}`}
-                aria-label="Próximo ano"
-                className="p-1.5 rounded-md text-slate-500 hover:text-indigo-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              >
-                <ChevronRight size={15} />
-              </button>
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(Number(e.target.value))}
+                  title="Selecionar ano letivo"
+                  className="px-2.5 py-1 bg-transparent text-xs font-semibold text-slate-800 tabular-nums outline-none cursor-pointer"
+                >
+                  {availableYears.map(yr => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedYear(prev => prev + 1)}
+                  disabled={selectedYear >= currentYear + 1}
+                  title={`Carregar avaliações de ${selectedYear + 1}`}
+                  aria-label="Próximo ano"
+                  className="p-1.5 rounded-md text-slate-500 hover:text-indigo-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -714,17 +736,28 @@ export const Assessments: React.FC = () => {
                           />
                         </div>
 
-                        <button 
-                          type="button"
-                          onClick={() => handleGoToGrades(a)}
-                          title={isDiaryComplete ? "Abrir diário para revisar notas" : "Abrir diário para lançar notas"}
-                          className={isDiaryComplete
-                            ? cn(SYS_BTN.doc, "w-full py-2 px-3 text-xs font-semibold")
-                            : cn(SYS_BTN.save, "w-full py-2 px-3 text-xs font-semibold")
-                          }
-                        >
-                          {isDiaryComplete ? 'Revisar Notas' : 'Lançar Notas'}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPrintSheetModal({ open: true, assessment: a })}
+                            title="Gerar impresso ou PDF para apontamento de notas desta avaliação"
+                            className={cn(SYS_BTN.doc, "py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0")}
+                          >
+                            <Printer size={13} />
+                            Impresso
+                          </button>
+                          <button 
+                            type="button"
+                            onClick={() => handleGoToGrades(a)}
+                            title={isDiaryComplete ? "Abrir diário para revisar notas" : "Abrir diário para lançar notas"}
+                            className={isDiaryComplete
+                              ? cn(SYS_BTN.doc, "flex-1 py-2 px-3 text-xs font-semibold")
+                              : cn(SYS_BTN.save, "flex-1 py-2 px-3 text-xs font-semibold")
+                            }
+                          >
+                            {isDiaryComplete ? 'Revisar Notas' : 'Lançar Notas'}
+                          </button>
+                        </div>
                       </div>
                     </motion.div>
                   );
@@ -1052,6 +1085,23 @@ export const Assessments: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Printable Grade Recording Sheet Modal */}
+      <AssessmentGradeSheetModal
+        isOpen={printSheetModal.open}
+        onClose={() => setPrintSheetModal({ open: false, assessment: null })}
+        initialAssessment={printSheetModal.assessment}
+        selectedYear={selectedYear}
+        assessments={scopedAssessments}
+        classes={availableClasses}
+        subjects={subjects}
+        teachers={teachers}
+        students={students}
+        enrollments={enrollments}
+        grades={grades}
+        institution={institution}
+        teacherScope={teacherScope}
+      />
     </div>
   );
 };
