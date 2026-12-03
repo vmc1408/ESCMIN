@@ -21,7 +21,7 @@ import {
   Award
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn, formatDateForDisplay, formatCurrency, detectCourseFromClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, calculateStudentSearchRank, matchesSearchText, calculateAge, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { cn, formatDateForDisplay, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, formatCurrency, detectCourseFromClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, calculateStudentSearchRank, matchesSearchText, calculateAge, isInstitutionPhoneWhatsapp } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
@@ -960,6 +960,11 @@ export function StudentFicha() {
     e.preventDefault();
     if (!activeStudent || !activeStudentMetrics) return;
 
+    if (!certFormData.issuance_date || !isValidDateString(certFormData.issuance_date)) {
+      showToast('error', 'Data de emissão inválida. Informe uma data real com ano entre 1900 e 2100.');
+      return;
+    }
+
     // Enforce Approval status
     if (activeStudentMetrics.finalStatus !== 'Aprovado') {
       showToast('error', 'Emissão Bloqueada! Aluno está com o status de "' + activeStudentMetrics.finalStatus + '"');
@@ -1762,14 +1767,26 @@ export function StudentFicha() {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Data de Emissão oficial</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Data de Emissão oficial</label>
+                  {certFormData.issuance_date && !isValidDateString(certFormData.issuance_date) && (
+                    <span className="text-[9px] font-bold text-rose-600">Data inválida (1900–2100)</span>
+                  )}
+                </div>
                 <input 
                   type="date"
                   required
+                  min={DATE_INPUT_MIN}
+                  max={DATE_INPUT_MAX}
                   title="Selecionar data oficial de emissão do documento"
                   value={certFormData.issuance_date}
-                  onChange={e => setCertFormData({...certFormData, issuance_date: e.target.value})}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 text-xs font-bold focus:bg-white focus:outline-none"
+                  onChange={e => setCertFormData({...certFormData, issuance_date: sanitizeDateInput(e.target.value, certFormData.issuance_date)})}
+                  className={cn(
+                    "w-full px-3 py-2 border text-xs font-bold focus:bg-white focus:outline-none",
+                    certFormData.issuance_date && !isValidDateString(certFormData.issuance_date)
+                      ? "bg-rose-50/40 border-rose-500"
+                      : "bg-slate-50 border-slate-200"
+                  )}
                 />
               </div>
 

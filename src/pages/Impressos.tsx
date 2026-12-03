@@ -22,7 +22,7 @@ import { PageHeader } from '../components/PageHeader';
 import { fetchAll } from '../lib/database';
 import { Student, Class, Contribution } from '../types';
 import { financialService } from '../services/financialService';
-import { cn, formatDateForDisplay, filterStudentsForClass, formatRegistrationNumber, normalizeClass, matchesStudentSearch, calculateStudentSearchRank, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { cn, formatDateForDisplay, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, filterStudentsForClass, formatRegistrationNumber, normalizeClass, matchesStudentSearch, calculateStudentSearchRank, isInstitutionPhoneWhatsapp } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { motion, AnimatePresence } from 'motion/react';
@@ -576,6 +576,7 @@ export function Impressos() {
     if (!dateString) return '';
     try {
       const cleanDate = dateString.split('T')[0];
+      if (!isValidDateString(cleanDate)) return '';
       const parts = cleanDate.split('-');
       if (parts.length === 3) {
         const year = parts[0];
@@ -587,9 +588,9 @@ export function Impressos() {
         ];
         return `${day < 10 ? '0' + day : day} de ${months[monthIndex]} de ${year}`;
       }
-      return dateString;
+      return '';
     } catch {
-      return dateString;
+      return '';
     }
   };
 
@@ -752,14 +753,26 @@ export function Impressos() {
             {/* Data de Emissão do Documento - Only show where logically used (Declarations/Discharge) */}
             {(selectedType === 'declaracao' || selectedType === 'quitacao') && (
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Data de Emissão</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Data de Emissão</label>
+                  {documentDate && !isValidDateString(documentDate) && (
+                    <span className="text-[9px] font-bold text-rose-600">Data inválida (1900–2100)</span>
+                  )}
+                </div>
                 <input 
                   type="date"
+                  min={DATE_INPUT_MIN}
+                  max={DATE_INPUT_MAX}
                   value={documentDate}
-                  onChange={(e) => setDocumentDate(e.target.value)}
+                  onChange={(e) => setDocumentDate(sanitizeDateInput(e.target.value, documentDate))}
                   disabled={(selectedType === 'declaracao' || selectedType === 'quitacao') && !selectedStudentId}
                   title="Data que será exibida na assinatura e emissão do documento"
-                  className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold focus:outline-none focus:border-blue-500 bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className={cn(
+                    "w-full px-3 py-1.5 border rounded-lg text-xs font-semibold focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed",
+                    documentDate && !isValidDateString(documentDate)
+                      ? "bg-rose-50/40 border-rose-500 focus:border-rose-600"
+                      : "bg-slate-50 border-slate-200 focus:border-blue-500"
+                  )}
                 />
               </div>
             )}

@@ -47,7 +47,7 @@ import {
   Building2,
   Copy
 } from 'lucide-react';
-import { cn, maskDate, formatDateForDisplay, parseDateToDB, detectCourseFromClass } from '../lib/utils';
+import { cn, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, detectCourseFromClass } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { sanitizeAcademicSettings, normalizeClassWeekdays, getClassWeekdays, normalizeScheduleDate, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { fetchAll, saveData, saveBatch, deleteData, fetchQuery, handleDbError, fetchById, deleteQuery, getInstitutionSettings } from '../lib/database';
@@ -1925,7 +1925,12 @@ export function AcademicCalendar() {
     try {
       const dbStartDate = parseDateToDB(formData.start_date);
       if (!dbStartDate) {
-        setNotification({ type: 'err', message: 'Data de início é obrigatória' });
+        setNotification({ type: 'err', message: 'Data de início inválida (informe uma data real com ano entre 1900 e 2100).' });
+        setIsSyncing(false);
+        return;
+      }
+      if (formData.end_date && !parseDateToDB(formData.end_date)) {
+        setNotification({ type: 'err', message: 'Data de término inválida (informe uma data real com ano entre 1900 e 2100).' });
         setIsSyncing(false);
         return;
       }
@@ -4487,17 +4492,24 @@ export function AcademicCalendar() {
                           required
                           readOnly={!canManageCalendar}
                           type="date"
+                          min={DATE_INPUT_MIN}
+                          max={DATE_INPUT_MAX}
                           title="Selecionar data de início do evento"
                           value={formData.start_date}
                           onChange={e => {
-                            const newDate = e.target.value;
+                            const newDate = sanitizeDateInput(e.target.value, formData.start_date);
                             setFormData({
                               ...formData, 
                               start_date: newDate, 
-                              end_date: !formData.end_date || formData.end_date < newDate ? newDate : formData.end_date
+                              end_date: isValidDateString(newDate) && (!formData.end_date || formData.end_date < newDate) ? newDate : formData.end_date
                             });
                           }}
-                          className="w-full px-3 sm:px-4 py-2 sm:py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:ring-teal-500/10 focus:bg-white focus:border-teal-600 transition-all outline-none"
+                          className={cn(
+                            "w-full px-3 sm:px-4 py-2 sm:py-2.5 border rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:bg-white transition-all outline-none",
+                            formData.start_date && !isValidDateString(formData.start_date)
+                              ? "bg-rose-50/40 border-rose-500 focus:ring-rose-500/10 focus:border-rose-600"
+                              : "bg-slate-50 border-slate-200 focus:ring-teal-500/10 focus:border-teal-600"
+                          )}
                         />
                         <span className="absolute -top-1.5 left-2 px-1 bg-white text-[6.5px] font-bold text-slate-400 uppercase border border-slate-100 rounded font-sans">Início</span>
                       </div>
@@ -4505,10 +4517,17 @@ export function AcademicCalendar() {
                         <input 
                           readOnly={!canManageCalendar}
                           type="date"
+                          min={DATE_INPUT_MIN}
+                          max={DATE_INPUT_MAX}
                           title="Selecionar data de término do evento"
                           value={formData.end_date}
-                          onChange={e => setFormData({...formData, end_date: e.target.value})}
-                          className="w-full px-3 sm:px-4 py-2 sm:py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:ring-teal-500/10 focus:bg-white focus:border-teal-600 transition-all outline-none"
+                          onChange={e => setFormData({...formData, end_date: sanitizeDateInput(e.target.value, formData.end_date)})}
+                          className={cn(
+                            "w-full px-3 sm:px-4 py-2 sm:py-2.5 border rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:bg-white transition-all outline-none",
+                            formData.end_date && !isValidDateString(formData.end_date)
+                              ? "bg-rose-50/40 border-rose-500 focus:ring-rose-500/10 focus:border-rose-600"
+                              : "bg-slate-50 border-slate-200 focus:ring-teal-500/10 focus:border-teal-600"
+                          )}
                         />
                         <span className="absolute -top-1.5 left-2 px-1 bg-white text-[6.5px] font-bold text-slate-400 uppercase border border-slate-100 rounded font-sans">Término</span>
                       </div>
@@ -4988,8 +5007,8 @@ export function AcademicCalendar() {
                               const valStartRaw = t.term === 1 ? (activeTerms.term1_start || '') : (activeTerms.term2_start || '');
                               const valEndRaw = t.term === 1 ? (activeTerms.term1_end || '') : (activeTerms.term2_end || '');
 
-                              const valStart = parseDateToDB(valStartRaw) || '';
-                              const valEnd = parseDateToDB(valEndRaw) || '';
+                              const valStart = (valStartRaw.includes('-') && /^\d{4}-\d{2}-\d{2}$/.test(valStartRaw)) ? valStartRaw : (parseDateToDB(valStartRaw) || '');
+                              const valEnd = (valEndRaw.includes('-') && /^\d{4}-\d{2}-\d{2}$/.test(valEndRaw)) ? valEndRaw : (parseDateToDB(valEndRaw) || '');
 
                               return (
                                 <div key={t.term} className="space-y-1.5 pb-2 last:pb-0 border-b border-slate-100 last:border-b-0">
@@ -4999,6 +5018,8 @@ export function AcademicCalendar() {
                                       <label className="text-[7px] font-bold text-slate-400 uppercase block">Início</label>
                                       <input 
                                         type="date" 
+                                        min={DATE_INPUT_MIN}
+                                        max={DATE_INPUT_MAX}
                                         title={`Definir data de início do ${t.label}`}
                                         value={valStart}
                                         onChange={e => {
@@ -5006,20 +5027,27 @@ export function AcademicCalendar() {
                                           const currentTerms = updatedTerms[activeDay] || updatedTerms[String(activeDay)] || {};
                                           updatedTerms[activeDay] = {
                                             ...currentTerms,
-                                            [t.term === 1 ? 'term1_start' : 'term2_start']: e.target.value
+                                            [t.term === 1 ? 'term1_start' : 'term2_start']: sanitizeDateInput(e.target.value, valStart)
                                           };
                                           setSettingsForm({
                                             ...settingsForm,
                                             weekday_terms: updatedTerms
                                           });
                                         }}
-                                        className="un-styled-input w-full border border-slate-200 rounded-lg py-1.5 px-2 text-xs font-bold bg-white text-slate-700 focus:border-indigo-300 outline-none transition-all"
+                                        className={cn(
+                                          "un-styled-input w-full border rounded-lg py-1.5 px-2 text-xs font-bold text-slate-700 outline-none transition-all",
+                                          valStart && !isValidDateString(valStart)
+                                            ? "bg-rose-50/40 border-rose-500 focus:border-rose-600"
+                                            : "bg-white border-slate-200 focus:border-indigo-300"
+                                        )}
                                       />
                                     </div>
                                     <div className="space-y-0.5">
                                       <label className="text-[7px] font-bold text-slate-400 uppercase block">Término</label>
                                       <input 
                                         type="date" 
+                                        min={DATE_INPUT_MIN}
+                                        max={DATE_INPUT_MAX}
                                         title={`Definir data de término do ${t.label}`}
                                         value={valEnd}
                                         onChange={e => {
@@ -5027,14 +5055,19 @@ export function AcademicCalendar() {
                                           const currentTerms = updatedTerms[activeDay] || updatedTerms[String(activeDay)] || {};
                                           updatedTerms[activeDay] = {
                                             ...currentTerms,
-                                            [t.term === 1 ? 'term1_end' : 'term2_end']: e.target.value
+                                            [t.term === 1 ? 'term1_end' : 'term2_end']: sanitizeDateInput(e.target.value, valEnd)
                                           };
                                           setSettingsForm({
                                             ...settingsForm,
                                             weekday_terms: updatedTerms
                                           });
                                         }}
-                                        className="un-styled-input w-full border border-slate-200 rounded-lg py-1.5 px-2 text-xs font-bold bg-white text-slate-700 focus:border-indigo-300 outline-none transition-all"
+                                        className={cn(
+                                          "un-styled-input w-full border rounded-lg py-1.5 px-2 text-xs font-bold text-slate-700 outline-none transition-all",
+                                          valEnd && !isValidDateString(valEnd)
+                                            ? "bg-rose-50/40 border-rose-500 focus:border-rose-600"
+                                            : "bg-white border-slate-200 focus:border-indigo-300"
+                                        )}
                                       />
                                     </div>
                                   </div>
@@ -5496,6 +5529,25 @@ export function AcademicCalendar() {
                         setNotification({
                           type: 'err',
                           message: `Selecione pelo menos uma turma para o dia ativado (${weekdayFullNames[missingDay] || missingDay}).`
+                        });
+                        return;
+                      }
+
+                      // Validar se existe alguma data inválida nas configurações dos períodos por dia da semana
+                      const invalidDayTerm = activeWeekdaysList.find(d => {
+                        const dt = settingsForm.weekday_terms?.[d] || settingsForm.weekday_terms?.[String(d)];
+                        if (!dt) return false;
+                        return (
+                          (dt.term1_start && !isValidDateString(dt.term1_start)) ||
+                          (dt.term1_end && !isValidDateString(dt.term1_end)) ||
+                          (dt.term2_start && !isValidDateString(dt.term2_start)) ||
+                          (dt.term2_end && !isValidDateString(dt.term2_end))
+                        );
+                      });
+                      if (invalidDayTerm !== undefined) {
+                        setNotification({
+                          type: 'err',
+                          message: `Existe uma data inválida nas datas de semestre para ${weekdayFullNames[invalidDayTerm] || invalidDayTerm} (informe datas reais com ano entre 1900 e 2100).`
                         });
                         return;
                       }

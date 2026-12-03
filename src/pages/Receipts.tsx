@@ -19,7 +19,7 @@ import {
   Edit2,
   Save
 } from 'lucide-react';
-import { cn, formatCurrency, safeFormat, parseSafeDate, formatDateForDisplay, parseDateToDB } from '../lib/utils';
+import { cn, formatCurrency, safeFormat, parseSafeDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
@@ -377,6 +377,10 @@ export function Receipts() {
     if (e) e.preventDefault();
     if (!receiptNumber || !amount || !payeeName || !description) {
       setNotification({ type: 'error', message: 'Por favor, preencha todos os campos obrigatórios.' });
+      return;
+    }
+    if (!isValidDateString(paymentDate) || !isValidDateString(issueDate)) {
+      setNotification({ type: 'error', message: 'Data do pagamento ou de emissão inválida. Informe datas reais com ano entre 1900 e 2100.' });
       return;
     }
 
@@ -1215,40 +1219,64 @@ export function Receipts() {
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Data do Pagamento *</label>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Data do Pagamento *</label>
+                        {paymentDate && !isValidDateString(paymentDate) && (
+                          <span className="text-[10px] font-bold text-rose-600">Inválida</span>
+                        )}
+                      </div>
                       <input 
                         type="date" 
                         id="payment-date-input"
                         required
+                        min={DATE_INPUT_MIN}
+                        max={DATE_INPUT_MAX}
                         title="Selecionar a data em que o pagamento foi efetuado"
                         value={paymentDate} 
-                        onChange={(e) => setPaymentDate(e.target.value)} 
+                        onChange={(e) => setPaymentDate(sanitizeDateInput(e.target.value, paymentDate))} 
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
                             document.getElementById('issue-date-input')?.focus();
                           }
                         }}
-                        className="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-500"
+                        className={cn(
+                          "w-full px-4 py-2 border rounded-xl text-xs font-semibold focus:outline-none",
+                          paymentDate && !isValidDateString(paymentDate)
+                            ? "border-rose-500 bg-rose-50/40 focus:border-rose-600"
+                            : "border-slate-200 focus:border-blue-500"
+                        )}
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Data de Emissão *</label>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Data de Emissão *</label>
+                        {issueDate && !isValidDateString(issueDate) && (
+                          <span className="text-[10px] font-bold text-rose-600">Inválida</span>
+                        )}
+                      </div>
                       <input 
                         type="date" 
                         id="issue-date-input"
                         required
+                        min={DATE_INPUT_MIN}
+                        max={DATE_INPUT_MAX}
                         title="Selecionar a data de emissão impressa no recibo"
                         value={issueDate} 
-                        onChange={(e) => setIssueDate(e.target.value)} 
+                        onChange={(e) => setIssueDate(sanitizeDateInput(e.target.value, issueDate))} 
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
                             document.getElementById('save-receipt-button')?.focus();
                           }
                         }}
-                        className="w-full px-4 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-500"
+                        className={cn(
+                          "w-full px-4 py-2 border rounded-xl text-xs font-semibold focus:outline-none",
+                          issueDate && !isValidDateString(issueDate)
+                            ? "border-rose-500 bg-rose-50/40 focus:border-rose-600"
+                            : "border-slate-200 focus:border-blue-500"
+                        )}
                       />
                     </div>
                   </div>

@@ -63,7 +63,7 @@ import {
   Legend,
   TooltipProps
 } from 'recharts';
-import { formatCurrency, cn, formatSubjectDisplayName, filterStudentsForClass, isStudentActive, isStudentInClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, isInstitutionPhoneWhatsapp, mergeClassStudentsWithHistory, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { formatCurrency, cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, formatSubjectDisplayName, filterStudentsForClass, isStudentActive, isStudentInClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, isInstitutionPhoneWhatsapp, mergeClassStudentsWithHistory, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, fetchQuery, fetchById, saveData, deleteData } from '../lib/database';
 import { drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
@@ -745,6 +745,13 @@ export function Reports() {
 
   const handlePrintSelectedFromForm = () => {
     if (!viewingCertificate) return;
+    if (!printFormDate || !isValidDateString(printFormDate)) {
+      setNotification({
+        type: 'error',
+        message: 'Data do documento inválida. Informe uma data real com ano entre 1900 e 2100.'
+      });
+      return;
+    }
 
     const classObj = classes.find(c => c.id === selectedDiarioClass);
     const approvedResults = diarioClassResults.filter(r => r.finalStatus === 'Aprovado');
@@ -796,6 +803,13 @@ export function Reports() {
   };
 
   const handlePrintPreviewFromForm = () => {
+    if (!certificateForm.issuance_date || !isValidDateString(certificateForm.issuance_date)) {
+      setNotification({
+        type: 'error',
+        message: 'Data do documento inválida. Informe uma data real com ano entre 1900 e 2100.'
+      });
+      return;
+    }
     const classObj = classes.find(c => c.id === selectedDiarioClass);
     const approvedResults = diarioClassResults.filter(r => r.finalStatus === 'Aprovado');
 
@@ -956,6 +970,13 @@ export function Reports() {
   const handleIssueCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!issuingStudent) return;
+    if (!certificateForm.issuance_date || !isValidDateString(certificateForm.issuance_date)) {
+      setNotification({
+        type: 'error',
+        message: 'Data do documento inválida. Informe uma data real com ano entre 1900 e 2100.'
+      });
+      return;
+    }
 
     setIsSubmittingCert(true);
     try {
@@ -3483,14 +3504,26 @@ export function Reports() {
                     </div>
 
                     <div>
-                       <label className="text-[10px] text-slate-500 font-bold uppercase tracking-widest block mb-1.5">Data do Documento</label>
+                       <div className="flex items-center justify-between mb-1.5">
+                         <label className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Data do Documento</label>
+                         {certificateForm.issuance_date && !isValidDateString(certificateForm.issuance_date) && (
+                           <span className="text-[9px] font-bold text-rose-600">Inválida</span>
+                         )}
+                       </div>
                        <input
                          type="date"
                          required
+                         min={DATE_INPUT_MIN}
+                         max={DATE_INPUT_MAX}
                          title="Selecione a data de emissão do documento"
-                         className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-805 outline-none"
+                         className={cn(
+                           "w-full px-4 py-3 bg-white border rounded-lg text-xs font-semibold text-slate-805 outline-none",
+                           certificateForm.issuance_date && !isValidDateString(certificateForm.issuance_date)
+                             ? "border-rose-500 bg-rose-50/40 focus:border-rose-600"
+                             : "border-slate-200 focus:border-slate-400"
+                         )}
                          value={certificateForm.issuance_date}
-                         onChange={(e) => setCertificateForm({ ...certificateForm, issuance_date: e.target.value })}
+                         onChange={(e) => setCertificateForm({ ...certificateForm, issuance_date: sanitizeDateInput(e.target.value, certificateForm.issuance_date) })}
                        />
                     </div>
                  </div>
@@ -3680,14 +3713,26 @@ export function Reports() {
                     </div>
 
                     <div>
-                       <label className="text-[10px] text-slate-500 font-bold uppercase tracking-widest block mb-1.5 font-sans">Data do Documento</label>
+                       <div className="flex items-center justify-between mb-1.5">
+                         <label className="text-[10px] text-slate-500 font-bold uppercase tracking-widest font-sans">Data do Documento</label>
+                         {printFormDate && !isValidDateString(printFormDate) && (
+                           <span className="text-[9px] font-bold text-rose-600 font-sans">Inválida</span>
+                         )}
+                       </div>
                        <input
                          type="date"
                          required
+                         min={DATE_INPUT_MIN}
+                         max={DATE_INPUT_MAX}
                          title="Definir a data que constará no documento impresso"
-                         className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-805 outline-none font-sans"
+                         className={cn(
+                           "w-full px-4 py-3 bg-white border rounded-lg text-xs font-semibold text-slate-805 outline-none font-sans",
+                           printFormDate && !isValidDateString(printFormDate)
+                             ? "border-rose-500 bg-rose-50/40 focus:border-rose-600"
+                             : "border-slate-200 focus:border-slate-400"
+                         )}
                          value={printFormDate}
-                         onChange={(e) => setPrintFormDate(e.target.value)}
+                         onChange={(e) => setPrintFormDate(sanitizeDateInput(e.target.value, printFormDate))}
                        />
                     </div>
                  </div>

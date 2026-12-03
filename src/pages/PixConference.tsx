@@ -43,7 +43,7 @@ import fuzzysort from 'fuzzysort';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
-import { cn, safeFormat, parseSafeDate, formatDate, formatDateForDisplay, formatRegistrationNumber, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { cn, safeFormat, parseSafeDate, formatDate, formatDateForDisplay, formatRegistrationNumber, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank, isStudentActive, getInactiveStudentTag, formatStudentDisplayName, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { PageHeader } from '../components/PageHeader';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -1072,13 +1072,13 @@ export function PixConference() {
         }
 
         // 7. Date Range - Start Date
-        if (extratoStartDate) {
+        if (extratoStartDate && isValidDateString(extratoStartDate)) {
           const start = new Date(extratoStartDate + 'T00:00:00');
           if (tDate < start) return false;
         }
 
         // 8. Date Range - End Date
-        if (extratoEndDate) {
+        if (extratoEndDate && isValidDateString(extratoEndDate)) {
           const end = new Date(extratoEndDate + 'T23:59:59');
           if (tDate > end) return false;
         }
@@ -3123,18 +3123,32 @@ export function PixConference() {
                   <div className="flex items-center gap-2">
                     <input
                       type="date"
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={extratoStartDate}
                       title="Data inicial do filtro de extrato"
-                      onChange={(e) => setExtratoStartDate(e.target.value)}
-                      className="flex-1 px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 text-slate-700 transition-all cursor-pointer"
+                      onChange={(e) => setExtratoStartDate(sanitizeDateInput(e.target.value, extratoStartDate))}
+                      className={cn(
+                        "flex-1 px-3 py-2 border rounded-xl text-xs font-semibold focus:ring-2 text-slate-700 transition-all cursor-pointer",
+                        extratoStartDate && !isValidDateString(extratoStartDate)
+                          ? "bg-rose-50/40 border-rose-400 focus:ring-rose-500"
+                          : "bg-slate-50 border-slate-100 focus:ring-blue-500"
+                      )}
                     />
                     <span className="text-[10px] font-black text-slate-400 uppercase">a</span>
                     <input
                       type="date"
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={extratoEndDate}
                       title="Data final do filtro de extrato"
-                      onChange={(e) => setExtratoEndDate(e.target.value)}
-                      className="flex-1 px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-blue-500 text-slate-700 transition-all cursor-pointer"
+                      onChange={(e) => setExtratoEndDate(sanitizeDateInput(e.target.value, extratoEndDate))}
+                      className={cn(
+                        "flex-1 px-3 py-2 border rounded-xl text-xs font-semibold focus:ring-2 text-slate-700 transition-all cursor-pointer",
+                        extratoEndDate && !isValidDateString(extratoEndDate)
+                          ? "bg-rose-50/40 border-rose-400 focus:ring-rose-500"
+                          : "bg-slate-50 border-slate-100 focus:ring-blue-500"
+                      )}
                     />
                   </div>
                 </div>

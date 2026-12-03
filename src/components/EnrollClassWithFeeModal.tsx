@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, GraduationCap, DollarSign, Plus, CheckCircle2, AlertCircle, Info, BookOpen } from 'lucide-react';
-import { formatCurrency, parseDateToDB, cn } from '../lib/utils';
+import { formatCurrency, parseDateToDB, cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { Student, Class } from '../types';
 
@@ -98,8 +98,8 @@ export const EnrollClassWithFeeModal: React.FC<EnrollClassWithFeeModalProps> = (
         setErrorMessage('Valor incompatível: o valor informado ultrapassa o limite permitido pelo sistema (R$ 50.000,00).');
         return;
       }
-      if (!paymentDate) {
-        setErrorMessage('Data de pagamento incompatível: selecione uma data válida de quitação.');
+      if (!paymentDate || !isValidDateString(paymentDate)) {
+        setErrorMessage('Data de pagamento incompatível: informe uma data real com ano entre 1900 e 2100.');
         return;
       }
       const todayStr = new Date().toISOString().split('T')[0];
@@ -259,14 +259,26 @@ export const EnrollClassWithFeeModal: React.FC<EnrollClassWithFeeModalProps> = (
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-slate-700 block">Data do Pagamento</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-bold text-slate-700 block">Data do Pagamento</label>
+                    {paymentDate && !isValidDateString(paymentDate) && (
+                      <span className="text-[9px] font-bold text-rose-600">Inválida</span>
+                    )}
+                  </div>
                   <input
                     type="date"
                     required
+                    min={DATE_INPUT_MIN}
+                    max={DATE_INPUT_MAX}
                     value={paymentDate}
-                    onChange={(e) => setPaymentDate(e.target.value)}
+                    onChange={(e) => setPaymentDate(sanitizeDateInput(e.target.value, paymentDate))}
                     title="Selecione a data efetiva do pagamento da taxa"
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-300 text-xs font-bold text-slate-900 h-[32px]"
+                    className={cn(
+                      "w-full px-2.5 py-1.5 bg-white border text-xs font-bold text-slate-900 h-[32px]",
+                      paymentDate && !isValidDateString(paymentDate)
+                        ? "border-rose-500 bg-rose-50/40"
+                        : "border-slate-300"
+                    )}
                   />
                 </div>
               </div>

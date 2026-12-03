@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, CreditCard, DollarSign, Calendar, Loader2, CheckCircle2 } from 'lucide-react';
-import { formatCurrency, parseDateToDB, cn } from '../lib/utils';
+import { formatCurrency, parseDateToDB, cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { Student, Class } from '../types';
 
@@ -93,8 +93,8 @@ export const LiquidateEnrollmentFeeModal: React.FC<LiquidateEnrollmentFeeModalPr
       return;
     }
 
-    if (!paymentDate) {
-      setErrorMessage('Data de quitação incompatível: selecione uma data válida.');
+    if (!paymentDate || !isValidDateString(paymentDate)) {
+      setErrorMessage('Data de quitação incompatível: informe uma data real com ano entre 1900 e 2100.');
       return;
     }
 
@@ -181,14 +181,26 @@ export const LiquidateEnrollmentFeeModal: React.FC<LiquidateEnrollmentFeeModalPr
             </div>
 
             <div className="col-span-12 sm:col-span-6 space-y-1">
-              <label className="text-xs font-bold text-slate-700">Data da Quitação</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-700">Data da Quitação</label>
+                {paymentDate && !isValidDateString(paymentDate) && (
+                  <span className="text-[10px] font-bold text-rose-600">Data inválida</span>
+                )}
+              </div>
               <input
                 type="date"
                 required
+                min={DATE_INPUT_MIN}
+                max={DATE_INPUT_MAX}
                 value={paymentDate}
-                onChange={(e) => setPaymentDate(e.target.value)}
+                onChange={(e) => setPaymentDate(sanitizeDateInput(e.target.value, paymentDate))}
                 title="Selecione a data efetiva da quitação"
-                className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:ring-2 focus:ring-amber-500/20 h-[38px]"
+                className={cn(
+                  "w-full px-3 py-2 bg-white border rounded-lg text-xs font-bold text-slate-900 focus:ring-2 h-[38px]",
+                  paymentDate && !isValidDateString(paymentDate)
+                    ? "border-rose-500 bg-rose-50/40 focus:ring-rose-500/20"
+                    : "border-slate-300 focus:ring-amber-500/20"
+                )}
               />
             </div>
 

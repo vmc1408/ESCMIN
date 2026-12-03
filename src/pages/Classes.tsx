@@ -50,7 +50,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { cn, maskDate, formatDateForDisplay, parseDateToDB, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isInstitutionPhoneWhatsapp, formatRegistrationNumber } from '../lib/utils';
+import { cn, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isInstitutionPhoneWhatsapp, formatRegistrationNumber } from '../lib/utils';
 import { detectSubjectSemester, getClassStartDateFromSchedule, computeAvailableAcademicYears } from '../lib/academicUtils';
 import { fetchAll, saveData, deleteData } from '../lib/database';
 import { supabase } from '../lib/supabase';
@@ -1525,6 +1525,11 @@ export function Classes() {
 
     if (!formData.name) {
       alert('Atenção: O Nome / Identificador da Turma é obrigatório!');
+      return;
+    }
+
+    if (formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)) {
+      alert('Atenção: A Data de Início informada é inválida! Utilize uma data real no formato DD/MM/AAAA com ano entre 1900 e 2100.');
       return;
     }
 
@@ -3397,24 +3402,28 @@ export function Classes() {
                                 value={formData.start_date || ''}
                                 onChange={(e) => setFormData({...formData, start_date: maskDate(e.target.value)})}
                                 onKeyDown={handleKeyDown}
-                                className="w-full pl-3 pr-8 py-2 bg-white border border-slate-300 text-xs font-bold text-slate-700 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 outline-none transition-all h-[42px] font-mono placeholder:text-slate-300"
+                                className={cn(
+                                  "w-full pl-3 pr-8 py-2 bg-white border text-xs font-bold text-slate-700 focus:ring-4 outline-none transition-all h-[42px] font-mono placeholder:text-slate-300",
+                                  formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)
+                                    ? "border-rose-500 bg-rose-50/40 focus:ring-rose-500/10 focus:border-rose-600"
+                                    : "border-slate-300 focus:ring-blue-500/10 focus:border-blue-600"
+                                )}
                                 tabIndex={3}
                               />
                               <input
                                 type="date"
+                                min={DATE_INPUT_MIN}
+                                max={DATE_INPUT_MAX}
                                 disabled={!isEditing}
                                 tabIndex={-1}
                                 value={(() => {
                                   if (!formData.start_date) return '';
-                                  const parts = formData.start_date.split('/');
-                                  if (parts.length === 3 && parts[2]?.length === 4) {
-                                    return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-                                  }
-                                  return '';
+                                  return parseDateToDB(formData.start_date) || '';
                                 })()}
                                 onChange={(e) => {
-                                  if (e.target.value) {
-                                    const [y, m, d] = e.target.value.split('-');
+                                  const cleaned = sanitizeDateInput(e.target.value);
+                                  if (cleaned && isValidDateString(cleaned)) {
+                                    const [y, m, d] = cleaned.split('-');
                                     setFormData({ ...formData, start_date: `${d}/${m}/${y}` });
                                   }
                                 }}
@@ -3425,8 +3434,15 @@ export function Classes() {
                                 <Calendar size={13} />
                               </div>
                             </div>
-                            <p className="text-[9px] font-medium text-slate-400 italic ml-0.5 leading-tight truncate">
-                              Data do 1º dia letivo
+                            <p className={cn(
+                              "text-[9px] font-medium italic ml-0.5 leading-tight truncate",
+                              formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)
+                                ? "text-rose-600 font-bold not-italic"
+                                : "text-slate-400"
+                            )}>
+                              {formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)
+                                ? 'Data inválida (use DD/MM/AAAA, ano 1900–2100)'
+                                : 'Data do 1º dia letivo'}
                             </p>
                           </div>
 

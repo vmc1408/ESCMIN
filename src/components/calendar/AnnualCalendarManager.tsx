@@ -61,7 +61,7 @@ import {
   WEEKDAY_NAMES_BR,
   WEEKDAY_SHORT_BR
 } from '../../services/annualCalendarEngine';
-import { cn } from '../../lib/utils';
+import { cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../../lib/utils';
 import { SYS_BTN } from '../../lib/buttonStyles';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUnits } from '../../contexts/UnitContext';
@@ -571,8 +571,8 @@ export function AnnualCalendarManager({
       setModalError('Informe o nome do feriado ou evento.');
       return;
     }
-    if (!editingHoliday.date) {
-      setModalError('Informe a data do feriado.');
+    if (!editingHoliday.date || !isValidDateString(editingHoliday.date)) {
+      setModalError('Informe uma data válida para o feriado (ano entre 1900 e 2100).');
       return;
     }
     setModalError(null);
@@ -652,6 +652,15 @@ export function AnnualCalendarManager({
 
   // Salvar Rascunho (pode ser acionado a qualquer momento, antes ou depois de gerar)
   const handleSaveDraft = async () => {
+    const hasInvalidYearDate =
+      (startDate && !isValidDateString(startDate)) ||
+      (endDate && !isValidDateString(endDate)) ||
+      periods.some(p => (p.start_date && !isValidDateString(p.start_date)) || (p.end_date && !isValidDateString(p.end_date))) ||
+      recesses.some(r => (r.start_date && !isValidDateString(r.start_date)) || (r.end_date && !isValidDateString(r.end_date)));
+    if (hasInvalidYearDate) {
+      setErrorMsg('Existem datas inválidas nos parâmetros, períodos ou recessos (informe datas reais com ano entre 1900 e 2100).');
+      return;
+    }
     setIsSaving(true);
     try {
       const res = await saveCalendarDraft(
@@ -1142,29 +1151,53 @@ export function AnnualCalendarManager({
 
               {/* Início do Ano Letivo */}
               <div>
-                <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                  Início do Ano Letivo
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
+                    Início do Ano Letivo
+                  </label>
+                  {startDate && !isValidDateString(startDate) && (
+                    <span className="text-[10px] font-bold text-rose-600">Inválida</span>
+                  )}
+                </div>
                 <input
                   type="date"
+                  min={DATE_INPUT_MIN}
+                  max={DATE_INPUT_MAX}
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => setStartDate(sanitizeDateInput(e.target.value, startDate))}
                   title="Definir a data de início do ano letivo"
-                  className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className={cn(
+                    "w-full h-10 px-3 border rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2",
+                    startDate && !isValidDateString(startDate)
+                      ? "bg-rose-50/40 border-rose-500 focus:ring-rose-500/20"
+                      : "bg-slate-50 border-slate-200 focus:ring-blue-500/20"
+                  )}
                 />
               </div>
 
               {/* Término do Ano Letivo */}
               <div>
-                <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
-                  Término do Ano Letivo
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
+                    Término do Ano Letivo
+                  </label>
+                  {endDate && !isValidDateString(endDate) && (
+                    <span className="text-[10px] font-bold text-rose-600">Inválida</span>
+                  )}
+                </div>
                 <input
                   type="date"
+                  min={DATE_INPUT_MIN}
+                  max={DATE_INPUT_MAX}
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(e) => setEndDate(sanitizeDateInput(e.target.value, endDate))}
                   title="Definir a data de término do ano letivo"
-                  className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className={cn(
+                    "w-full h-10 px-3 border rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2",
+                    endDate && !isValidDateString(endDate)
+                      ? "bg-rose-50/40 border-rose-500 focus:ring-rose-500/20"
+                      : "bg-slate-50 border-slate-200 focus:ring-blue-500/20"
+                  )}
                 />
               </div>
             </div>
@@ -1339,10 +1372,17 @@ export function AnnualCalendarManager({
                     </label>
                     <input
                       type="date"
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={p.start_date}
-                      onChange={(e) => handleUpdatePeriod(p.id, { start_date: e.target.value })}
+                      onChange={(e) => handleUpdatePeriod(p.id, { start_date: sanitizeDateInput(e.target.value, p.start_date) })}
                       title="Definir data inicial deste período letivo"
-                      className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-900"
+                      className={cn(
+                        "w-full h-9 px-2.5 border rounded-lg text-xs font-semibold text-slate-900",
+                        p.start_date && !isValidDateString(p.start_date)
+                          ? "bg-rose-50/40 border-rose-500"
+                          : "bg-white border-slate-200"
+                      )}
                     />
                   </div>
 
@@ -1352,10 +1392,17 @@ export function AnnualCalendarManager({
                     </label>
                     <input
                       type="date"
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={p.end_date}
-                      onChange={(e) => handleUpdatePeriod(p.id, { end_date: e.target.value })}
+                      onChange={(e) => handleUpdatePeriod(p.id, { end_date: sanitizeDateInput(e.target.value, p.end_date) })}
                       title="Definir data final deste período letivo"
-                      className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-900"
+                      className={cn(
+                        "w-full h-9 px-2.5 border rounded-lg text-xs font-semibold text-slate-900",
+                        p.end_date && !isValidDateString(p.end_date)
+                          ? "bg-rose-50/40 border-rose-500"
+                          : "bg-white border-slate-200"
+                      )}
                     />
                   </div>
 
@@ -1455,10 +1502,17 @@ export function AnnualCalendarManager({
                     </label>
                     <input
                       type="date"
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={r.start_date}
-                      onChange={(e) => handleUpdateRecess(r.id, { start_date: e.target.value })}
+                      onChange={(e) => handleUpdateRecess(r.id, { start_date: sanitizeDateInput(e.target.value, r.start_date) })}
                       title="Definir data inicial do recesso ou suspensão"
-                      className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-900"
+                      className={cn(
+                        "w-full h-9 px-2.5 border rounded-lg text-xs font-semibold text-slate-900",
+                        r.start_date && !isValidDateString(r.start_date)
+                          ? "bg-rose-50/40 border-rose-500"
+                          : "bg-white border-slate-200"
+                      )}
                     />
                   </div>
 
@@ -1468,10 +1522,17 @@ export function AnnualCalendarManager({
                     </label>
                     <input
                       type="date"
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={r.end_date}
-                      onChange={(e) => handleUpdateRecess(r.id, { end_date: e.target.value })}
+                      onChange={(e) => handleUpdateRecess(r.id, { end_date: sanitizeDateInput(e.target.value, r.end_date) })}
                       title="Definir data final do recesso ou suspensão"
-                      className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-900"
+                      className={cn(
+                        "w-full h-9 px-2.5 border rounded-lg text-xs font-semibold text-slate-900",
+                        r.end_date && !isValidDateString(r.end_date)
+                          ? "bg-rose-50/40 border-rose-500"
+                          : "bg-white border-slate-200"
+                      )}
                     />
                   </div>
 
@@ -2454,15 +2515,27 @@ export function AnnualCalendarManager({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
-                    Data (YYYY-MM-DD) *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-slate-700 uppercase block">
+                      Data (YYYY-MM-DD) *
+                    </label>
+                    {editingHoliday.date && !isValidDateString(editingHoliday.date) && (
+                      <span className="text-[10px] font-bold text-rose-600">Inválida</span>
+                    )}
+                  </div>
                   <input
                     type="date"
+                    min={DATE_INPUT_MIN}
+                    max={DATE_INPUT_MAX}
                     value={editingHoliday.date}
-                    onChange={(e) => setEditingHoliday({ ...editingHoliday, date: e.target.value })}
+                    onChange={(e) => setEditingHoliday({ ...editingHoliday, date: sanitizeDateInput(e.target.value, editingHoliday.date) })}
                     title="Selecionar a data do feriado ou evento"
-                    className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
+                    className={cn(
+                      "w-full h-10 px-3 border rounded-xl text-xs font-semibold text-slate-900",
+                      editingHoliday.date && !isValidDateString(editingHoliday.date)
+                        ? "bg-rose-50/40 border-rose-500"
+                        : "bg-slate-50 border-slate-200"
+                    )}
                   />
                 </div>
 

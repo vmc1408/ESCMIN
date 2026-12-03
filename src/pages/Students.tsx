@@ -45,7 +45,7 @@ import Webcam from 'react-webcam';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
-import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, maskPhone, detectCourseFromClass, formatRegistrationNumber, normalizeRegistrationNumber, getRegistrationYear, registrationNumbersMatch, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, maskPhone, detectCourseFromClass, formatRegistrationNumber, normalizeRegistrationNumber, getRegistrationYear, registrationNumbersMatch, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp } from '../lib/utils';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { getClassStartDateFromSchedule } from '../lib/academicUtils';
 import { uploadImage, fetchAll, saveData, deleteData, saveBatch, deleteBatch, fetchQuery, getInstitutionSettings, cleanOrphanEnrollments, autoIdentifyAllStudentsCourses, standardizeStudentRegistrationNumbers } from '../lib/database';
@@ -577,6 +577,9 @@ export function Students() {
       return { isValid: true, isFuture: false, isAncient: false, message: '' };
     }
     const cleanDate = formData.birth_date.split('T')[0];
+    if (!isValidDateString(cleanDate, { minYear: 1900, maxYear: 2100 })) {
+      return { isValid: false, isFuture: false, isAncient: true, message: 'Data inválida (ano 1900–2100)' };
+    }
     const todayStr = new Date().toISOString().split('T')[0];
     if (cleanDate > todayStr) {
       return { isValid: false, isFuture: true, isAncient: false, message: 'Data futura incompatível' };
@@ -594,11 +597,16 @@ export function Students() {
     return !enrollmentFeeAmount || isNaN(enrollmentFeeAmount) || enrollmentFeeAmount <= 0;
   }, [enrollmentFeeStatus, enrollmentFeeAmount]);
 
-  const isFeeDateInFuture = useMemo(() => {
+  const isFeeDateInvalid = useMemo(() => {
     if (enrollmentFeeStatus !== 'paid' || !enrollmentFeePaymentDate) return false;
+    return !isValidDateString(enrollmentFeePaymentDate);
+  }, [enrollmentFeeStatus, enrollmentFeePaymentDate]);
+
+  const isFeeDateInFuture = useMemo(() => {
+    if (enrollmentFeeStatus !== 'paid' || !enrollmentFeePaymentDate || isFeeDateInvalid) return false;
     const todayStr = new Date().toISOString().split('T')[0];
     return enrollmentFeePaymentDate > todayStr;
-  }, [enrollmentFeeStatus, enrollmentFeePaymentDate]);
+  }, [enrollmentFeeStatus, enrollmentFeePaymentDate, isFeeDateInvalid]);
 
   const isStudentBirthdayToday = useMemo(() => {
     return isBirthdayToday(formData.birth_date);
@@ -1670,6 +1678,13 @@ export function Students() {
     // 4. Validação da Data de Nascimento (se preenchida)
     if (formData.birth_date) {
       const cleanBirth = formData.birth_date.split('T')[0];
+      if (!isValidDateString(cleanBirth, { minYear: 1900, maxYear: 2100 })) {
+        setNotification({
+          type: 'error',
+          message: 'Valor incompatível: A data de nascimento informada é inválida (use uma data real com ano entre 1900 e 2100).'
+        });
+        return;
+      }
       const todayStr = new Date().toISOString().split('T')[0];
       if (cleanBirth > todayStr) {
         setNotification({ 
@@ -1688,6 +1703,14 @@ export function Students() {
         });
         return;
       }
+    }
+
+    if (formData.status && formData.status !== 'Ativo' && formData.inactivation_date && !isValidDateString(formData.inactivation_date)) {
+      setNotification({
+        type: 'error',
+        message: 'Valor incompatível: A data de inativação informada é inválida (use uma data real com ano entre 1900 e 2100).'
+      });
+      return;
     }
 
     // 5. Validação de E-mail (se preenchido)
@@ -1742,10 +1765,10 @@ export function Students() {
           return;
         }
 
-        if (!enrollmentFeePaymentDate) {
+        if (!enrollmentFeePaymentDate || !isValidDateString(enrollmentFeePaymentDate)) {
           setNotification({
             type: 'error',
-            message: 'Valor incompatível: Selecione uma data de pagamento válida para a quitação da taxa de matrícula.'
+            message: 'Valor incompatível: Informe uma data de pagamento válida (ano entre 1900 e 2100) para a quitação da taxa de matrícula.'
           });
           return;
         }
@@ -2052,6 +2075,10 @@ export function Students() {
   const handleToggleStudentStatus = useCallback(async () => {
     if (!selectedStudent?.id) return;
     const isCurrentlyInactive = Boolean(formData.status && formData.status.toLowerCase() !== 'ativo');
+    if (!isCurrentlyInactive && formData.inactivation_date && !isValidDateString(formData.inactivation_date)) {
+      setNotification({ type: 'error', message: 'Data de inativação inválida. Informe uma data real com ano entre 1900 e 2100.' });
+      return;
+    }
     const newStatus = isCurrentlyInactive ? 'Ativo' : 'Inativo';
     const todayYmd = new Date().toISOString().split('T')[0];
     const confirmMsg = isCurrentlyInactive
@@ -2137,6 +2164,10 @@ export function Students() {
 
   const handleInactivateStudentFromModal = useCallback(async () => {
     if (!selectedStudent?.id) return;
+    if (!modalInactivationDate || !isValidDateString(modalInactivationDate)) {
+      setNotification({ type: 'error', message: 'Data de inativação inválida. Informe uma data real com ano entre 1900 e 2100.' });
+      return;
+    }
     const exitDate = parseDateToDB(modalInactivationDate) || new Date().toISOString().split('T')[0];
     try {
       setLoading(true);
@@ -3706,16 +3737,27 @@ export function Students() {
                             <div className="col-span-12 sm:col-span-4 space-y-1.5">
                               <div className="flex items-center justify-between gap-1">
                                 <label className="text-xs font-bold text-rose-900">Data de Inativação</label>
-                                <span className="text-[9.5px] font-semibold text-rose-700">Auto / Manual</span>
+                                {formData.inactivation_date && !isValidDateString(formData.inactivation_date) ? (
+                                  <span className="text-[9.5px] font-bold text-rose-700">Data inválida</span>
+                                ) : (
+                                  <span className="text-[9.5px] font-semibold text-rose-700">Auto / Manual</span>
+                                )}
                               </div>
                               <input
                                 type="date"
+                                min={DATE_INPUT_MIN}
+                                max={DATE_INPUT_MAX}
                                 disabled={isFieldsLocked}
                                 title="Data da inativação (preenchida automaticamente ao desligar, editável manualmente)"
                                 value={formData.inactivation_date ? formData.inactivation_date.split('T')[0] : ''}
-                                onChange={(e) => setFormData({ ...formData, inactivation_date: e.target.value })}
+                                onChange={(e) => setFormData({ ...formData, inactivation_date: sanitizeDateInput(e.target.value, formData.inactivation_date) })}
                                 onKeyDown={handleKeyDown}
-                                className="w-full px-3 py-2 bg-white border border-rose-300 rounded-lg text-sm font-medium text-slate-900 focus:ring-2 focus:ring-rose-500/20 disabled:opacity-75"
+                                className={cn(
+                                  "w-full px-3 py-2 bg-white border rounded-lg text-sm font-medium text-slate-900 focus:ring-2 disabled:opacity-75",
+                                  formData.inactivation_date && !isValidDateString(formData.inactivation_date)
+                                    ? "border-rose-500 bg-rose-50/40 focus:ring-rose-500/20"
+                                    : "border-rose-300 focus:ring-rose-500/20"
+                                )}
                               />
                             </div>
 
@@ -3971,10 +4013,12 @@ export function Students() {
                         </div>
                         <input 
                           type="date"
+                          min={DATE_INPUT_MIN}
+                          max={DATE_INPUT_MAX}
                           disabled={isFieldsLocked}
                           title="Data de nascimento do aluno"
                           value={formData.birth_date || ''}
-                          onChange={(e) => setFormData({...formData, birth_date: e.target.value})}
+                          onChange={(e) => setFormData({...formData, birth_date: sanitizeDateInput(e.target.value, formData.birth_date)})}
                           onKeyDown={handleKeyDown}
                           className={cn(
                             "w-full px-3 py-2 bg-white border rounded-lg text-sm focus:ring-2 disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed text-slate-900 font-medium",
@@ -4706,18 +4750,22 @@ export function Students() {
                               <div className="col-span-12 sm:col-span-3 space-y-1">
                                 <div className="flex items-center justify-between">
                                   <label className="text-xs font-bold text-slate-700">Data do Pagamento</label>
-                                  {isFeeDateInFuture && (
+                                  {isFeeDateInvalid ? (
+                                    <span className="text-[10px] text-rose-600 font-medium">Data inválida</span>
+                                  ) : isFeeDateInFuture ? (
                                     <span className="text-[10px] text-rose-600 font-medium">Data futura</span>
-                                  )}
+                                  ) : null}
                                 </div>
                                 <input
                                   type="date"
+                                  min={DATE_INPUT_MIN}
+                                  max={DATE_INPUT_MAX}
                                   title="Data em que a taxa de matrícula foi paga"
                                   value={enrollmentFeePaymentDate}
-                                  onChange={(e) => setEnrollmentFeePaymentDate(e.target.value)}
+                                  onChange={(e) => setEnrollmentFeePaymentDate(sanitizeDateInput(e.target.value, enrollmentFeePaymentDate))}
                                   className={cn(
                                     "w-full px-3 py-2 bg-white border rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-slate-500/10 transition-colors",
-                                    isFeeDateInFuture ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+                                    (isFeeDateInvalid || isFeeDateInFuture) ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
                                   )}
                                 />
                               </div>
@@ -4900,9 +4948,16 @@ export function Students() {
                         </label>
                         <input
                           type="date"
+                          min={DATE_INPUT_MIN}
+                          max={DATE_INPUT_MAX}
                           value={modalInactivationDate}
-                          onChange={(e) => setModalInactivationDate(e.target.value)}
-                          className="px-2.5 py-1 bg-white border border-amber-300 rounded text-xs font-bold text-slate-800"
+                          onChange={(e) => setModalInactivationDate(sanitizeDateInput(e.target.value, modalInactivationDate))}
+                          className={cn(
+                            "px-2.5 py-1 bg-white border rounded text-xs font-bold text-slate-800",
+                            modalInactivationDate && !isValidDateString(modalInactivationDate)
+                              ? "border-rose-500 bg-rose-50/40"
+                              : "border-amber-300"
+                          )}
                         />
                       </div>
                     )}

@@ -40,7 +40,7 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import { fetchAll, saveData, deleteData, getInstitutionSettings } from '../lib/database';
-import { cn, maskCEP, maskPhone, maskDate, formatDateForDisplay, parseDateToDB } from '../lib/utils';
+import { cn, maskCEP, maskPhone, maskDate, formatDateForDisplay, parseDateToDB, HISTORICAL_DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { fetchAddressByCEP } from '../lib/cepUtils';
 import { motion, AnimatePresence } from 'motion/react';
@@ -332,7 +332,12 @@ export function Diocese() {
       
       if (activeTab === 'parishes' || activeTab === 'dashboard') {
         const foundationDate = (dataForDB as any).foundation_date;
-        const parsed = foundationDate ? parseDateToDB(foundationDate) : null;
+        if (foundationDate && !isValidDateString(foundationDate, { minYear: 1500, maxYear: 2100 })) {
+          setNotification({ type: 'error', message: 'Data de fundação inválida. Informe uma data real com ano entre 1500 e 2100.' });
+          setLoading(false);
+          return;
+        }
+        const parsed = foundationDate ? parseDateToDB(foundationDate, { minYear: 1500, maxYear: 2100 }) : null;
         
         if (parsed) {
           (dataForDB as any).foundation_date = parsed;
@@ -2074,13 +2079,25 @@ export function Diocese() {
                             />
                           </div>
                           <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Data de Fundação</label>
+                            <div className="flex items-center justify-between">
+                              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Data de Fundação</label>
+                              {parishForm.foundation_date && !isValidDateString(parishForm.foundation_date, { minYear: 1500, maxYear: 2100 }) && (
+                                <span className="text-[10px] font-bold text-rose-600">Data inválida (1500–2100)</span>
+                              )}
+                            </div>
                             <input 
                               type="date"
+                              min={HISTORICAL_DATE_INPUT_MIN}
+                              max={DATE_INPUT_MAX}
                               value={parishForm.foundation_date || ''}
-                              onChange={e => setParishForm({...parishForm, foundation_date: e.target.value})}
+                              onChange={e => setParishForm({...parishForm, foundation_date: sanitizeDateInput(e.target.value, parishForm.foundation_date)})}
                               title="Selecione a data de fundação da paróquia"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
+                              className={cn(
+                                "w-full px-4 py-2 bg-white border rounded-lg text-sm font-medium text-slate-700 focus:ring-4",
+                                parishForm.foundation_date && !isValidDateString(parishForm.foundation_date, { minYear: 1500, maxYear: 2100 })
+                                  ? "border-rose-500 bg-rose-50/40 focus:ring-rose-100/50 focus:border-rose-600"
+                                  : "border-slate-200 focus:ring-blue-100/50 focus:border-blue-500"
+                              )}
                             />
                           </div>
                         </div>

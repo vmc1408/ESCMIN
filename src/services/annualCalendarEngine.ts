@@ -16,6 +16,7 @@ import {
 } from '../types/annualCalendar';
 import { fetchAll, saveData, saveBatch, deleteQuery, fetchQuery, fetchById } from '../lib/database';
 import { getClassWeekdays, sanitizeAcademicSettings, normalizeClassWeekdays, normalizeScheduleDate } from '../lib/academicUtils';
+import { isValidDateString } from '../lib/utils';
 import { isItemInUnit } from '../lib/unitService';
 
 export const MONTH_NAMES_BR = [
@@ -77,6 +78,8 @@ export function validateCalendarParameters(params: CalendarGenerationParameters)
   // 2. Data início e fim do ano letivo
   if (!params.start_date || !params.end_date) {
     errors.push('Informe as datas de início e término do ano letivo.');
+  } else if (!isValidDateString(params.start_date) || !isValidDateString(params.end_date)) {
+    errors.push('As datas de início e término do ano letivo devem ser válidas (ano entre 1900 e 2100).');
   } else if (params.start_date > params.end_date) {
     errors.push('A data de início do ano letivo deve ser anterior à data de término.');
   }
@@ -95,6 +98,8 @@ export function validateCalendarParameters(params: CalendarGenerationParameters)
       const p = activePeriods[i];
       if (!p.start_date || !p.end_date) {
         errors.push(`O período "${p.name || i + 1}" possui datas incompletas.`);
+      } else if (!isValidDateString(p.start_date) || !isValidDateString(p.end_date)) {
+        errors.push(`O período "${p.name || i + 1}" possui data inválida (ano entre 1900 e 2100).`);
       } else if (p.start_date > p.end_date) {
         errors.push(`No período "${p.name}", a data inicial é posterior à final.`);
       }
@@ -102,8 +107,10 @@ export function validateCalendarParameters(params: CalendarGenerationParameters)
       // Validar sobreposição entre períodos ativos
       for (let j = i + 1; j < activePeriods.length; j++) {
         const p2 = activePeriods[j];
-        if (p.start_date <= p2.end_date && p.end_date >= p2.start_date) {
-          errors.push(`Existe sobreposição entre os períodos "${p.name}" e "${p2.name}".`);
+        if (isValidDateString(p.start_date) && isValidDateString(p.end_date) && isValidDateString(p2.start_date) && isValidDateString(p2.end_date)) {
+          if (p.start_date <= p2.end_date && p.end_date >= p2.start_date) {
+            errors.push(`Existe sobreposição entre os períodos "${p.name}" e "${p2.name}".`);
+          }
         }
       }
     }
@@ -111,7 +118,9 @@ export function validateCalendarParameters(params: CalendarGenerationParameters)
 
   // 5. Recessos e férias
   for (const r of params.recesses || []) {
-    if (r.start_date && r.end_date && r.start_date > r.end_date) {
+    if ((r.start_date && !isValidDateString(r.start_date)) || (r.end_date && !isValidDateString(r.end_date))) {
+      errors.push(`No recesso/férias "${r.name || 'sem nome'}", existe uma data inválida (ano entre 1900 e 2100).`);
+    } else if (r.start_date && r.end_date && r.start_date > r.end_date) {
       errors.push(`No recesso/férias "${r.name}", a data inicial é posterior à final.`);
     }
   }
@@ -149,7 +158,7 @@ export function generateAnnualCalendarDays(
   // Mapeamento de recessos e férias por data
   const recessMap = new Map<string, RecessInterval>();
   (params.recesses || []).forEach(r => {
-    if (!r.start_date || !r.end_date) return;
+    if (!r.start_date || !r.end_date || !isValidDateString(r.start_date) || !isValidDateString(r.end_date)) return;
     let curr = parseDateSafe(r.start_date);
     const end = parseDateSafe(r.end_date);
     while (curr <= end) {

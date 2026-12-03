@@ -4,7 +4,7 @@ import { financialService } from '../services/financialService';
 import { financialConfigService } from '../services/financialConfigService';
 import { fetchAll, saveData, deleteData, fetchQuery, fetchById } from '../lib/database';
 import { Student, Contribution, Class, FinancialSettings } from '../types';
-import { formatCurrency, cn, safeFormat, parseSafeDate, maskDate, formatDateForDisplay, parseDateToDB, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, detectCourseFromClass, isInstitutionPhoneWhatsapp, isStudentActive, isStudentInClass, getInactiveStudentTag, formatStudentDisplayName, formatRegistrationNumber, registrationNumbersMatch } from '../lib/utils';
+import { formatCurrency, cn, safeFormat, parseSafeDate, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, detectCourseFromClass, isInstitutionPhoneWhatsapp, isStudentActive, isStudentInClass, getInactiveStudentTag, formatStudentDisplayName, formatRegistrationNumber, registrationNumbersMatch } from '../lib/utils';
 import { drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
@@ -1716,8 +1716,8 @@ export function Contributions() {
       return;
     }
 
-    if (!selectedPaymentDate) {
-      setNotification({ type: 'error', message: 'Informe a data do pagamento.' });
+    if (!selectedPaymentDate || !isValidDateString(selectedPaymentDate)) {
+      setNotification({ type: 'error', message: 'Data do pagamento inválida. Informe uma data real com ano de 4 dígitos entre 1900 e 2100.' });
       dateInputRef.current?.focus();
       return;
     }
@@ -2067,6 +2067,12 @@ export function Contributions() {
       return;
     }
 
+    if (!manualDate || !isValidDateString(manualDate)) {
+      setNotification({ type: 'error', message: 'Data do pagamento inválida. Informe uma data real com ano entre 1900 e 2100.' });
+      manualDateRef.current?.focus();
+      return;
+    }
+
     // Limpeza rigorosa do valor monetário
     let clean = manualAmount.replace(/[^\d.,]/g, '');
     if (clean.includes(',')) {
@@ -2176,6 +2182,10 @@ export function Contributions() {
     if (!selectedStudent || !abonoModal || abonoModal.periods.length === 0) return;
     if (!abonoModal.reason.trim()) {
       setNotification({ type: 'error', message: 'Por favor, informe uma breve justificativa para o abono.' });
+      return;
+    }
+    if (!abonoModal.date || !isValidDateString(abonoModal.date)) {
+      setNotification({ type: 'error', message: 'Data da concessão do abono inválida. Informe uma data real com ano entre 1900 e 2100.' });
       return;
     }
 
@@ -4325,27 +4335,41 @@ export function Contributions() {
                       <span className="inline-block w-2.5 h-2.5 bg-amber-400 rounded-xs" title="Campo obrigatório"></span>
                       <span>:</span>
                     </label>
-                    <input
-                      ref={dateInputRef}
-                      type="date"
-                      disabled={!selectedStudent || !isFormUnlocked}
-                      value={selectedPaymentDate}
-                      title="Selecione a data em que o pagamento foi realizado"
-                      onChange={(e) => setSelectedPaymentDate(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (!isFormUnlocked) return;
-                          if (amountInputRef.current && !amountInputRef.current.disabled) {
-                            focusField(amountInputRef.current, true);
-                          } else {
-                            focusField(methodSelectRef.current);
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <input
+                        ref={dateInputRef}
+                        type="date"
+                        min={DATE_INPUT_MIN}
+                        max={DATE_INPUT_MAX}
+                        disabled={!selectedStudent || !isFormUnlocked}
+                        value={selectedPaymentDate}
+                        title="Selecione a data em que o pagamento foi realizado"
+                        onChange={(e) => setSelectedPaymentDate(sanitizeDateInput(e.target.value, selectedPaymentDate))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (!isFormUnlocked) return;
+                            if (amountInputRef.current && !amountInputRef.current.disabled) {
+                              focusField(amountInputRef.current, true);
+                            } else {
+                              focusField(methodSelectRef.current);
+                            }
                           }
-                        }
-                      }}
-                      className="h-8.5 px-3 bg-white border border-slate-300 rounded-md text-xs font-bold text-slate-800 w-44 focus:outline-none focus:border-cyan-600 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
-                    />
+                        }}
+                        className={cn(
+                          "h-8.5 px-3 bg-white border rounded-md text-xs font-bold text-slate-800 w-44 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed",
+                          selectedPaymentDate && !isValidDateString(selectedPaymentDate)
+                            ? "border-rose-500 bg-rose-50/40 text-rose-800 focus:border-rose-600"
+                            : "border-slate-300 focus:border-cyan-600"
+                        )}
+                      />
+                      {selectedPaymentDate && !isValidDateString(selectedPaymentDate) && (
+                        <span className="text-[11px] font-bold text-rose-600">
+                          Data inválida (ano 1900–2100)
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Valor & Quadro de Informações */}
@@ -5453,13 +5477,20 @@ export function Contributions() {
 
                 {/* Data do Pagamento */}
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Data do Pagamento</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Data do Pagamento</label>
+                    {manualDate && !isValidDateString(manualDate) && (
+                      <span className="text-[10px] font-bold text-rose-600">Data inválida (1900–2100)</span>
+                    )}
+                  </div>
                   <input 
                     ref={manualDateRef}
                     type="date"
+                    min={DATE_INPUT_MIN}
+                    max={DATE_INPUT_MAX}
                     value={manualDate}
                     title="Selecione a data do pagamento"
-                    onChange={(e) => setManualDate(e.target.value)}
+                    onChange={(e) => setManualDate(sanitizeDateInput(e.target.value, manualDate))}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -5467,7 +5498,12 @@ export function Contributions() {
                         focusField(manualObsRef.current, true);
                       }
                     }}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 px-3.5 text-sm font-bold text-[#00174b] focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all h-[46px]"
+                    className={cn(
+                      "w-full border rounded-xl py-2.5 px-3.5 text-sm font-bold text-[#00174b] focus:bg-white focus:ring-2 transition-all h-[46px]",
+                      manualDate && !isValidDateString(manualDate)
+                        ? "bg-rose-50/40 border-rose-500 focus:ring-rose-500"
+                        : "bg-slate-50 border-slate-200 focus:ring-blue-500"
+                    )}
                   />
                 </div>
               </div>
@@ -5596,15 +5632,27 @@ export function Contributions() {
 
               {/* Data da Concessão */}
               <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block">
-                  Data da Concessão do Abono
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block">
+                    Data da Concessão do Abono
+                  </label>
+                  {abonoModal.date && !isValidDateString(abonoModal.date) && (
+                    <span className="text-[10px] font-bold text-rose-600">Data inválida (1900–2100)</span>
+                  )}
+                </div>
                 <input 
                   type="date"
+                  min={DATE_INPUT_MIN}
+                  max={DATE_INPUT_MAX}
                   value={abonoModal.date}
                   title="Selecione a data da concessão do abono"
-                  onChange={(e) => setAbonoModal(prev => prev ? { ...prev, date: e.target.value } : null)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs font-bold text-[#00174b] focus:bg-white focus:ring-2 focus:ring-blue-500 transition-all"
+                  onChange={(e) => setAbonoModal(prev => prev ? { ...prev, date: sanitizeDateInput(e.target.value, prev.date) } : null)}
+                  className={cn(
+                    "w-full border rounded-xl py-2 px-3 text-xs font-bold text-[#00174b] focus:bg-white focus:ring-2 transition-all",
+                    abonoModal.date && !isValidDateString(abonoModal.date)
+                      ? "bg-rose-50/40 border-rose-500 focus:ring-rose-500"
+                      : "bg-slate-50 border-slate-200 focus:ring-blue-500"
+                  )}
                 />
               </div>
 

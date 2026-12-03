@@ -10,7 +10,7 @@ import {
   X
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { cn, formatDateForDisplay, parseDateToDB, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
+import { cn, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
@@ -851,6 +851,11 @@ export function Documents() {
     const student = scopedStudents.find(s => s.id === formData.student_id);
     if (!student) {
       showToast('error', 'Estudante não encontrado ou pertence a outro polo/unidade.');
+      return;
+    }
+
+    if (!formData.issuance_date || !isValidDateString(formData.issuance_date)) {
+      showToast('error', 'Data de emissão inválida. Informe uma data real com ano entre 1900 e 2100.');
       return;
     }
 
@@ -1803,14 +1808,26 @@ export function Documents() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest pl-0.5">Data de Emissão do Documento</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest pl-0.5">Data de Emissão do Documento</label>
+                      {formData.issuance_date && !isValidDateString(formData.issuance_date) && (
+                        <span className="text-[9px] font-bold text-rose-600">Data inválida (1900–2100)</span>
+                      )}
+                    </div>
                     <input 
                       required
                       type="date"
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={formData.issuance_date}
-                      onChange={e => setFormData({...formData, issuance_date: e.target.value})}
+                      onChange={e => setFormData({...formData, issuance_date: sanitizeDateInput(e.target.value, formData.issuance_date)})}
                       title="Definir data oficial de emissão impressa no certificado"
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-250 rounded-lg text-xs font-bold uppercase focus:outline-none focus:border-slate-800"
+                      className={cn(
+                        "w-full px-3 py-2 border rounded-lg text-xs font-bold uppercase focus:outline-none",
+                        formData.issuance_date && !isValidDateString(formData.issuance_date)
+                          ? "bg-rose-50/40 border-rose-500 focus:border-rose-600"
+                          : "bg-slate-50 border-slate-250 focus:border-slate-800"
+                      )}
                     />
                   </div>
                 </div>

@@ -14,45 +14,126 @@ export function formatCurrency(value: number) {
   }).format(value);
 }
 
+export const DATE_INPUT_MIN = '1900-01-01';
+export const DATE_INPUT_MAX = '2100-12-31';
+export const HISTORICAL_DATE_INPUT_MIN = '1500-01-01';
+
+/**
+ * Validates that a date string (YYYY-MM-DD or DD/MM/YYYY, with optional ISO T suffix)
+ * represents a real calendar date with a 4-digit year within allowed bounds.
+ */
+export function isValidDateString(
+  dateStr: string | null | undefined,
+  options?: { minYear?: number; maxYear?: number }
+): boolean {
+  if (!dateStr || typeof dateStr !== 'string') return false;
+  const trimmed = dateStr.trim();
+  if (!trimmed) return false;
+
+  const minYear = options?.minYear ?? 1900;
+  const maxYear = options?.maxYear ?? 2100;
+
+  let clean = trimmed;
+  if (trimmed.includes('T')) {
+    const isoPrefixMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
+    if (!isoPrefixMatch) return false;
+    clean = isoPrefixMatch[1];
+  }
+
+  let year: number;
+  let month: number;
+  let day: number;
+
+  const ymdMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymdMatch) {
+    year = parseInt(ymdMatch[1], 10);
+    month = parseInt(ymdMatch[2], 10);
+    day = parseInt(ymdMatch[3], 10);
+  } else {
+    const dmyMatch = clean.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!dmyMatch) return false;
+    day = parseInt(dmyMatch[1], 10);
+    month = parseInt(dmyMatch[2], 10);
+    year = parseInt(dmyMatch[3], 10);
+  }
+
+  if (year < minYear || year > maxYear) return false;
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > 31) return false;
+
+  const d = new Date(year, month - 1, day);
+  return (
+    !isNaN(d.getTime()) &&
+    d.getFullYear() === year &&
+    d.getMonth() === month - 1 &&
+    d.getDate() === day
+  );
+}
+
+/**
+ * Prevents HTML5 <input type="date"> from storing >4-digit years (e.g. 275760)
+ * while still allowing incremental 4-digit year typing (e.g. "0002" -> "2026").
+ */
+export function sanitizeDateInput(value: string, prevValue: string = ''): string {
+  if (!value) return '';
+  const trimmed = value.trim();
+  const match = trimmed.match(/^(\d+)-(\d{2})-(\d{2})$/);
+  if (match && match[1].length > 4) {
+    if (prevValue && /^\d{4}-\d{2}-\d{2}$/.test(prevValue)) {
+      return prevValue;
+    }
+    return `${match[1].slice(0, 4)}-${match[2]}-${match[3]}`;
+  }
+  return value;
+}
+
 export function formatDate(date: string | Date | null | undefined) {
   if (!date) return '---';
   if (typeof date === 'string') {
-    const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const trimmed = date.trim();
+    if (/^\d{5,}-/.test(trimmed)) return '---';
+    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (match) {
       const year = parseInt(match[1], 10);
       const month = parseInt(match[2], 10);
       const day = parseInt(match[3], 10);
+      if (year < 1500 || year > 2100) return '---';
       const d = new Date(year, month - 1, day);
-      if (!isNaN(d.getTime())) {
+      if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
         return new Intl.DateTimeFormat('pt-BR').format(d);
       }
+      return '---';
     }
   }
   const d = new Date(date);
-  if (isNaN(d.getTime())) return '---';
+  if (isNaN(d.getTime()) || d.getFullYear() < 1500 || d.getFullYear() > 2100) return '---';
   return new Intl.DateTimeFormat('pt-BR').format(d);
 }
 
 export function safeFormat(date: string | Date | null | undefined, formatStr: string, fallback: string = '---') {
   if (!date) return fallback;
   if (typeof date === 'string') {
-    const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const trimmed = date.trim();
+    if (/^\d{5,}-/.test(trimmed)) return fallback;
+    const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (match) {
       const year = parseInt(match[1], 10);
       const month = parseInt(match[2], 10);
       const day = parseInt(match[3], 10);
+      if (year < 1500 || year > 2100) return fallback;
       const d = new Date(year, month - 1, day);
-      if (!isNaN(d.getTime())) {
+      if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
         try {
           return format(d, formatStr);
         } catch (e) {
           return fallback;
         }
       }
+      return fallback;
     }
   }
   const d = new Date(date);
-  if (isNaN(d.getTime())) return fallback;
+  if (isNaN(d.getTime()) || d.getFullYear() < 1500 || d.getFullYear() > 2100) return fallback;
   try {
     return format(d, formatStr);
   } catch (e) {
@@ -64,24 +145,33 @@ export function parseSafeDate(dateValue: any): Date {
   if (!dateValue) return new Date();
   
   if (dateValue instanceof Date) {
-    return isNaN(dateValue.getTime()) ? new Date() : dateValue;
+    if (isNaN(dateValue.getTime()) || dateValue.getFullYear() < 1500 || dateValue.getFullYear() > 2100) {
+      return new Date();
+    }
+    return dateValue;
   }
   
   const dateStr = String(dateValue).trim();
   
+  // Reject >4-digit years explicitly
+  if (/^\d{5,}-/.test(dateStr)) {
+    return new Date();
+  }
+
   // Try YYYY-MM-DD pure date first to avoid UTC shifts
   const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (match) {
     const year = parseInt(match[1], 10);
     const month = parseInt(match[2], 10);
     const day = parseInt(match[3], 10);
-    const d = new Date(year, month - 1, day);
-    if (!isNaN(d.getTime())) return d;
+    if (year >= 1500 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const d = new Date(year, month - 1, day);
+      if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+        return d;
+      }
+    }
+    return new Date();
   }
-  
-  // Try ISO or YYYY-MM-DD
-  let d = new Date(dateStr);
-  if (!isNaN(d.getTime())) return d;
   
   // Try DD/MM/YYYY
   if (dateStr.includes('/')) {
@@ -89,17 +179,31 @@ export function parseSafeDate(dateValue: any): Date {
     if (parts.length === 3) {
       const day = parseInt(parts[0], 10);
       const month = parseInt(parts[1], 10) - 1;
-      const year = parts[2].length === 2 ? 2000 + parseInt(parts[2], 10) : parseInt(parts[2], 10);
-      d = new Date(year, month, day, 12, 0, 0);
-      if (!isNaN(d.getTime())) return d;
+      const yearRaw = parts[2].trim();
+      if (yearRaw.length === 2 || yearRaw.length === 4) {
+        const year = yearRaw.length === 2 ? 2000 + parseInt(yearRaw, 10) : parseInt(yearRaw, 10);
+        if (year >= 1500 && year <= 2100) {
+          const d = new Date(year, month, day, 12, 0, 0);
+          if (!isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month && d.getDate() === day) {
+            return d;
+          }
+        }
+      }
     }
+    return new Date();
   }
+
+  // Try ISO string or standard Date format with strict year bounds
+  let d = new Date(dateStr);
+  if (!isNaN(d.getTime()) && d.getFullYear() >= 1500 && d.getFullYear() <= 2100) return d;
 
   // Excel numeric date
   const num = Number(dateValue);
-  if (!isNaN(num) && num > 30000) {
+  if (!isNaN(num) && num > 30000 && num < 110000) {
     const excelDate = new Date(Math.round((num - 25569) * 86400 * 1000));
-    if (!isNaN(excelDate.getTime())) return excelDate;
+    if (!isNaN(excelDate.getTime()) && excelDate.getFullYear() >= 1500 && excelDate.getFullYear() <= 2100) {
+      return excelDate;
+    }
   }
   
   return new Date();
@@ -170,10 +274,9 @@ export function formatDateForDisplay(dateStr: string | undefined | null): string
   if (!dateStr) return '';
   
   // Handle ISO string by taking only the date part
-  const pureDate = dateStr.includes('T') ? dateStr.split('T')[0] : dateStr;
+  const pureDate = dateStr.includes('T') ? dateStr.split('T')[0].trim() : dateStr.trim();
   
   if (pureDate.includes('/')) {
-    // Check if it's already DD/MM/YYYY
     const parts = pureDate.split('/');
     if (parts.length === 3 && parts[0].length <= 2) return pureDate;
     return pureDate;
@@ -182,8 +285,14 @@ export function formatDateForDisplay(dateStr: string | undefined | null): string
   const parts = pureDate.split('-');
   if (parts.length === 3) {
     const [year, month, day] = parts;
-    if (year.length === 4) return `${day}/${month}/${year}`;
-    if (day.length === 4) return `${year}/${month}/${day}`; // Handles some weird cases
+    if (year.length === 4) {
+      const yrNum = parseInt(year, 10);
+      if (yrNum >= 1500 && yrNum <= 2100) {
+        return `${day}/${month}/${year}`;
+      }
+      return '';
+    }
+    if (day.length === 4) return `${year}/${month}/${day}`;
   }
   return pureDate;
 }
@@ -228,7 +337,12 @@ export function calculateAge(birthDate: string | Date | null | undefined): numbe
     return null;
   }
 
-  if (isNaN(year) || isNaN(month) || isNaN(day)) return null;
+  if (isNaN(year) || isNaN(month) || isNaN(day) || year < 1900 || year > 2100) return null;
+
+  const checkDate = new Date(year, month, day);
+  if (checkDate.getFullYear() !== year || checkDate.getMonth() !== month || checkDate.getDate() !== day) {
+    return null;
+  }
 
   const today = new Date();
   const currentYear = today.getFullYear();
@@ -289,33 +403,55 @@ export function isBirthdayToday(birthDate: string | Date | null | undefined): bo
   return today.getMonth() === month && today.getDate() === day;
 }
 
-export function parseDateToDB(dateStr: string | undefined | null): string | null {
-  if (!dateStr) return null;
-  // If already YYYY-MM-DD
-  if (dateStr.includes('-') && !dateStr.includes('/')) {
-    const parts = dateStr.split('-');
-    if (parts[0].length === 4) return dateStr;
+export function parseDateToDB(
+  dateStr: string | undefined | null,
+  options?: { minYear?: number; maxYear?: number }
+): string | null {
+  if (!dateStr || typeof dateStr !== 'string') return null;
+  const trimmed = dateStr.trim();
+  if (!trimmed) return null;
+
+  // Strip ISO timestamp only if prefix is a valid 4-digit year date
+  let clean = trimmed;
+  if (trimmed.includes('T')) {
+    const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})T/);
+    if (!isoPrefix) return null;
+    clean = isoPrefix[1];
   }
-  
-  const digits = dateStr.replace(/\D/g, '');
-  if (digits.length === 8) {
+
+  // Case 1: YYYY-MM-DD
+  if (clean.includes('-') && !clean.includes('/')) {
+    const parts = clean.split('-');
+    if (parts.length === 3 && parts[0].length === 4) {
+      const normalized = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      return isValidDateString(normalized, options) ? normalized : null;
+    }
+    return null;
+  }
+
+  // Case 2: DD/MM/YYYY
+  if (clean.includes('/')) {
+    const parts = clean.split('/');
+    if (parts.length === 3) {
+      const [day, month, year] = parts.map(p => p.trim());
+      if (day.length >= 1 && day.length <= 2 && month.length >= 1 && month.length <= 2 && year.length === 4) {
+        const normalized = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+        return isValidDateString(normalized, options) ? normalized : null;
+      }
+    }
+    return null;
+  }
+
+  // Case 3: Pure 8-digit DDMMYYYY
+  const digits = clean.replace(/\D/g, '');
+  if (digits.length === 8 && digits === clean) {
     const day = digits.substring(0, 2);
     const month = digits.substring(2, 4);
     const year = digits.substring(4, 8);
-    return `${year}-${month}-${day}`;
+    const normalized = `${year}-${month}-${day}`;
+    return isValidDateString(normalized, options) ? normalized : null;
   }
-  
-  // Fallback for partial dates or things that look like DD/MM/YYYY
-  if (dateStr.includes('/')) {
-    const parts = dateStr.split('/');
-    if (parts.length === 3) {
-      const [day, month, year] = parts;
-      if (day.length === 2 && month.length === 2 && year.length === 4) {
-        return `${year}-${month}-${day}`;
-      }
-    }
-  }
-  
+
   return null;
 }
 

@@ -13,7 +13,7 @@ import {
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, fetchQuery, saveData as saveRecord, deleteData as deleteRecord } from '../lib/database';
 import { Assessment, Class, Subject, Teacher } from '../types';
-import { cn, formatSubjectDisplayName, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory } from '../lib/utils';
+import { cn, formatSubjectDisplayName, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { getAvailablePeriodsForSubject } from '../lib/academicUtils';
 import { useAuth } from '../contexts/AuthContext';
@@ -172,6 +172,14 @@ export const Assessments: React.FC = () => {
       setNotification({
         type: 'error',
         message: 'Por favor, preencha todos os campos obrigatórios (*).'
+      });
+      return;
+    }
+
+    if (!isValidDateString(formData.date)) {
+      setNotification({
+        type: 'error',
+        message: 'Data da realização inválida. Informe uma data real com ano entre 1900 e 2100.'
       });
       return;
     }
@@ -855,14 +863,26 @@ export const Assessments: React.FC = () => {
 
                   {/* Date Picker */}
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700 pl-0.5">Data da Realização *</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-slate-700 pl-0.5">Data da Realização *</label>
+                      {formData.date && !isValidDateString(formData.date) && (
+                        <span className="text-[10px] font-bold text-rose-600">Data inválida (1900–2100)</span>
+                      )}
+                    </div>
                     <input 
                       type="date"
                       required
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
                       value={formData.date || ''}
-                      onChange={e => setFormData({...formData, date: e.target.value})}
+                      onChange={e => setFormData({...formData, date: sanitizeDateInput(e.target.value, formData.date)})}
                       title="Data prevista ou realizada da avaliação"
-                      className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-700 font-medium focus:ring-2 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all outline-none"
+                      className={cn(
+                        "w-full px-3 py-2 border rounded-lg text-sm text-slate-700 font-medium focus:ring-2 transition-all outline-none",
+                        formData.date && !isValidDateString(formData.date)
+                          ? "bg-rose-50/40 border-rose-500 focus:ring-rose-500/10 focus:border-rose-600"
+                          : "bg-slate-50 focus:bg-white border-slate-200 focus:ring-indigo-500/10 focus:border-indigo-500"
+                      )}
                     />
                   </div>
 

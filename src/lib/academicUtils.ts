@@ -1,4 +1,5 @@
 import { AcademicParameters, Subject } from '../types';
+import { isValidDateString, parseDateToDB } from './utils';
 
 export const WEEKDAY_MAP: Record<string, number> = {
   'domingo': 0, 'dom': 0, '0': 0,
@@ -584,21 +585,10 @@ export function calculateAttendanceMetrics(params: {
 export function normalizeScheduleDate(dateStr: any): string {
   if (!dateStr) return '';
   const str = String(dateStr).trim();
-  if (str.includes('T')) return str.split('T')[0];
-  if (str.includes('-') && !str.includes('/')) {
-    const parts = str.split('-');
-    if (parts[0].length === 4) return str;
-  }
-  if (str.includes('/')) {
-    const parts = str.split('/');
-    if (parts.length === 3) {
-      const [d, m, y] = parts;
-      if (d.length <= 2 && m.length <= 2 && y.length === 4) {
-        return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-      }
-    }
-  }
-  return str;
+  const parsed = parseDateToDB(str);
+  if (parsed) return parsed;
+  if (isValidDateString(str)) return str.split('T')[0];
+  return '';
 }
 
 /**
