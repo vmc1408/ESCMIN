@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Printer, FileDown, X, FileSpreadsheet, ClipboardList, CheckSquare } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -45,7 +46,6 @@ export interface AssessmentGradeSheetModalProps {
 type SheetMode = 'single' | 'consolidated';
 type FillMode = 'blank' | 'filled';
 
-// 18 linhas por folha garante altura confortável (~7,5 mm) para preenchimento manual à caneta sem estourar A4
 const ROWS_PER_PAGE = 18;
 const DEFAULT_CONSOLIDATED_BLANK_SLOTS = ['1ª Av.', '2ª Av.', '3ª Av.', '4ª Av.'];
 
@@ -128,7 +128,7 @@ const getCompactColumnLabel = (assessment: Assessment, index: number): string =>
 };
 
 const resolveUnitName = (cls: Class | null, units?: Unit[]): string => {
-  if (!cls) return '---';
+  if (!cls) return 'Matriz';
   const rawUnit = (cls.unit_id || (cls as any).polo || '').trim();
   if (!rawUnit) return 'Matriz';
   if (units && units.length > 0) {
@@ -176,10 +176,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     academicParams?.recovery_grade !== undefined && academicParams?.recovery_grade !== null
       ? academicParams.recovery_grade
       : 4.0;
-  const maxAbsencePct = academicParams?.absence_limit_percentage ?? 40;
-  const minPresencePct = Math.max(0, 100 - maxAbsencePct);
 
-  // Sync defaults whenever modal opens
   useEffect(() => {
     if (!isOpen) return;
     setFeedbackMsg(null);
@@ -211,7 +208,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     [classes, selectedClassId]
   );
 
-  // Subjects available for the selected class respecting teacherScope
   const availableSubjects = useMemo(() => {
     const base = selectedClass ? getClassSubjects(selectedClass, subjects) : subjects.filter(isSubjectActive);
 
@@ -235,7 +231,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     return base;
   }, [selectedClass, subjects, teacherScope]);
 
-  // Keep selectedSubjectId valid when class changes
   useEffect(() => {
     if (!isOpen) return;
     if (availableSubjects.length === 0) {
@@ -252,7 +247,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     [subjects, selectedSubjectId]
   );
 
-  // Assessments matching selected Class + Subject + Year (fallback to all matching Class + Subject)
   const classSubjectAssessments = useMemo(() => {
     if (!selectedClassId || !selectedSubjectId) return [];
     const matching = assessments.filter(
@@ -269,7 +263,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     });
   }, [assessments, selectedClassId, selectedSubjectId, classes, selectedYear]);
 
-  // Keep selectedAssessmentId valid
   useEffect(() => {
     if (!isOpen) return;
     if (classSubjectAssessments.length === 0) {
@@ -296,13 +289,11 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     return teacherObj?.name || 'Não definido';
   }, [teachers, selectedSubject]);
 
-  // Relevant assessments in the current view
   const targetAssessments = useMemo(() => {
     if (sheetMode === 'consolidated') return classSubjectAssessments;
     return activeAssessment ? [activeAssessment] : [];
   }, [sheetMode, classSubjectAssessments, activeAssessment]);
 
-  // Map grades cleanly per student_id -> assessment_id -> grade object
   const gradeLookup = useMemo(() => {
     const map = new Map<string, Map<string, any>>();
     if (!selectedClassId || !selectedSubjectId || targetAssessments.length === 0) return map;
@@ -322,7 +313,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     return map;
   }, [grades, selectedClassId, selectedSubjectId, targetAssessments]);
 
-  // Also lookup 'Resultado Final' if recorded
   const finalResultLookup = useMemo(() => {
     const map = new Map<string, any>();
     if (!selectedClassId || !selectedSubjectId) return map;
@@ -334,7 +324,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     return map;
   }, [grades, selectedClassId, selectedSubjectId]);
 
-  // Student roster: active students only for Blank mode; active + historically graded for Filled mode
   const sheetStudents = useMemo(() => {
     if (!selectedClassId) return [];
     if (fillMode === 'blank') {
@@ -381,7 +370,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
       if (num !== null) values.push(num);
     });
     if (values.length === 0) return null;
-    // Matches Grades.tsx calculation: divides sum by total registered assessments when complete, or available values if partial
     const divisor =
       values.length === classSubjectAssessments.length ? classSubjectAssessments.length : values.length;
     return values.reduce((acc, v) => acc + v, 0) / divisor;
@@ -410,7 +398,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     return 'Reprovado';
   };
 
-  // Consolidated columns: real assessments when present, or 4 standard blank slots when none registered yet
   const consolidatedCols = useMemo(() => {
     if (classSubjectAssessments.length > 0) {
       return classSubjectAssessments.map((a, i) => ({
@@ -428,7 +415,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     }));
   }, [classSubjectAssessments]);
 
-  // Statistics for the summary strip (strictly consistent between preview, HTML print, and PDF)
   const reportStats = useMemo(() => {
     let launched = 0;
     let sum = 0;
@@ -478,17 +464,11 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
 
   const classCodePrefix = selectedClass?.code ? `${selectedClass.code} — ` : '';
   const classDisplay = selectedClass ? `${classCodePrefix}${selectedClass.name}` : 'Turma não selecionada';
-  const courseDisplay = selectedClass?.course || 'Curso Regular';
   const unitDisplay = resolveUnitName(selectedClass, units);
-  const scheduleDisplay = [
+  const scheduleParts = [
     selectedClass?.room ? `Sala ${selectedClass.room}` : '',
-    selectedClass?.period || '',
-    Array.isArray(selectedClass?.days_of_week) && selectedClass.days_of_week.length > 0
-      ? selectedClass.days_of_week.join(', ')
-      : ''
-  ]
-    .filter(Boolean)
-    .join(' · ') || '---';
+    selectedClass?.period || ''
+  ].filter(Boolean);
 
   const subjectDisplay = selectedSubject
     ? formatSubjectDisplayName(selectedSubject, selectedClass || undefined)
@@ -498,46 +478,31 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     sheetMode === 'consolidated'
       ? fillMode === 'blank'
         ? 'PAUTA DA DISCIPLINA PARA LANÇAMENTO DE NOTAS'
-        : 'RELATÓRIO CONSOLIDADO DE NOTAS DA DISCIPLINA'
+        : 'RELATÓRIO CONSOLIDADO DE NOTAS'
       : fillMode === 'blank'
-        ? 'FICHA PARA LANÇAMENTO DE NOTAS POR ESCRITO'
+        ? 'PAUTA PARA LANÇAMENTO DE NOTAS'
         : 'RELATÓRIO DE NOTAS DA AVALIAÇÃO';
 
-  const filterSummaryText =
+  // Top quiet line only shows Unit / Room / Period (no repetition of Turma/Disciplina below)
+  const filterSummaryText = [unitDisplay, ...scheduleParts].filter(Boolean).join(' · ');
+
+  const assessmentSummaryValue =
     sheetMode === 'single'
-      ? `${unitDisplay} • ${classDisplay} • ${subjectDisplay}${activeAssessment ? ` • ${activeAssessment.period}` : ''}`
-      : `${unitDisplay} • ${classDisplay} • ${subjectDisplay} • ANO ${selectedYear}`;
+      ? activeAssessment
+        ? `${activeAssessment.period} — ${activeAssessment.title} (${formatDateBR(activeAssessment.date)} · Máx.: ${formatGradeValue(activeAssessment.weight) || '10'})`
+        : '_______________________ (Data: ___/___/_____ · Máx.: ____)'
+      : `Ano Letivo ${selectedYear} (${consolidatedCols.length} avaliações)`;
+
+  const descriptionDisplay =
+    sheetMode === 'single' && activeAssessment?.description?.trim()
+      ? activeAssessment.description.trim()
+      : '';
 
   const scaleLabel = activeAssessment?.weight ? `0 a ${formatGradeValue(activeAssessment.weight)}` : '0 a 10';
   const criteriaSummaryText =
     fillMode === 'blank'
-      ? `CRITÉRIOS: ESCALA ${scaleLabel}  •  MÍN. APROVAÇÃO: ${formatGradeValue(minApprovalGrade)}  •  RECUPERAÇÃO: ${formatGradeValue(minRecoveryGrade)}  •  FREQ. MÍN.: ${minPresencePct}%  •  PREENCHER À CANETA E ENTREGAR À SECRETARIA`
-      : `RESUMO: ALUNOS ${reportStats.totalStudents}  •  LANÇADOS: ${reportStats.launched}/${reportStats.totalStudents}  •  MÉDIA DA TURMA: ${reportStats.avgClass}  •  APROV.: ${reportStats.approved}  •  REC.: ${reportStats.recovery}  •  REPROV.: ${reportStats.failed}`;
-
-  const assessmentDisplay =
-    sheetMode === 'single'
-      ? activeAssessment?.title || '________________________________________'
-      : `${classSubjectAssessments.length > 0 ? classSubjectAssessments.length : consolidatedCols.length} Avaliações (${selectedYear})`;
-
-  const periodDisplay =
-    sheetMode === 'single'
-      ? activeAssessment?.period || '__________________'
-      : `Ano Letivo ${selectedYear}`;
-
-  const dateWeightDisplay =
-    sheetMode === 'single'
-      ? activeAssessment
-        ? `${formatDateBR(activeAssessment.date)} · Valor Máx.: ${formatGradeValue(activeAssessment.weight) || '10'}`
-        : '____/____/________ · Valor Máx.: _____'
-      : `Mín. Aprov.: ${formatGradeValue(minApprovalGrade)} · Rec.: ${formatGradeValue(minRecoveryGrade)}`;
-
-  const descriptionDisplay =
-    sheetMode === 'single'
-      ? activeAssessment?.description?.trim() ||
-        (fillMode === 'blank'
-          ? 'Modalidade: ( ) Prova   ( ) Trabalho   ( ) Seminário   ( ) Participação   —   Obs./Conteúdo: _________________________________________'
-          : '')
-      : '';
+      ? `ESCALA: ${scaleLabel}  •  APROVAÇÃO: ≥ ${formatGradeValue(minApprovalGrade)}  •  RECUPERAÇÃO: ≥ ${formatGradeValue(minRecoveryGrade)}  •  ENTREGAR ASSINADO À SECRETARIA`
+      : `ALUNOS: ${reportStats.totalStudents}  •  LANÇADOS: ${reportStats.launched}/${reportStats.totalStudents}  •  MÉDIA: ${reportStats.avgClass}  •  APROV.: ${reportStats.approved}  •  REC.: ${reportStats.recovery}  •  REPROV.: ${reportStats.failed}`;
 
   const getStatusBadgeStyle = (status: string): string => {
     const low = status.toLowerCase();
@@ -598,7 +563,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
       for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
         if (pageIdx > 0) doc.addPage();
 
-        // Institutional header
         if (logoData) {
           doc.addImage(logoData, 'PNG', margin, margin, 16, 16);
         }
@@ -620,73 +584,83 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
         doc.setLineWidth(0.5);
         doc.line(margin, margin + 18, pageWidth - margin, margin + 18);
 
-        // Document title
+        // Document title + quiet unit/emission line
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.setTextColor(15, 23, 42);
-        doc.text(docTitle, pageWidth / 2, margin + 24, { align: 'center' });
+        doc.text(docTitle, pageWidth / 2, margin + 23.5, { align: 'center' });
 
-        // Context metadata box (3 structured rows identical in blank and filled)
-        const boxY = margin + 27;
+        doc.setFontSize(6.8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(filterSummaryText.toUpperCase(), margin, margin + 27.5);
+        doc.text(`EMISSÃO: ${new Date().toLocaleDateString('pt-BR')}`, pageWidth - margin, margin + 27.5, { align: 'right' });
+
+        // Clean 2-column Metadata Box (zero repetition, dynamic collision-free height)
+        const boxY = margin + 29.5;
+        const innerW = pageWidth - margin * 2 - 6;
+        const c1 = margin + 3;
+        const c2 = margin + 3 + innerW * 0.50;
+        const col1ValMaxW = innerW * 0.48 - 19;
+        const col2ValMaxW = innerW * 0.50 - 22;
+        const lineStep = 3.4;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        const wrappedClass = doc.splitTextToSize(classDisplay.toUpperCase(), col1ValMaxW);
+        const wrappedTeacher = doc.splitTextToSize(teacherName.toUpperCase(), col2ValMaxW);
+        const row1Lines = Math.max(wrappedClass.length, wrappedTeacher.length);
+
+        const wrappedSubject = doc.splitTextToSize(subjectDisplay.toUpperCase(), col1ValMaxW);
+        const wrappedAssess = doc.splitTextToSize(assessmentSummaryValue.toUpperCase(), col2ValMaxW);
+        const row2Lines = Math.max(wrappedSubject.length, wrappedAssess.length);
+
         const hasDescRow = Boolean(descriptionDisplay);
-        const boxH = hasDescRow ? 24 : 19;
+        const wrappedDesc = hasDescRow
+          ? doc.splitTextToSize(descriptionDisplay.toUpperCase(), innerW - 19)
+          : [];
+        const descLines = wrappedDesc.length;
+
+        const row1Y = boxY + 4.5;
+        const row2Y = row1Y + row1Lines * lineStep + 2.2;
+        const descY = row2Y + row2Lines * lineStep + 2.2;
+        const boxH = hasDescRow
+          ? (descY - boxY) + descLines * lineStep + 1.5
+          : (row2Y - boxY) + row2Lines * lineStep + 1.5;
+
         doc.setFillColor(248, 250, 252);
         doc.setDrawColor(203, 213, 225);
         doc.setLineWidth(0.25);
         doc.rect(margin, boxY, pageWidth - margin * 2, boxH, 'FD');
 
-        const innerW = pageWidth - margin * 2 - 6;
-        const c1 = margin + 3;
-        const c2 = margin + 3 + innerW * 0.36;
-        const c3 = margin + 3 + innerW * 0.70;
-
-        // Row 1: Polo/Unidade, Curso, Sala/Horário
-        doc.setFontSize(6.8);
+        // Row 1: Turma | Professor(a)
+        doc.setFontSize(7);
         doc.setTextColor(100, 116, 139);
-        doc.setFont('helvetica', 'bold');
-        doc.text('UNIDADE / POLO:', c1, boxY + 4.2);
-        doc.text('CURSO:', c2, boxY + 4.2);
-        doc.text('SALA / TURNO:', c3, boxY + 4.2);
+        doc.text('TURMA:', c1, row1Y);
+        doc.text('PROFESSOR(A):', c2, row1Y);
 
         doc.setFontSize(7.5);
         doc.setTextColor(15, 23, 42);
-        doc.text(unitDisplay.toUpperCase().slice(0, 24), c1 + 23, boxY + 4.2);
-        doc.text(courseDisplay.toUpperCase().slice(0, 28), c2 + 11, boxY + 4.2);
-        doc.text(scheduleDisplay.toUpperCase().slice(0, 28), c3 + 20, boxY + 4.2);
+        doc.text(wrappedClass, c1 + 12, row1Y);
+        doc.text(wrappedTeacher, c2 + 22, row1Y);
 
-        // Row 2: Turma, Disciplina, Professor(a)
-        doc.setFontSize(6.8);
+        // Row 2: Disciplina | Avaliação / Referência
+        doc.setFontSize(7);
         doc.setTextColor(100, 116, 139);
-        doc.text('TURMA:', c1, boxY + 10);
-        doc.text('DISCIPLINA:', c2, boxY + 10);
-        doc.text('PROFESSOR(A):', c3, boxY + 10);
+        doc.text('DISCIPLINA:', c1, row2Y);
+        doc.text(sheetMode === 'single' ? 'AVALIAÇÃO:' : 'REFERÊNCIA:', c2, row2Y);
 
         doc.setFontSize(7.5);
         doc.setTextColor(15, 23, 42);
-        doc.text(classDisplay.toUpperCase().slice(0, 30), c1 + 11, boxY + 10);
-        doc.text(subjectDisplay.toUpperCase().slice(0, 30), c2 + 16, boxY + 10);
-        doc.text(teacherName.toUpperCase().slice(0, 24), c3 + 21, boxY + 10);
-
-        // Row 3: Avaliação, Período, Data/Peso
-        doc.setFontSize(6.8);
-        doc.setTextColor(100, 116, 139);
-        doc.text('AVALIAÇÃO:', c1, boxY + 15.8);
-        doc.text('ETAPA:', c2, boxY + 15.8);
-        doc.text('DATA / VALOR MÁX.:', c3, boxY + 15.8);
-
-        doc.setFontSize(7.5);
-        doc.setTextColor(15, 23, 42);
-        doc.text(assessmentDisplay.toUpperCase().slice(0, 32), c1 + 17, boxY + 15.8);
-        doc.text(periodDisplay.toUpperCase().slice(0, 26), c2 + 10, boxY + 15.8);
-        doc.text(dateWeightDisplay.toUpperCase().slice(0, 34), c3 + 26, boxY + 15.8);
+        doc.text(wrappedSubject, c1 + 18, row2Y);
+        doc.text(wrappedAssess, c2 + 19, row2Y);
 
         if (hasDescRow) {
           doc.setFontSize(6.8);
           doc.setTextColor(100, 116, 139);
-          doc.text('CONTEÚDO / ORIENTAÇÃO:', c1, boxY + 21.5);
+          doc.text('CONTEÚDO:', c1, descY);
           doc.setFontSize(7.2);
           doc.setTextColor(51, 65, 85);
-          doc.text(descriptionDisplay.toUpperCase().slice(0, isLandscape ? 145 : 92), c1 + 35, boxY + 21.5);
+          doc.text(wrappedDesc, c1 + 18, descY);
         }
 
         const chunk = studentPages[pageIdx];
@@ -803,7 +777,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
         }
 
         autoTable(doc, {
-          startY: boxY + boxH + 3,
+          startY: boxY + boxH + 3.5,
           head,
           body,
           theme: 'grid',
@@ -833,7 +807,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           columnStyles
         });
 
-        // Summary strip + Signatures on final page
         if (pageIdx === totalPages - 1) {
           const tableEndY = (doc as any).lastAutoTable?.finalY || pageHeight - 48;
           const stripY = Math.min(tableEndY + 4, pageHeight - 38);
@@ -869,7 +842,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           doc.text('Recebimento, Conferência e Lançamento no Sistema', pageWidth - margin - 6 - sigW / 2, sigY + 7.2, { align: 'center' });
         }
 
-        // Standard footer
         const footerLineY = pageHeight - 13;
         doc.setDrawColor(15, 23, 42);
         doc.setLineWidth(0.45);
@@ -1111,18 +1083,13 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               </div>
 
               <div class="meta-box">
-                <div><span class="meta-lbl">Unidade / Polo:</span> <strong>${escapeHtml(unitDisplay)}</strong></div>
-                <div><span class="meta-lbl">Curso:</span> <strong>${escapeHtml(courseDisplay)}</strong></div>
-                <div><span class="meta-lbl">Sala / Turno:</span> <strong>${escapeHtml(scheduleDisplay)}</strong></div>
                 <div><span class="meta-lbl">Turma:</span> <strong>${escapeHtml(classDisplay)}</strong></div>
-                <div><span class="meta-lbl">Disciplina:</span> <strong>${escapeHtml(subjectDisplay)}</strong></div>
                 <div><span class="meta-lbl">Professor(a):</span> <strong>${escapeHtml(teacherName)}</strong></div>
-                <div><span class="meta-lbl">Avaliação:</span> <strong>${escapeHtml(assessmentDisplay)}</strong></div>
-                <div><span class="meta-lbl">Etapa:</span> <strong>${escapeHtml(periodDisplay)}</strong></div>
-                <div><span class="meta-lbl">Data / Valor Máx.:</span> <strong>${escapeHtml(dateWeightDisplay)}</strong></div>
+                <div><span class="meta-lbl">Disciplina:</span> <strong>${escapeHtml(subjectDisplay)}</strong></div>
+                <div><span class="meta-lbl">${sheetMode === 'single' ? 'Avaliação:' : 'Referência:'}</span> <strong>${escapeHtml(assessmentSummaryValue)}</strong></div>
                 ${
                   descriptionDisplay
-                    ? `<div style="grid-column: 1 / -1; border-top: 1px dashed #cbd5e1; padding-top: 4px; margin-top: 1px;"><span class="meta-lbl">Conteúdo / Orientação:</span> <strong>${escapeHtml(descriptionDisplay)}</strong></div>`
+                    ? `<div style="grid-column: 1 / -1; border-top: 1px dashed #cbd5e1; padding-top: 4px; margin-top: 1px;"><span class="meta-lbl">Conteúdo:</span> <strong>${escapeHtml(descriptionDisplay)}</strong></div>`
                     : ''
                 }
               </div>
@@ -1203,13 +1170,13 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             .context-line { display: flex; justify-content: space-between; font-size: 7.8px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 5px; }
             .meta-box {
               display: grid;
-              grid-template-columns: repeat(3, minmax(0, 1fr));
-              gap: 5px 12px;
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+              gap: 5px 16px;
               background: #f8fafc;
               border: 1px solid #cbd5e1;
-              padding: 6px 10px;
+              padding: 7px 11px;
               margin-bottom: 8px;
-              font-size: 9px;
+              font-size: 9.2px;
               text-transform: uppercase;
             }
             .meta-lbl { color: #64748b; font-weight: 700; }
@@ -1314,17 +1281,17 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 no-print">
-      <div className="bg-white w-full max-w-6xl h-[92vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+  const modalContent = (
+    <div className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 no-print">
+      <div className="bg-white w-full max-w-6xl max-h-[92vh] h-full rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Top Modal Header */}
         <div className="px-5 py-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div>
             <h2 className="text-base font-bold text-slate-900 leading-tight">
-              Documento de Lançamento e Relatório de Notas
+              Pauta e Relatório de Notas
             </h2>
             <p className="text-xs text-slate-500">
-              Pauta estruturada para preenchimento escrito por professores sem acesso ao sistema e impressão idêntica após lançamento.
+              Gere a folha para preenchimento escrito ou o relatório completo após o lançamento.
             </p>
           </div>
 
@@ -1354,7 +1321,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             <button
               type="button"
               onClick={onClose}
-              title="Fechar visualização do impresso"
+              title="Fechar visualização"
               className={cn(SYS_BTN.cancel, 'p-2')}
             >
               <X size={16} />
@@ -1363,9 +1330,8 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
         </div>
 
         {/* Interactive Configuration Bar */}
-        <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
+        <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 space-y-2.5 shrink-0">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            {/* Turma */}
             <div className="md:col-span-3 space-y-1">
               <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wide">
                 Turma
@@ -1388,7 +1354,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               </select>
             </div>
 
-            {/* Disciplina */}
             <div className="md:col-span-4 space-y-1">
               <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wide">
                 Disciplina
@@ -1411,10 +1376,9 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               </select>
             </div>
 
-            {/* Avaliação */}
             <div className="md:col-span-5 space-y-1">
               <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wide">
-                {sheetMode === 'single' ? 'Avaliação Referência' : 'Avaliações na Pauta'}
+                {sheetMode === 'single' ? 'Avaliação' : 'Avaliações na Pauta'}
               </label>
               {sheetMode === 'single' ? (
                 <select
@@ -1424,7 +1388,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                   className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 disabled:opacity-70"
                 >
                   {classSubjectAssessments.length === 0 ? (
-                    <option value="">Pauta Avulsa (campos livres p/ preencher à mão)</option>
+                    <option value="">Pauta em Branco (preenchimento manual)</option>
                   ) : (
                     classSubjectAssessments.map(a => (
                       <option key={a.id} value={a.id}>
@@ -1437,15 +1401,14 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                 <div className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 truncate">
                   {classSubjectAssessments.length > 0
                     ? `${classSubjectAssessments.length} avaliação(ões): ${classSubjectAssessments.map(a => a.period).join(', ')}`
-                    : 'Pauta padrão em branco (4 colunas para avaliações)'}
+                    : 'Pauta padrão em branco (4 avaliações)'}
                 </div>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
             <div className="flex flex-wrap items-center gap-3">
-              {/* Modelo de Impresso */}
               <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-slate-200">
                 <button
                   type="button"
@@ -1475,7 +1438,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                 </button>
               </div>
 
-              {/* Preenchimento */}
               <div className="flex items-center bg-slate-200/70 p-0.5 rounded-lg border border-slate-200">
                 <button
                   type="button"
@@ -1487,7 +1449,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                       : 'text-slate-600 hover:text-slate-900'
                   )}
                 >
-                  Em Branco (Lançamento Escrito)
+                  Em Branco
                 </button>
                 <button
                   type="button"
@@ -1503,7 +1465,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                 </button>
               </div>
 
-              {/* Colunas opcionais */}
               <div className="flex items-center gap-3">
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
                   <input
@@ -1528,7 +1489,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             </div>
 
             <div className="text-xs font-semibold text-slate-500 tabular-nums">
-              {sheetStudents.length} {sheetStudents.length === 1 ? 'aluno listado' : 'alunos listados'}
+              {sheetStudents.length} {sheetStudents.length === 1 ? 'aluno' : 'alunos'}
               <span className="mx-1.5 text-slate-300">·</span>
               {studentPages.length} {studentPages.length === 1 ? 'página' : 'páginas'}
             </div>
@@ -1554,50 +1515,31 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               totalPages={studentPages.length}
               className="shrink-0"
             >
-              {/* Complete Metadata Context Box (identical layout for blank & filled) */}
-              <div className="grid grid-cols-3 gap-x-4 gap-y-1 bg-slate-50 border border-slate-300 px-3 py-1.5 mb-2 text-[7.2pt] uppercase shrink-0">
-                <div className="truncate">
-                  <span className="text-slate-500 font-bold mr-1">Unidade / Polo:</span>
-                  <span className="font-extrabold text-slate-950">{unitDisplay}</span>
-                </div>
-                <div className="truncate">
-                  <span className="text-slate-500 font-bold mr-1">Curso:</span>
-                  <span className="font-extrabold text-slate-950">{courseDisplay}</span>
-                </div>
-                <div className="truncate">
-                  <span className="text-slate-500 font-bold mr-1">Sala / Turno:</span>
-                  <span className="font-extrabold text-slate-950">{scheduleDisplay}</span>
-                </div>
-
-                <div className="truncate">
+              {/* Clean 2-Column Metadata Context Box (zero repetition, zero truncation) */}
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1 bg-slate-50 border border-slate-300 px-3 py-2 mb-2.5 text-[7.5pt] uppercase shrink-0">
+                <div>
                   <span className="text-slate-500 font-bold mr-1">Turma:</span>
                   <span className="font-extrabold text-slate-950">{classDisplay}</span>
                 </div>
-                <div className="truncate">
-                  <span className="text-slate-500 font-bold mr-1">Disciplina:</span>
-                  <span className="font-extrabold text-slate-950">{subjectDisplay}</span>
-                </div>
-                <div className="truncate">
+                <div>
                   <span className="text-slate-500 font-bold mr-1">Professor(a):</span>
                   <span className="font-extrabold text-slate-950">{teacherName}</span>
                 </div>
 
-                <div className="truncate">
-                  <span className="text-slate-500 font-bold mr-1">Avaliação:</span>
-                  <span className="font-extrabold text-slate-950">{assessmentDisplay}</span>
+                <div>
+                  <span className="text-slate-500 font-bold mr-1">Disciplina:</span>
+                  <span className="font-extrabold text-slate-950">{subjectDisplay}</span>
                 </div>
-                <div className="truncate">
-                  <span className="text-slate-500 font-bold mr-1">Etapa:</span>
-                  <span className="font-extrabold text-slate-950">{periodDisplay}</span>
-                </div>
-                <div className="truncate tabular-nums">
-                  <span className="text-slate-500 font-bold mr-1">Data / Valor Máx.:</span>
-                  <span className="font-extrabold text-slate-950">{dateWeightDisplay}</span>
+                <div className="tabular-nums">
+                  <span className="text-slate-500 font-bold mr-1">
+                    {sheetMode === 'single' ? 'Avaliação:' : 'Referência:'}
+                  </span>
+                  <span className="font-extrabold text-slate-950">{assessmentSummaryValue}</span>
                 </div>
 
                 {descriptionDisplay && (
-                  <div className="col-span-3 border-t border-dashed border-slate-300 pt-1 mt-0.5 truncate">
-                    <span className="text-slate-500 font-bold mr-1">Conteúdo / Orientação:</span>
+                  <div className="col-span-2 border-t border-dashed border-slate-300 pt-1 mt-0.5">
+                    <span className="text-slate-500 font-bold mr-1">Conteúdo:</span>
                     <span className="font-bold text-slate-800">{descriptionDisplay}</span>
                   </div>
                 )}
@@ -1809,4 +1751,6 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
