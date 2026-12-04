@@ -18,6 +18,7 @@ import {
 } from '../../lib/utils';
 import { SYS_BTN } from '../../lib/buttonStyles';
 import { DEFAULT_LOGO } from '../../lib/default-logo';
+import { drawStandardReportFooter } from '../../lib/pdfReportHelper';
 import { StandardReportSheet } from './StandardPrintLayout';
 import type { TeacherScope } from '../../lib/teacherScope';
 
@@ -782,7 +783,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           head,
           body,
           theme: 'grid',
-          margin: { left: margin, right: margin, bottom: 58 },
+          margin: { left: margin, right: margin, bottom: 62 },
           headStyles: {
             fillColor: [241, 245, 249],
             textColor: [15, 23, 42],
@@ -808,10 +809,10 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           columnStyles
         });
 
-        const footerLineY = pageHeight - 15;
+        const footerLineY = pageHeight - 19;
 
         if (pageIdx === totalPages - 1) {
-          const tableEndY = (doc as any).lastAutoTable?.finalY || pageHeight - 58;
+          const tableEndY = (doc as any).lastAutoTable?.finalY || pageHeight - 62;
           const stripY = footerLineY - 12;
           const sigY = Math.max(tableEndY + 12, stripY - 21);
           const sigW = (pageWidth - margin * 2 - 24) / 2;
@@ -843,34 +844,26 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           doc.setLineWidth(0.25);
           doc.rect(margin, stripY, pageWidth - margin * 2, 7.5, 'FD');
 
+          const pdfCriteriaText = criteriaSummaryText
+            .replace(/≥/g, '>=')
+            .replace(/\s*•\s*/g, '  |  ')
+            .toUpperCase();
+
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(6.6);
+          let stripFontSize = 6.6;
+          doc.setFontSize(stripFontSize);
+          const maxStripTextW = pageWidth - margin * 2 - 8;
+          while (doc.getTextWidth(pdfCriteriaText) > maxStripTextW && stripFontSize > 5.2) {
+            stripFontSize -= 0.2;
+            doc.setFontSize(stripFontSize);
+          }
+          const txtW = doc.getTextWidth(pdfCriteriaText);
           doc.setTextColor(51, 65, 85);
-          doc.text(criteriaSummaryText, pageWidth / 2, stripY + 4.8, { align: 'center' });
+          doc.text(pdfCriteriaText, (pageWidth - txtW) / 2, stripY + 4.8);
         }
-
-        doc.setDrawColor(15, 23, 42);
-        doc.setLineWidth(0.45);
-        doc.line(margin, footerLineY, pageWidth - margin, footerLineY);
-
-        const address = institution?.address || 'Av. Venus, 195 - Itapegica';
-        const cep = institution?.cep || '07044-170';
-        const cityUf = institution?.city_uf || 'Guarulhos/SP';
-        const phone = institution?.phone || '(11) 2421-2935';
-        const email = (institution?.email || 'email@email.com.br').toLowerCase();
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.8);
-        doc.setTextColor(15, 23, 42);
-        doc.text(`${address} • CEP: ${cep} - ${cityUf} • Tel: ${phone}`, margin, footerLineY + 4.2);
-
-        doc.text(
-          `${email}  •  Página ${pageIdx + 1} de ${totalPages}`,
-          pageWidth - margin,
-          footerLineY + 4.2,
-          { align: 'right' }
-        );
       }
+
+      drawStandardReportFooter(doc, institution, margin);
 
       return doc.output('bloburl') as unknown as string;
     } catch (err) {
@@ -918,6 +911,9 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     const secretary = institution?.secretary || 'quarta a sexta-feira das 14h às 18h';
     const email = (institution?.email || 'email@email.com.br').toLowerCase();
     const hasWa = isInstitutionPhoneWhatsapp(institution);
+    const whatsappIconSvg = hasWa
+      ? `<svg viewBox="0 0 24 24" fill="#25D366" aria-label="WhatsApp" style="width:10px;height:10px;display:inline-block;vertical-align:middle;flex-shrink:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.72.937 3.659 1.43 5.623 1.43h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>`
+      : '';
     const logoSrc = institution?.logo || institution?.logo_url || DEFAULT_LOGO;
     const totalPages = studentPages.length;
 
@@ -1114,7 +1110,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                 <div>
                   <div>${escapeHtml(address)}</div>
                   <div>CEP: ${escapeHtml(cep)} - ${escapeHtml(cityUf)}</div>
-                  <div>Telefone: ${escapeHtml(phone)} ${hasWa ? ' (WhatsApp)' : ''}</div>
+                  <div style="display:inline-flex;align-items:center;gap:4px;"><span>Telefone: ${escapeHtml(phone)}</span>${whatsappIconSvg}</div>
                 </div>
                 <div style="text-align: right;">
                   <div style="text-decoration: underline;">ATENDIMENTO SECRETARIA:</div>
