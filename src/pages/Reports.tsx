@@ -65,7 +65,7 @@ import {
 } from 'recharts';
 import { formatCurrency, cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, formatSubjectDisplayName, filterStudentsForClass, isStudentActive, isStudentInClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, isInstitutionPhoneWhatsapp, mergeClassStudentsWithHistory, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
-import { CertificateSheet } from '../components/CertificateSheet';
+import { CertificateSheet, getCertificateTypeLabel, isDiplomaCertificateType } from '../components/CertificateSheet';
 import { fetchAll, fetchQuery, fetchById, saveData, deleteData } from '../lib/database';
 import { drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
 import { financialService } from '../services/financialService';
@@ -197,7 +197,7 @@ export function Reports() {
   const [viewingCertificate, setViewingCertificate] = useState<any | null>(null);
   const [printFormStudentId, setPrintFormStudentId] = useState<string>('single');
   const [printFormCourse, setPrintFormCourse] = useState<string>('');
-  const [printFormType, setPrintFormType] = useState<'conclusão' | 'participação' | 'honra'>('conclusão');
+  const [printFormType, setPrintFormType] = useState<'conclusão' | 'participação' | 'honra' | 'diploma'>('conclusão');
   const [printFormDate, setPrintFormDate] = useState<string>('');
 
   useEffect(() => {
@@ -213,7 +213,7 @@ export function Reports() {
   const [isSubmittingCert, setIsSubmittingCert] = useState(false);
   const [certificateForm, setCertificateForm] = useState({
     course: '',
-    type: 'conclusão' as 'conclusão' | 'participação' | 'honra',
+    type: 'conclusão' as 'conclusão' | 'participação' | 'honra' | 'diploma',
     issuance_date: new Date().toISOString().split('T')[0]
   });
 
@@ -550,7 +550,7 @@ export function Reports() {
 
       const eligibleApprovedResults = [];
       for (const res of approvedResults) {
-        if (certificateForm.type === 'honra') {
+        if (isDiplomaCertificateType(certificateForm.type)) {
           let yearsCompleted = 0;
           const studentObj = res.student;
           if (studentObj.start_date) {
@@ -632,7 +632,7 @@ export function Reports() {
         return;
       }
 
-      if (certificateForm.type === 'honra') {
+      if (isDiplomaCertificateType(certificateForm.type)) {
         let yearsCompleted = 0;
         const studentObj = targetStudentRes.student;
         if (studentObj.start_date) {
@@ -722,7 +722,7 @@ export function Reports() {
         const excludedNames: string[] = [];
 
         for (const res of approvedResults) {
-          if (certificateForm.type === 'honra') {
+          if (isDiplomaCertificateType(certificateForm.type)) {
             let yearsCompleted = 0;
             const studentObj = res.student;
             if (studentObj.start_date) {
@@ -820,7 +820,7 @@ export function Reports() {
           return;
         }
 
-        if (certificateForm.type === 'honra') {
+        if (isDiplomaCertificateType(certificateForm.type)) {
           let yearsCompleted = 0;
           const studentObj = targetStudentRes.student;
           if (studentObj.start_date) {
@@ -882,7 +882,7 @@ export function Reports() {
 
         setNotification({
           type: 'success',
-          message: `Certificado de ${certificateForm.type} registrado com sucesso para ${targetStudentRes.student.name}!`
+          message: `${isDiplomaCertificateType(certificateForm.type) ? 'Diploma' : `Certificado de ${getCertificateTypeLabel(certificateForm.type)}`} registrado com sucesso para ${targetStudentRes.student.name}!`
         });
 
         const certs = await fetchAll('certificates');
@@ -3187,7 +3187,7 @@ export function Reports() {
                        );
                      }
 
-                     if (certificateForm.type === 'honra' && !diplomaRequirementsMet) {
+                     if (isDiplomaCertificateType(certificateForm.type) && !diplomaRequirementsMet) {
                        return (
                          <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-2 text-amber-800 text-[10.5px] font-medium leading-normal">
                            <h5 className="font-bold text-amber-855 text-xs font-sans uppercase flex items-center gap-1">
@@ -3238,7 +3238,7 @@ export function Reports() {
                          title="Selecione o modelo de certificado ou diploma"
                          className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-800 outline-none"
                          value={certificateForm.type}
-                         onChange={(e) => setCertificateForm({ ...certificateForm, type: e.target.value as 'conclusão' | 'participação' | 'honra' })}
+                         onChange={(e) => setCertificateForm({ ...certificateForm, type: e.target.value as 'conclusão' | 'participação' | 'honra' | 'diploma' })}
                        >
                          <option value="conclusão">Certificado de Conclusão</option>
                          <option value="participação">Modelo Solene para Formação Teológica</option>
@@ -3290,7 +3290,7 @@ export function Reports() {
                         if (!currentRes) return true;
                         if (currentRes.finalStatus !== 'Aprovado') return true;
 
-                        if (certificateForm.type === 'honra') {
+                        if (isDiplomaCertificateType(certificateForm.type)) {
                           let yearsCompleted = 0;
                           const studentObj = currentRes.student;
                           if (studentObj.start_date) {
@@ -3336,7 +3336,7 @@ export function Reports() {
                         if (!currentRes) return true;
                         if (currentRes.finalStatus !== 'Aprovado') return true;
 
-                        if (certificateForm.type === 'honra') {
+                        if (isDiplomaCertificateType(certificateForm.type)) {
                           let yearsCompleted = 0;
                           const studentObj = currentRes.student;
                           if (studentObj.start_date) {
@@ -3447,7 +3447,7 @@ export function Reports() {
                          title="Selecione o modelo ou tipo de documento para impressão"
                          className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-800 outline-none font-sans"
                          value={printFormType}
-                         onChange={(e) => setPrintFormType(e.target.value as 'conclusão' | 'participação' | 'honra')}
+                         onChange={(e) => setPrintFormType(e.target.value as 'conclusão' | 'participação' | 'honra' | 'diploma')}
                        >
                          <option value="conclusão">Certificado de Conclusão</option>
                          <option value="participação">Modelo Solene para Formação Teológica</option>

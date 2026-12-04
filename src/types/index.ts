@@ -380,7 +380,7 @@ export interface Certificate {
   id: string;
   student_id: string;
   student_name?: string;
-  type: 'conclusão' | 'participação' | 'honra';
+  type: 'conclusão' | 'participação' | 'honra' | 'diploma';
   issuance_date: string;
   course: string;
   verification_code: string;

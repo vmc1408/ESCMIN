@@ -44,9 +44,19 @@ export const formatCertificateLongDate = (dateString: string): string => {
   }
 };
 
+export const isDiplomaCertificateType = (type: string): boolean => {
+  return type === 'honra' || type === 'diploma';
+};
+
+export const getCertificateTypeLabel = (type: string): string => {
+  if (isDiplomaCertificateType(type)) return 'Diploma';
+  if (type === 'participação') return 'Participação';
+  return 'Conclusão';
+};
+
 export const getCertificateTitle = (type: string): string => {
   if (type === 'participação') return 'CERTIFICADO DE PARTICIPAÇÃO';
-  if (type === 'honra') return 'DIPLOMA ACADÊMICO';
+  if (isDiplomaCertificateType(type)) return 'DIPLOMA ACADÊMICO';
   return 'CERTIFICADO DE CONCLUSÃO';
 };
 
@@ -54,7 +64,7 @@ export const getCertificateBorderClassName = (type: string): string => {
   if (type === 'participação') {
     return 'border-[4px] border-black p-8 flex-1 flex flex-col justify-between box-border relative m-1';
   }
-  if (type === 'honra') {
+  if (isDiplomaCertificateType(type)) {
     return 'border-[6px] border-black p-8 flex-1 flex flex-col justify-between box-border relative m-1';
   }
   return 'border-[5px] border-double border-black p-8 flex-1 flex flex-col justify-between box-border relative m-1';
@@ -74,7 +84,7 @@ export const renderCertificateDecorations = (type: string) => {
     );
   }
 
-  if (type === 'honra') {
+  if (isDiplomaCertificateType(type)) {
     return (
       <>
         <div className="absolute inset-1 border-[2px] border-white pointer-events-none" />
@@ -163,7 +173,7 @@ export const renderCertificateInnerContent = (
     );
   }
 
-  if (type === 'honra') {
+  if (isDiplomaCertificateType(type)) {
     return (
       <>
         <div className="my-[1mm] space-y-[4mm] flex-1 flex flex-col justify-center items-center text-center">

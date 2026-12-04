@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom';
 import { cn, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
-import { CertificateSheet } from '../components/CertificateSheet';
+import { CertificateSheet, getCertificateTypeLabel, isDiplomaCertificateType } from '../components/CertificateSheet';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
@@ -26,7 +26,7 @@ interface Certificate {
   id: string;
   student_id: string;
   student_name?: string;
-  type: 'conclusão' | 'participação' | 'honra';
+  type: 'conclusão' | 'participação' | 'honra' | 'diploma';
   issuance_date: string;
   course: string;
   verification_code: string;
@@ -643,8 +643,8 @@ export function Documents() {
       return;
     }
 
-    // 2. Validate Diploma (honra) criteria: 4 years or 16 completed disciplines
-    if (formData.type === 'honra') {
+    // 2. Validate Diploma criteria: 4 years or 16 completed disciplines
+    if (isDiplomaCertificateType(formData.type)) {
       let yearsCompleted = 0;
       if (student.start_date) {
         let startYearStr = '';
@@ -1043,10 +1043,10 @@ export function Documents() {
                           <span className={cn(
                             "text-xs font-semibold capitalize",
                             cert.type === 'conclusão' ? "text-slate-600" :
-                            cert.type === 'honra' ? "text-amber-700" :
+                            isDiplomaCertificateType(cert.type) ? "text-amber-700" :
                             "text-indigo-700"
                           )}>
-                            {cert.type}
+                            {getCertificateTypeLabel(cert.type)}
                           </span>
 
                           <div className="flex items-center gap-1">
@@ -1341,10 +1341,10 @@ export function Documents() {
                                   <span className={cn(
                                     "px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider border shadow-none",
                                     doc.type === 'conclusão' ? "bg-slate-50 text-slate-700 border-slate-200" :
-                                    doc.type === 'honra' ? "bg-amber-50 text-amber-700 border-amber-200" :
+                                    isDiplomaCertificateType(doc.type) ? "bg-amber-50 text-amber-700 border-amber-200" :
                                     "bg-indigo-50 text-indigo-700 border-indigo-200"
                                   )}>
-                                    {doc.type}
+                                    {getCertificateTypeLabel(doc.type)}
                                   </span>
                                   <span className="text-xs font-bold text-slate-750 uppercase">{doc.course}</span>
                                 </div>
@@ -1470,7 +1470,7 @@ export function Documents() {
                     );
                   }
 
-                  if (formData.type === 'honra' && !diplomaRequirementsMet) {
+                  if (isDiplomaCertificateType(formData.type) && !diplomaRequirementsMet) {
                     return (
                       <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-1.5 text-amber-800 text-[10.5px] font-medium leading-normal">
                         <h5 className="font-bold text-amber-805 text-xs uppercase flex items-center gap-1">
@@ -1524,7 +1524,7 @@ export function Documents() {
                       {[
                         { type: 'conclusão', label: 'Conclusão', style: 'Borda Dupla' },
                         { type: 'participação', label: 'Participação', style: 'Borda Fina L-Corner' },
-                        { type: 'honra', label: 'Diploma / Honra', style: 'Borda Frame Star' }
+                        { type: 'honra', label: 'Diploma', style: 'Borda Frame Star' }
                       ].map(item => (
                         <button
                           key={item.type}
@@ -1609,7 +1609,7 @@ export function Documents() {
 
                       if (fStatus !== 'Aprovado') return true;
 
-                      if (formData.type === 'honra') {
+                      if (isDiplomaCertificateType(formData.type)) {
                         let yearsCompleted = 0;
                         if (currentStud.start_date) {
                           let startYearStr = '';

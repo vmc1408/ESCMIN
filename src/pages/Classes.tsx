@@ -3851,7 +3851,7 @@ export function Classes() {
                           <p className="text-xs font-bold uppercase tracking-wider text-slate-900">Turma Especial (Ex: Doutrina Social - Curta Duração)</p>
                           <p className="text-[10px] text-slate-500 font-semibold leading-normal">
                             Marque esta opção para cursos estruturados em curta duração (como 1 ou 2 anos). 
-                            Isso autoriza a emissão excepcional de <strong>Diploma de Conclusão / Honra</strong> ao completar apenas <strong>1 ano letivo</strong> de curso, dispensando a exigência padrão de 4 anos aplicável a turmas regulares.
+                            Isso autoriza a emissão excepcional de <strong>Diploma de Conclusão</strong> ao completar apenas <strong>1 ano letivo</strong> de curso, dispensando a exigência padrão de 4 anos aplicável a turmas regulares.
                           </p>
                         </div>
                       </button>

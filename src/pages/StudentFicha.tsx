@@ -25,7 +25,7 @@ import { cn, formatDateForDisplay, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateSt
 import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
-import { CertificateSheet } from '../components/CertificateSheet';
+import { CertificateSheet, getCertificateTypeLabel, isDiplomaCertificateType } from '../components/CertificateSheet';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { getClassSchoolDays, getScheduledDaysByMonth, getSubjectTotalClassDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { Student, Class, Subject, Assessment, Grade, Certificate, FinancialSettings } from '../types';
@@ -716,8 +716,8 @@ export function StudentFicha() {
       return;
     }
 
-    // Enforce Diploma limits if type is 'honra'
-    if (certFormData.type === 'honra') {
+    // Enforce Diploma limits
+    if (isDiplomaCertificateType(certFormData.type)) {
       let yearsCompleted = 0;
       if (activeStudent.start_date) {
         let startYearStr = '';
@@ -1351,10 +1351,10 @@ export function StudentFicha() {
                               <span className={cn(
                                 "px-1.5 py-0.2 text-[7.5px] font-extrabold uppercase tracking-wider border",
                                 doc.type === 'conclusão' ? "bg-slate-50 text-slate-800 border-slate-200" :
-                                doc.type === 'honra' ? "bg-amber-50 text-amber-800 border-amber-200" :
+                                isDiplomaCertificateType(doc.type) ? "bg-amber-50 text-amber-800 border-amber-200" :
                                 "bg-indigo-50 text-indigo-800 border-indigo-200"
                               )}>
-                                {doc.type}
+                                {getCertificateTypeLabel(doc.type)}
                               </span>
                               <span className="text-xs font-bold text-slate-800 uppercase">{doc.course}</span>
                             </div>
@@ -1454,7 +1454,7 @@ export function StudentFicha() {
                   );
                 }
 
-                if (certFormData.type === 'honra' && !diplomaRequirementsMet) {
+                if (isDiplomaCertificateType(certFormData.type) && !diplomaRequirementsMet) {
                   return (
                     <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-2 text-amber-800 text-[10.5px] font-medium leading-normal">
                       <h5 className="font-bold text-amber-855 text-xs font-sans uppercase flex items-center gap-1">
@@ -1494,7 +1494,7 @@ export function StudentFicha() {
                 >
                   <option value="conclusão">Certificado de Conclusão de Curso</option>
                   <option value="participação">Certificado de Participação</option>
-                  <option value="honra">Honra ao Mérito / Diploma</option>
+                  <option value="honra">Diploma</option>
                 </select>
               </div>
 
@@ -1550,7 +1550,7 @@ export function StudentFicha() {
                   disabled={isSavingCert || (() => {
                     if (activeStudentMetrics.finalStatus !== 'Aprovado') return true;
 
-                    if (certFormData.type === 'honra') {
+                    if (isDiplomaCertificateType(certFormData.type)) {
                       let yearsCompleted = 0;
                       if (activeStudent.start_date) {
                         let startYearStr = '';
