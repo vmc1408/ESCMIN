@@ -782,7 +782,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           head,
           body,
           theme: 'grid',
-          margin: { left: margin, right: margin, bottom: 48 },
+          margin: { left: margin, right: margin, bottom: 58 },
           headStyles: {
             fillColor: [241, 245, 249],
             textColor: [15, 23, 42],
@@ -811,20 +811,9 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
         const footerLineY = pageHeight - 15;
 
         if (pageIdx === totalPages - 1) {
-          const tableEndY = (doc as any).lastAutoTable?.finalY || pageHeight - 54;
-          const stripY = Math.min(tableEndY + 5.5, footerLineY - 33);
-
-          doc.setFillColor(248, 250, 252);
-          doc.setDrawColor(203, 213, 225);
-          doc.setLineWidth(0.25);
-          doc.rect(margin, stripY, pageWidth - margin * 2, 7.5, 'FD');
-
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(6.6);
-          doc.setTextColor(51, 65, 85);
-          doc.text(criteriaSummaryText, pageWidth / 2, stripY + 4.8, { align: 'center' });
-
-          const sigY = Math.min(stripY + 20, footerLineY - 12.5);
+          const tableEndY = (doc as any).lastAutoTable?.finalY || pageHeight - 58;
+          const stripY = footerLineY - 12;
+          const sigY = Math.max(tableEndY + 12, stripY - 21);
           const sigW = (pageWidth - margin * 2 - 24) / 2;
 
           doc.setDrawColor(51, 65, 85);
@@ -835,14 +824,29 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
           doc.setFontSize(7.5);
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(15, 23, 42);
-          doc.text(teacherName.toUpperCase(), margin + 6 + sigW / 2, sigY + 4, { align: 'center' });
-          doc.text('SECRETARIA / COORDENAÇÃO ACADÊMICA', pageWidth - margin - 6 - sigW / 2, sigY + 4, { align: 'center' });
+          doc.text(teacherName.toUpperCase(), margin + 6 + sigW / 2, sigY + 4.5, { align: 'center' });
+          doc.text('SECRETARIA / COORDENAÇÃO ACADÊMICA', pageWidth - margin - 6 - sigW / 2, sigY + 4.5, { align: 'center' });
 
           doc.setFontSize(6.5);
           doc.setFont('helvetica', 'normal');
           doc.setTextColor(100, 116, 139);
-          doc.text('Assinatura do(a) Professor(a)  •  Data: ____/____/________', margin + 6 + sigW / 2, sigY + 7.5, { align: 'center' });
-          doc.text('Recebimento, Conferência e Lançamento no Sistema', pageWidth - margin - 6 - sigW / 2, sigY + 7.5, { align: 'center' });
+          doc.text('Assinatura do(a) Professor(a)', margin + 6 + sigW / 2, sigY + 8.0, { align: 'center' });
+          doc.text('Recebimento, Conferência e Lançamento no Sistema', pageWidth - margin - 6 - sigW / 2, sigY + 8.0, { align: 'center' });
+
+          doc.setFontSize(6.8);
+          doc.setTextColor(71, 85, 105);
+          doc.text('Data: ____ / ____ / ________', margin + 6 + sigW / 2, sigY + 13.0, { align: 'center' });
+          doc.text('Data: ____ / ____ / ________', pageWidth - margin - 6 - sigW / 2, sigY + 13.0, { align: 'center' });
+
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(203, 213, 225);
+          doc.setLineWidth(0.25);
+          doc.rect(margin, stripY, pageWidth - margin * 2, 7.5, 'FD');
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(6.6);
+          doc.setTextColor(51, 65, 85);
+          doc.text(criteriaSummaryText, pageWidth / 2, stripY + 4.8, { align: 'center' });
         }
 
         doc.setDrawColor(15, 23, 42);
@@ -1044,19 +1048,21 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
         const bottomBlockHtml =
           pageIdx === totalPages - 1
             ? `
-              <div class="summary-strip">${escapeHtml(criteriaSummaryText)}</div>
               <div class="signatures">
                 <div class="sig-col">
                   <div class="sig-line"></div>
                   <div class="sig-name">${escapeHtml(teacherName)}</div>
-                  <div class="sig-role">Assinatura do(a) Professor(a) • Data: ____/____/________</div>
+                  <div class="sig-role">Assinatura do(a) Professor(a)</div>
+                  <div class="sig-date">Data: ____ / ____ / ________</div>
                 </div>
                 <div class="sig-col">
                   <div class="sig-line"></div>
                   <div class="sig-name">Secretaria / Coordenação Acadêmica</div>
                   <div class="sig-role">Recebimento, Conferência e Lançamento no Sistema</div>
+                  <div class="sig-date">Data: ____ / ____ / ________</div>
                 </div>
               </div>
+              <div class="summary-strip">${escapeHtml(criteriaSummaryText)}</div>
             `
             : '';
 
@@ -1212,6 +1218,18 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
             .st-rec { background: #fffbeb; color: #92400e; border-color: #fde68a; }
             .st-rep { background: #fff1f2; color: #9f1239; border-color: #fecdd3; }
             .st-pen { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+            .signatures {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 48px;
+              margin-top: 32px;
+              margin-bottom: 18px;
+            }
+            .sig-col { text-align: center; }
+            .sig-line { border-top: 1px solid #0f172a; margin-bottom: 8px; }
+            .sig-name { font-size: 9px; font-weight: 800; text-transform: uppercase; }
+            .sig-role { font-size: 8px; color: #475569; margin-top: 2px; }
+            .sig-date { font-size: 8px; font-weight: 600; color: #334155; margin-top: 8px; }
             .summary-strip {
               background: #f8fafc;
               border: 1px solid #cbd5e1;
@@ -1221,19 +1239,8 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               text-transform: uppercase;
               color: #334155;
               text-align: center;
-              margin-top: 12px;
+              margin-bottom: 14px;
             }
-            .signatures {
-              display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 48px;
-              margin-top: 34px;
-              margin-bottom: 20px;
-            }
-            .sig-col { text-align: center; }
-            .sig-line { border-top: 1px solid #0f172a; margin-bottom: 5px; }
-            .sig-name { font-size: 9px; font-weight: 800; text-transform: uppercase; }
-            .sig-role { font-size: 8px; color: #475569; margin-top: 2px; }
             .footer {
               border-top: 2px solid #0f172a;
               padding-top: 6px;
@@ -1722,31 +1729,37 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
                 </table>
               </div>
 
-              {/* Summary strip + Signatures on final page */}
+              {/* Signatures + Summary strip on final page */}
               {pageIdx === studentPages.length - 1 && (
-                <div className="mt-auto pt-4 pb-5 shrink-0">
-                  <div className="bg-slate-50 border border-slate-300 px-3 py-1.5 text-center text-[6.8pt] font-extrabold text-slate-700 uppercase tracking-wide">
-                    {criteriaSummaryText}
-                  </div>
-                  <div className="grid grid-cols-2 gap-12 mt-9 text-center">
+                <div className="mt-auto pt-9 pb-3.5 shrink-0">
+                  <div className="grid grid-cols-2 gap-12 text-center">
                     <div>
-                      <div className="border-t border-slate-700 pt-1.5">
+                      <div className="border-t border-slate-700 pt-2.5">
                         <p className="text-[7.5pt] font-extrabold uppercase text-slate-950 truncate">{teacherName}</p>
                         <p className="text-[6.5pt] text-slate-500 mt-0.5">
-                          Assinatura do(a) Professor(a) • Data: ____/____/________
+                          Assinatura do(a) Professor(a)
+                        </p>
+                        <p className="text-[6.8pt] font-semibold text-slate-600 mt-2.5">
+                          Data: ____ / ____ / ________
                         </p>
                       </div>
                     </div>
                     <div>
-                      <div className="border-t border-slate-700 pt-1.5">
+                      <div className="border-t border-slate-700 pt-2.5">
                         <p className="text-[7.5pt] font-extrabold uppercase text-slate-950">
                           Secretaria / Coordenação Acadêmica
                         </p>
                         <p className="text-[6.5pt] text-slate-500 mt-0.5">
                           Recebimento, Conferência e Lançamento no Sistema
                         </p>
+                        <p className="text-[6.8pt] font-semibold text-slate-600 mt-2.5">
+                          Data: ____ / ____ / ________
+                        </p>
                       </div>
                     </div>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-300 px-3 py-1.5 mt-5 text-center text-[6.8pt] font-extrabold text-slate-700 uppercase tracking-wide">
+                    {criteriaSummaryText}
                   </div>
                 </div>
               )}
