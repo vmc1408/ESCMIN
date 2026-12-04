@@ -1310,7 +1310,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               onClick={handleDownloadPDF}
               disabled={isExportingPdf || !selectedClassId}
               title="Baixar documento formatado em PDF"
-              className={cn(SYS_BTN.doc, 'px-3.5 py-2 text-xs font-semibold gap-1.5 inline-flex items-center')}
+              className={cn(SYS_BTN.doc, 'h-9 px-4 text-xs font-semibold')}
             >
               <FileDown size={15} />
               {isExportingPdf ? 'Gerando PDF...' : 'Baixar PDF'}
@@ -1321,7 +1321,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               onClick={handlePrintSheet}
               disabled={!selectedClassId}
               title="Enviar impresso para impressora"
-              className={cn(SYS_BTN.printPrimary, 'px-4 py-2 text-xs font-semibold gap-1.5 inline-flex items-center')}
+              className={cn(SYS_BTN.printPrimary, 'h-9 px-4 text-xs font-semibold')}
             >
               <Printer size={15} />
               Imprimir
@@ -1331,7 +1331,8 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
               type="button"
               onClick={onClose}
               title="Fechar visualização"
-              className={cn(SYS_BTN.cancel, 'p-2')}
+              aria-label="Fechar visualização"
+              className={cn(SYS_BTN.cancel, 'h-9 w-9 p-0')}
             >
               <X size={16} />
             </button>

@@ -817,9 +817,9 @@ export function Grades() {
               type="button"
               onClick={() => openPrintModal({ assessment: null, sheetMode: 'single', fillMode: 'blank' })}
               title="Gerar pauta em branco para lançamento escrito ou relatório de notas"
-              className={cn(SYS_BTN.doc, "px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
+              className={cn(SYS_BTN.doc, "h-9 px-4 text-xs font-semibold")}
             >
-              <Printer size={14} />
+              <Printer size={15} />
               Impresso / Pauta
             </button>
           )}
@@ -832,18 +832,18 @@ export function Grades() {
                     type="button"
                     onClick={calculateFinalResults}
                     title="Calcular e consolidar as médias finais desta turma e disciplina"
-                    className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700 transition-colors cursor-pointer whitespace-nowrap"
+                    className="h-9 px-4 inline-flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white border border-amber-700/80 shadow-xs rounded-lg text-xs font-semibold leading-none whitespace-nowrap transition-all cursor-pointer active:scale-[0.98]"
                   >
-                    <RefreshCw size={14} />
+                    <RefreshCw size={15} />
                     Calcular Médias
                   </button>
                   <button 
                     type="button"
                     onClick={handleFinalPrint}
                     title="Gerar relatório consolidado para impressão (em branco ou com notas)"
-                    className={cn(SYS_BTN.printPrimary, "px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
+                    className={cn(SYS_BTN.printPrimary, "h-9 px-4 text-xs font-semibold")}
                   >
-                    <Printer size={14} />
+                    <Printer size={15} />
                     Impresso / Relatório
                   </button>
                 </>
@@ -853,18 +853,18 @@ export function Grades() {
                     type="button"
                     onClick={handleClearAll}
                     title="Limpar todas as notas digitadas na tela atual"
-                    className={cn(SYS_BTN.delete, "px-3.5 py-2 text-xs font-semibold whitespace-nowrap")}
+                    className={cn(SYS_BTN.delete, "h-9 px-4 text-xs font-semibold")}
                   >
-                    <Eraser size={14} />
+                    <Eraser size={15} />
                     Limpar Tudo
                   </button>
                   <button 
                     type="button"
                     onClick={handlePrint}
                     title="Gerar impresso da pauta (em branco para lançamento escrito ou com notas lançadas)"
-                    className={cn(SYS_BTN.doc, "px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
+                    className={cn(SYS_BTN.doc, "h-9 px-4 text-xs font-semibold")}
                   >
-                    <Printer size={14} />
+                    <Printer size={15} />
                     Impresso / Relatório
                   </button>
                   <button 
@@ -872,9 +872,9 @@ export function Grades() {
                     disabled={saving}
                     onClick={saveGrades}
                     title="Gravar todas as notas lançadas nesta avaliação"
-                    className={cn(SYS_BTN.save, "px-4 py-2 text-xs font-semibold whitespace-nowrap")}
+                    className={cn(SYS_BTN.save, "h-9 px-4 text-xs font-semibold")}
                   >
-                    {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                    {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
                     Salvar Notas
                   </button>
                 </>
@@ -952,14 +952,14 @@ export function Grades() {
                 <button
                   type="button"
                   onClick={() => setClearAllConfirm(false)}
-                  className={cn(SYS_BTN.cancel, "flex-1 py-2 px-3 text-xs font-semibold")}
+                  className={cn(SYS_BTN.cancel, "flex-1 h-9 px-4 text-xs font-semibold")}
                 >
                   Cancelar
                 </button>
                 <button
                   type="button"
                   onClick={confirmClearAll}
-                  className={cn(SYS_BTN.deleteConfirm, "flex-1 py-2 px-3 text-xs font-semibold")}
+                  className={cn(SYS_BTN.deleteConfirm, "flex-1 h-9 px-4 text-xs font-semibold")}
                 >
                   Limpar Tudo
                 </button>
@@ -1077,7 +1077,7 @@ export function Grades() {
                   sessionStorage.setItem('assessments_redirect', JSON.stringify({ classId: selectedClass, subjectId: selectedSubject }));
                   navigate('/assessments');
                 }}
-                className={cn(SYS_BTN.new, "px-4 py-2 text-xs font-semibold mx-auto")}
+                className={cn(SYS_BTN.new, "h-9 px-4 text-xs font-semibold mx-auto")}
               >
                 Cadastrar Avaliação
               </button>

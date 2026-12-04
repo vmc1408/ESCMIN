@@ -584,9 +584,9 @@ export const Assessments: React.FC = () => {
                 type="button"
                 onClick={() => setPrintSheetModal({ open: true, assessment: null })}
                 title="Gerar relatório ou impresso para apontamento de notas por turma e disciplina"
-                className={cn(SYS_BTN.doc, "px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap")}
+                className={cn(SYS_BTN.doc, "h-9 px-4 text-xs font-semibold")}
               >
-                <Printer size={14} />
+                <Printer size={15} />
                 Impresso de Pauta
               </button>
 
@@ -744,9 +744,9 @@ export const Assessments: React.FC = () => {
                             type="button"
                             onClick={() => setPrintSheetModal({ open: true, assessment: a })}
                             title="Gerar impresso ou PDF para apontamento de notas desta avaliação"
-                            className={cn(SYS_BTN.doc, "py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0")}
+                            className={cn(SYS_BTN.doc, "h-9 px-3.5 text-xs font-semibold shrink-0")}
                           >
-                            <Printer size={13} />
+                            <Printer size={14} />
                             Impresso
                           </button>
                           <button 
@@ -754,8 +754,8 @@ export const Assessments: React.FC = () => {
                             onClick={() => handleGoToGrades(a)}
                             title={isDiaryComplete ? "Abrir diário para revisar notas" : "Abrir diário para lançar notas"}
                             className={isDiaryComplete
-                              ? cn(SYS_BTN.doc, "flex-1 py-2 px-3 text-xs font-semibold")
-                              : cn(SYS_BTN.save, "flex-1 py-2 px-3 text-xs font-semibold")
+                              ? cn(SYS_BTN.doc, "flex-1 h-9 px-3.5 text-xs font-semibold")
+                              : cn(SYS_BTN.save, "flex-1 h-9 px-3.5 text-xs font-semibold")
                             }
                           >
                             {isDiaryComplete ? 'Revisar Notas' : 'Lançar Notas'}
@@ -776,7 +776,7 @@ export const Assessments: React.FC = () => {
                 type="button"
                 onClick={handleOpenNewForm}
                 title="Cadastrar uma nova atividade avaliativa"
-                className={cn(SYS_BTN.new, "px-4 py-2 text-xs font-semibold")}
+                className={cn(SYS_BTN.new, "h-9 px-4 text-xs font-semibold")}
               >
                 Nova Avaliação
               </button>
@@ -976,7 +976,7 @@ export const Assessments: React.FC = () => {
                       setActiveTab('consult');
                     }}
                     title="Cancelar e retornar à consulta de avaliações"
-                    className={cn(SYS_BTN.cancel, "flex-1 px-4 py-2.5 text-sm font-bold")}
+                    className={cn(SYS_BTN.cancel, "flex-1 h-10 px-4 text-xs font-semibold")}
                   >
                     Cancelar
                   </button>
@@ -984,7 +984,7 @@ export const Assessments: React.FC = () => {
                     type="submit"
                     disabled={saving}
                     title={editingId ? "Salvar alterações nesta avaliação" : "Cadastrar nova avaliação e gerar pauta"}
-                    className={cn(SYS_BTN.save, "flex-1 px-4 py-2.5 text-sm font-bold gap-1.5")}
+                    className={cn(SYS_BTN.save, "flex-1 h-10 px-4 text-xs font-semibold")}
                   >
                     {saving && <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin shrink-0" />}
                     {editingId ? 'Salvar Alterações' : 'Criar Avaliação'}
@@ -1070,16 +1070,18 @@ export const Assessments: React.FC = () => {
 
               <div className="flex gap-3 pt-2">
                 <button 
+                  type="button"
                   onClick={() => setDeleteConfirmId(null)}
                   title="Cancelar e manter avaliação cadastrada"
-                  className={cn(SYS_BTN.cancel, "flex-1 py-2 px-4 text-xs font-bold")}
+                  className={cn(SYS_BTN.cancel, "flex-1 h-9 px-4 text-xs font-semibold")}
                 >
                   Cancelar, Manter Avaliação
                 </button>
                 <button 
+                  type="button"
                   onClick={handleDelete}
                   title="Confirmar exclusão definitiva da avaliação e suas notas"
-                  className={cn(SYS_BTN.deleteConfirm, "flex-1 py-2 px-4 text-xs font-bold")}
+                  className={cn(SYS_BTN.deleteConfirm, "flex-1 h-9 px-4 text-xs font-semibold")}
                 >
                   Sim, Excluir Tudo
                 </button>
