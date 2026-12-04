@@ -489,8 +489,8 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
   const assessmentSummaryValue =
     sheetMode === 'single'
       ? activeAssessment
-        ? `${activeAssessment.period} — ${activeAssessment.title} (${formatDateBR(activeAssessment.date)} · Máx.: ${formatGradeValue(activeAssessment.weight) || '10'})`
-        : '_______________________ (Data: ___/___/_____ · Máx.: ____)'
+        ? `${activeAssessment.period} — ${activeAssessment.title} (${formatDateBR(activeAssessment.date)})`
+        : '_______________________ (Data: ___/___/_____)'
       : `Ano Letivo ${selectedYear} (${consolidatedCols.length} avaliações)`;
 
   const descriptionDisplay =
@@ -501,7 +501,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
   const scaleLabel = activeAssessment?.weight ? `0 a ${formatGradeValue(activeAssessment.weight)}` : '0 a 10';
   const criteriaSummaryText =
     fillMode === 'blank'
-      ? `ESCALA: ${scaleLabel}  •  APROVAÇÃO: ≥ ${formatGradeValue(minApprovalGrade)}  •  RECUPERAÇÃO: ≥ ${formatGradeValue(minRecoveryGrade)}  •  ENTREGAR ASSINADO À SECRETARIA`
+      ? `NOTA DE ${scaleLabel}  •  APROVAÇÃO: ≥ ${formatGradeValue(minApprovalGrade)}  •  RECUPERAÇÃO: ≥ ${formatGradeValue(minRecoveryGrade)}  •  ENTREGAR ASSINADO À SECRETARIA`
       : `ALUNOS: ${reportStats.totalStudents}  •  LANÇADOS: ${reportStats.launched}/${reportStats.totalStudents}  •  MÉDIA: ${reportStats.avgClass}  •  APROV.: ${reportStats.approved}  •  REC.: ${reportStats.recovery}  •  REPROV.: ${reportStats.failed}`;
 
   const getStatusBadgeStyle = (status: string): string => {
