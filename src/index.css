@@ -105,6 +105,17 @@
     max-width: 215.9mm !important;
   }
 
+  /* Exceção controlada para Certificados e Diplomas (A4 Paisagem 1:1 com visualização em tela) */
+  html:has(#certificate-printable, #printable-certificate, #printable-certificate-list),
+  body:has(#certificate-printable, #printable-certificate, #printable-certificate-list) {
+    width: 297mm !important;
+    min-width: 297mm !important;
+    max-width: 297mm !important;
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+    background: #ffffff !important;
+  }
+
   /* Portal exclusivo de impressão nativa de recibos */
   html.printing-receipt-portal #root,
   body.printing-receipt-portal #root {
@@ -312,7 +323,12 @@
   }
 
   /* Tipografia nítida e sem quebra órfã de cabeçalhos */
-  h1, h2, h3, h4, h5, h6 {
+  h1:not(.certificate-sheet *),
+  h2:not(.certificate-sheet *),
+  h3:not(.certificate-sheet *),
+  h4:not(.certificate-sheet *),
+  h5:not(.certificate-sheet *),
+  h6:not(.certificate-sheet *) {
     color: #000000 !important;
     page-break-after: avoid !important;
     break-after: avoid !important;

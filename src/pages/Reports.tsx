@@ -3780,33 +3780,53 @@ export function Reports() {
         <style dangerouslySetInnerHTML={{ __html: `
           @media print {
             @page {
-              size: landscape;
+              size: A4 landscape;
               margin: 0;
             }
             html, body {
               width: 297mm !important;
-              height: 210mm !important;
+              min-width: 297mm !important;
+              max-width: 297mm !important;
+              height: ${printList && printList.length > 0 ? 'auto' : '210mm'} !important;
               margin: 0 !important;
               padding: 0 !important;
-              overflow: hidden !important;
+              font-size: 16px !important;
+              line-height: 1.5 !important;
+              overflow: ${printList && printList.length > 0 ? 'visible' : 'hidden'} !important;
               background-color: #ffffff !important;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
 
+            #root, .fixed, .backdrop-blur, [role="dialog"], .print-hidden, .no-print {
+              display: none !important;
+              visibility: hidden !important;
+              height: 0 !important;
+              width: 0 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+            }
+
+            body {
+              display: block !important;
+              visibility: visible !important;
+              background: white !important;
+            }
+
             #printable-certificate, .certificate-printable-item {
-               display: flex !important;
+               display: block !important;
                visibility: visible !important;
                width: 297mm !important;
                height: 210mm !important;
+               max-width: 297mm !important;
+               max-height: 210mm !important;
                box-sizing: border-box !important;
                margin: 0 !important;
-               padding: 10mm !important;
+               padding: 0 !important;
                background: white !important;
                z-index: 99999999 !important;
-               flex-direction: column !important;
-               justify-content: space-between !important;
                page-break-inside: avoid !important;
+               break-inside: avoid !important;
                overflow: hidden !important;
              }
             #printable-certificate {
@@ -3820,8 +3840,8 @@ export function Reports() {
                break-after: always !important;
              }
              .certificate-printable-item:last-child {
-               page-break-after: avoid !important;
-               break-after: avoid !important;
+               page-break-after: auto !important;
+               break-after: auto !important;
              }
             #printable-certificate *, .certificate-printable-item * {
               visibility: visible !important;
@@ -3832,37 +3852,45 @@ export function Reports() {
 
       {/* Printable Certificate List (A4 Landscape Frame) - Rendered via React Portal directly into body */}
       {printList && printList.length > 0 && typeof document !== 'undefined' && createPortal(
-        <div id="printable-certificate-list" className="hidden print:block absolute left-0 top-0 w-full z-[99999] bg-white text-black font-serif">
+        <div id="printable-certificate-list" className="hidden print:block absolute left-0 top-0 w-[297mm] z-[99999] bg-white">
           {printList.map((certItem) => (
              <div 
                key={certItem.id || certItem.student_id} 
-               className="certificate-printable-item flex justify-between text-center w-[297mm] h-[210mm] max-h-[210mm] max-w-[297mm] p-[10mm] overflow-hidden flex-col box-border bg-white"
+               className="certificate-printable-item relative w-[297mm] h-[210mm] max-h-[210mm] max-w-[297mm] m-0 p-0 overflow-hidden box-border bg-white"
              >
-                <div className={getCertificateBorderClassName(certItem.type)}>
-                   {renderCertificateDecorations(certItem.type)}
-                   <div className="flex items-center justify-center gap-6 mt-2">
-                      {institution?.logo_url && (
-                         <img 
-                            src={institution.logo_url} 
-                            alt="Logo" 
-                            className="h-24 w-24 object-contain" 
-                            referrerPolicy="no-referrer" 
-                         />
-                      )}
-                      <div className="text-left space-y-1">
-                         <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
-                            {institution?.name || 'SISTEMA DE ENSINO'}
-                         </h2>
-                         <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
-                            {institution?.subtitle || 'SECRETARIA ACADÊMICA & CADASTRO DE DIPLOMAS'}
-                         </p>
-                      </div>
-                   </div>
+                <div
+                  className="certificate-sheet absolute left-0 top-0 bg-white text-black font-serif flex flex-col justify-between p-[10mm] text-center box-border"
+                  style={{
+                    width: '990px',
+                    height: '700px',
+                    transform: 'scale(1.1338)',
+                    transformOrigin: 'top left'
+                  }}
+                >
+                  <div className={getCertificateBorderClassName(certItem.type)}>
+                     {renderCertificateDecorations(certItem.type)}
+                     <div className="flex items-center justify-center gap-6 mt-2">
+                        {institution?.logo_url && (
+                           <img 
+                              src={institution.logo_url} 
+                              alt="Logo" 
+                              className="h-24 w-24 object-contain" 
+                              referrerPolicy="no-referrer" 
+                           />
+                        )}
+                        <div className="text-left space-y-1">
+                           <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
+                              {institution?.name || 'SISTEMA DE ENSINO'}
+                           </h2>
+                           <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
+                              {institution?.subtitle || 'SECRETARIA ACADÊMICA & CADASTRO DE DIPLOMAS'}
+                           </p>
+                        </div>
+                     </div>
 
-                   {renderCertificateInnerContent(certItem.type, certItem.student_name || scopedStudents.find(s => s.id === certItem.student_id)?.name || 'Estudante Sem Nome', certItem.course, certItem.issuance_date, institution)}
-
-                    
-                 </div>
+                     {renderCertificateInnerContent(certItem.type, certItem.student_name || scopedStudents.find(s => s.id === certItem.student_id)?.name || 'Estudante Sem Nome', certItem.course, certItem.issuance_date, institution)}
+                  </div>
+                </div>
               </div>
            ))}</div>,
         document.body
@@ -3878,31 +3906,39 @@ export function Reports() {
         const activeDate = printFormDate || viewingCertificate.issuance_date;
 
         return (
-          <div id="printable-certificate" className="hidden print:flex absolute left-0 top-0 bg-white text-black font-serif justify-between text-center w-[297mm] h-[210mm] max-h-[210mm] max-w-[297mm] p-[10mm] z-[99999] overflow-hidden flex-col box-border">
-            <div className={getCertificateBorderClassName(activeType)}>
-               {renderCertificateDecorations(activeType)}
-               <div className="flex items-center justify-center gap-6 mt-2">
-                  {institution?.logo_url && (
-                     <img 
-                        src={institution.logo_url} 
-                        alt="Logo" 
-                        className="h-24 w-24 object-contain" 
-                        referrerPolicy="no-referrer" 
-                     />
-                  )}
-                  <div className="text-left space-y-1">
-                     <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
-                        {institution?.name || 'SISTEMA DE ENSINO'}
-                     </h2>
-                     <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
-                        {institution?.subtitle || 'SECRETARIA ACADÊMICA & CADASTRO DE DIPLOMAS'}
-                     </p>
-                  </div>
-               </div>
+          <div id="printable-certificate" className="hidden print:block absolute left-0 top-0 bg-white w-[297mm] h-[210mm] max-h-[210mm] max-w-[297mm] m-0 p-0 z-[99999] overflow-hidden box-border">
+            <div
+              className="certificate-sheet absolute left-0 top-0 bg-white text-black font-serif flex flex-col justify-between p-[10mm] text-center box-border"
+              style={{
+                width: '990px',
+                height: '700px',
+                transform: 'scale(1.1338)',
+                transformOrigin: 'top left'
+              }}
+            >
+              <div className={getCertificateBorderClassName(activeType)}>
+                 {renderCertificateDecorations(activeType)}
+                 <div className="flex items-center justify-center gap-6 mt-2">
+                    {institution?.logo_url && (
+                       <img 
+                          src={institution.logo_url} 
+                          alt="Logo" 
+                          className="h-24 w-24 object-contain" 
+                          referrerPolicy="no-referrer" 
+                       />
+                    )}
+                    <div className="text-left space-y-1">
+                       <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
+                          {institution?.name || 'SISTEMA DE ENSINO'}
+                       </h2>
+                       <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
+                          {institution?.subtitle || 'SECRETARIA ACADÊMICA & CADASTRO DE DIPLOMAS'}
+                       </p>
+                    </div>
+                 </div>
 
-               {renderCertificateInnerContent(activeType, studentName, activeCourse, activeDate, institution)}
-
-
+                 {renderCertificateInnerContent(activeType, studentName, activeCourse, activeDate, institution)}
+              </div>
             </div>
           </div>
         );

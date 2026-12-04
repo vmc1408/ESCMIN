@@ -1996,14 +1996,18 @@ export function Documents() {
         <style dangerouslySetInnerHTML={{ __html: `
           @media print {
             @page {
-              size: landscape;
+              size: A4 landscape;
               margin: 0;
             }
             html, body {
               width: 297mm !important;
+              min-width: 297mm !important;
+              max-width: 297mm !important;
               height: 210mm !important;
               margin: 0 !important;
               padding: 0 !important;
+              font-size: 16px !important;
+              line-height: 1.5 !important;
               overflow: hidden !important;
               background-color: #ffffff !important;
               -webkit-print-color-adjust: exact !important;
@@ -2027,7 +2031,7 @@ export function Documents() {
             }
 
             #certificate-printable {
-               display: flex !important;
+               display: block !important;
                visibility: visible !important;
                width: 297mm !important;
                height: 210mm !important;
@@ -2035,12 +2039,11 @@ export function Documents() {
                max-height: 210mm !important;
                box-sizing: border-box !important;
                margin: 0 !important;
-               padding: 10mm !important;
+               padding: 0 !important;
                background: white !important;
                z-index: 99999999 !important;
-               flex-direction: column !important;
-               justify-content: space-between !important;
                page-break-inside: avoid !important;
+               break-inside: avoid !important;
                overflow: hidden !important;
                position: absolute !important;
                left: 0 !important;
@@ -2057,44 +2060,54 @@ export function Documents() {
       {viewingCertificate && typeof document !== 'undefined' && createPortal(
         <div 
           id="certificate-printable" 
-          className="hidden print:flex absolute left-0 top-0 bg-white text-black font-serif justify-between text-center select-none pointer-events-none z-[99999] overflow-hidden flex-col box-border w-[297mm] h-[210mm] max-w-[297mm] max-h-[210mm] p-[10mm]"
+          className="hidden print:block absolute left-0 top-0 bg-white select-none pointer-events-none z-[99999] overflow-hidden box-border w-[297mm] h-[210mm] max-w-[297mm] max-h-[210mm] m-0 p-0"
         >
-          <div className={getCertificateBorderClassName(viewingCertificate.type)}>
-             {renderCertificateDecorations(viewingCertificate.type)}
+          <div
+            className="certificate-sheet absolute left-0 top-0 bg-white text-black font-serif flex flex-col justify-between p-[10mm] text-center box-border"
+            style={{
+              width: '990px',
+              height: '700px',
+              transform: 'scale(1.1338)',
+              transformOrigin: 'top left'
+            }}
+          >
+            <div className={getCertificateBorderClassName(viewingCertificate.type)}>
+               {renderCertificateDecorations(viewingCertificate.type)}
 
-             {/* Header with diocese logo and custom diocese titles */}
-             <div className="flex items-center justify-center gap-6 mt-2 relative">
-                {institution?.logo_url && (
-                   <img 
-                      src={institution.logo_url} 
-                      alt="Logo" 
-                      className="h-24 w-24 object-contain" 
-                      referrerPolicy="no-referrer" 
-                   />
-                )}
-                <div className="text-left space-y-1">
-                   <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
-                      {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
-                   </h2>
-                   <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
-                      {institution?.subtitle || 'PASTORAL E REGISTRO ACADÊMICO'}
-                   </p>
-                </div>
-             </div>
+               {/* Header with diocese logo and custom diocese titles */}
+               <div className="flex items-center justify-center gap-6 mt-2 relative">
+                  {institution?.logo_url && (
+                     <img 
+                        src={institution.logo_url} 
+                        alt="Logo" 
+                        className="h-24 w-24 object-contain" 
+                        referrerPolicy="no-referrer" 
+                     />
+                  )}
+                  <div className="text-left space-y-1">
+                     <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
+                        {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
+                     </h2>
+                     <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
+                        {institution?.subtitle || 'PASTORAL E REGISTRO ACADÊMICO'}
+                     </p>
+                  </div>
+               </div>
 
-             {/* Certificate Content Parser */}
-             {renderCertificateInnerContent(
-                viewingCertificate.type,
-                viewingCertificate.student_name || scopedStudents.find(s => s.id === viewingCertificate.student_id)?.name || 'Estudante Sem Nome',
-                viewingCertificate.course || '',
-                viewingCertificate.issuance_date,
-                institution
-             )}
+               {/* Certificate Content Parser */}
+               {renderCertificateInnerContent(
+                  viewingCertificate.type,
+                  viewingCertificate.student_name || scopedStudents.find(s => s.id === viewingCertificate.student_id)?.name || 'Estudante Sem Nome',
+                  viewingCertificate.course || '',
+                  viewingCertificate.issuance_date,
+                  institution
+               )}
 
-             {/* Secure Registry Footer lines */}
-             <div className="hidden">
-                <span>ESCMIN Registro e Controle Acadêmico Diocesano</span>
-             </div>
+               {/* Secure Registry Footer lines */}
+               <div className="hidden">
+                  <span>ESCMIN Registro e Controle Acadêmico Diocesano</span>
+               </div>
+            </div>
           </div>
         </div>,
         document.body
