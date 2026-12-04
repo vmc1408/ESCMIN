@@ -151,12 +151,12 @@ export const renderCertificateInnerContent = (
 
         <div className="flex items-end justify-between px-12 mb-1.5 font-serif mt-3 w-full">
           <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/60" />
-            <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.secretary}</p>
+            <div className="w-44 border-b border-black/50" />
+            <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.secretary}</p>
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/60" />
-            <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.coordinator}</p>
+            <div className="w-44 border-b border-black/50" />
+            <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.coordinator}</p>
           </div>
         </div>
       </>
@@ -196,16 +196,16 @@ export const renderCertificateInnerContent = (
 
         <div className="flex items-end justify-between px-12 mb-1.5 font-serif mt-3 w-full">
           <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/60" />
-            <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.director}</p>
+            <div className="w-44 border-b border-black/50" />
+            <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.director}</p>
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/60" />
-            <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.secretary}</p>
+            <div className="w-44 border-b border-black/50" />
+            <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.secretary}</p>
           </div>
           <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/60" />
-            <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.bishop}</p>
+            <div className="w-44 border-b border-black/50" />
+            <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.bishop}</p>
           </div>
         </div>
       </>
@@ -248,16 +248,16 @@ export const renderCertificateInnerContent = (
 
       <div className="flex items-end justify-between px-12 mb-1.5 font-serif mt-3 w-full">
         <div className="flex flex-col items-center gap-1.5">
-          <div className="w-48 border-b border-black/60" />
-          <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.director}</p>
+          <div className="w-44 border-b border-black/50" />
+          <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.director}</p>
         </div>
         <div className="flex flex-col items-center gap-1.5">
-          <div className="w-48 border-b border-black/60" />
-          <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.secretary}</p>
+          <div className="w-44 border-b border-black/50" />
+          <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.secretary}</p>
         </div>
         <div className="flex flex-col items-center gap-1.5">
-          <div className="w-48 border-b border-black/60" />
-          <p className="text-[11px] font-medium text-slate-600 uppercase tracking-[0.14em] text-center leading-none">{CERTIFICATE_SIGNATORIES.bishop}</p>
+          <div className="w-44 border-b border-black/50" />
+          <p className="text-[10.5px] font-medium italic text-slate-600 tracking-wide text-center leading-none">{CERTIFICATE_SIGNATORIES.bishop}</p>
         </div>
       </div>
     </>
