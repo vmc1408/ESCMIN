@@ -1466,6 +1466,19 @@ export function Students() {
     };
 
     try {
+      // Se o aluno estava Inativo/Concluído/Suspenso, garante que vínculos fechados anteriores sem saída recebam a data de inativação registrada no aluno antes de reativar
+      if (selectedStudent.status && selectedStudent.status !== 'Ativo') {
+        const previousExit = parseDateToDB(selectedStudent.inactivation_date);
+        if (previousExit) {
+          const prevEnrs = await fetchQuery('enrollments', 'student_id', '==', selectedStudent.id).catch(() => []);
+          for (const enr of (prevEnrs || [])) {
+            if (enr.status && enr.status !== 'Ativo' && !enr.inactivation_date) {
+              await saveData('enrollments', enr.id, { inactivation_date: previousExit });
+            }
+          }
+        }
+      }
+
       await saveData('enrollments', undefined, newEnrollment);
 
       // Se o aluno estava Inativo/Concluído/Suspenso e está retornando em uma nova turma, reativa o cadastro preservando ciclos antigos
@@ -1931,66 +1944,101 @@ export function Students() {
 
       const effectiveStudentId = savedId || selectedStudent?.id;
 
-      // Auto-ensure enrollment in selected primary class preserving genuinely distinct historical cycles without duplicating identical rows
+      // Sincroniza matrículas preservando ciclos históricos encerrados com data de entrada e saída
       if (effectiveStudentId) {
         try {
           const isClosing = Boolean(dataToSave.status && dataToSave.status !== 'Ativo');
           const targetEnrStatus = dataToSave.status === 'Concluído' ? 'Concluído' : (isClosing ? 'Inativo' : 'Ativo');
           const currentEnrs = await fetchQuery('enrollments', 'student_id', '==', effectiveStudentId).catch(() => []);
+          const previousStudentExitDate = parseDateToDB(selectedStudent?.inactivation_date) || '';
 
-          if (isClosing && currentEnrs && currentEnrs.length > 0) {
+          if (isClosing) {
             const exitDate = dataToSave.inactivation_date || todayYmd;
-            let backfilledCurrentClassExit = false;
-            for (const enr of currentEnrs) {
+            let hasClosedCycleForPrimary = false;
+            for (const enr of (currentEnrs || [])) {
               if (!enr.status || enr.status === 'Ativo') {
                 await saveData('enrollments', enr.id, {
                   status: targetEnrStatus,
                   inactivation_date: enr.inactivation_date || exitDate
                 });
-                if (enr.class_id === dataToSave.class_id) backfilledCurrentClassExit = true;
-              }
-            }
-            if (!backfilledCurrentClassExit && dataToSave.class_id) {
-              const latestMissingExit = currentEnrs
-                .filter((e: any) => e.class_id === dataToSave.class_id && !e.inactivation_date)
-                .sort((a: any, b: any) => String(b.enrollment_date || b.created_at || '').localeCompare(String(a.enrollment_date || a.created_at || '')))[0];
-              if (latestMissingExit) {
-                await saveData('enrollments', latestMissingExit.id, {
+                if (enr.class_id === dataToSave.class_id) hasClosedCycleForPrimary = true;
+              } else if (enr.class_id === dataToSave.class_id && !enr.inactivation_date) {
+                await saveData('enrollments', enr.id, {
                   status: targetEnrStatus,
                   inactivation_date: exitDate
+                });
+                hasClosedCycleForPrimary = true;
+              }
+            }
+            if (!hasClosedCycleForPrimary && dataToSave.class_id) {
+              const latestSameClass = (currentEnrs || [])
+                .filter((e: any) => e.class_id === dataToSave.class_id)
+                .sort((a: any, b: any) => String(b.enrollment_date || b.created_at || '').localeCompare(String(a.enrollment_date || a.created_at || '')))[0];
+              if (latestSameClass && !latestSameClass.inactivation_date) {
+                await saveData('enrollments', latestSameClass.id, {
+                  status: targetEnrStatus,
+                  inactivation_date: exitDate
+                });
+              } else if (!latestSameClass) {
+                await saveData('enrollments', undefined, {
+                  student_id: effectiveStudentId,
+                  class_id: dataToSave.class_id,
+                  unit_id: studentUnitId,
+                  status: targetEnrStatus,
+                  enrollment_date: dataToSave.start_date || todayYmd,
+                  inactivation_date: exitDate,
+                  created_at: new Date().toISOString()
                 });
               }
             }
           } else if (!isClosing && dataToSave.class_id) {
+            const wasInactiveStudent = Boolean(selectedStudent && selectedStudent.status && selectedStudent.status !== 'Ativo');
+
+            // Se o aluno tinha data de inativação anterior no cadastro e algum vínculo fechado ficou sem saída, preserva essa saída antes de iniciar o novo ciclo
+            if (wasInactiveStudent && previousStudentExitDate) {
+              for (const enr of (currentEnrs || [])) {
+                if (enr.class_id === dataToSave.class_id && enr.status && enr.status !== 'Ativo' && !enr.inactivation_date) {
+                  await saveData('enrollments', enr.id, {
+                    inactivation_date: previousStudentExitDate
+                  });
+                  enr.inactivation_date = previousStudentExitDate;
+                }
+              }
+            }
+
             const activeForClass = (currentEnrs || []).find(
               (e: any) => e.class_id === dataToSave.class_id && (!e.status || e.status === 'Ativo')
             );
-            if (!activeForClass) {
-              const wasInactiveStudent = Boolean(selectedStudent && selectedStudent.status && selectedStudent.status !== 'Ativo');
-              const newCycleDate = wasInactiveStudent
-                ? (targetClass?.start_date && parseDateToDB(targetClass.start_date) >= todayYmd.slice(0, 4) ? parseDateToDB(targetClass.start_date) : todayYmd)
-                : (dataToSave.start_date || todayYmd);
-              const normalizedNewCycleYmd = String(newCycleDate || '').split('T')[0];
 
-              const reusableEnrollment = (currentEnrs || []).find(
-                (e: any) =>
-                  e.class_id === dataToSave.class_id &&
-                  (!e.inactivation_date || String(e.enrollment_date || '').split('T')[0] === normalizedNewCycleYmd)
+            if (!activeForClass) {
+              const datedClosedCyclesForClass = (currentEnrs || []).filter(
+                (e: any) => e.class_id === dataToSave.class_id && e.status && e.status !== 'Ativo' && Boolean(e.inactivation_date)
+              );
+              // Somente repara vínculo fechado órfão que não possua data de saída registrada; nunca sobrescreve ciclos históricos com saída datada
+              const undatedBrokenClosed = (currentEnrs || []).find(
+                (e: any) => e.class_id === dataToSave.class_id && e.status && e.status !== 'Ativo' && !e.inactivation_date
               );
 
-              if (reusableEnrollment) {
-                await saveData('enrollments', reusableEnrollment.id, {
+              if (undatedBrokenClosed && !wasInactiveStudent) {
+                await saveData('enrollments', undatedBrokenClosed.id, {
                   status: 'Ativo',
                   inactivation_date: null,
+                  enrollment_date: undatedBrokenClosed.enrollment_date || dataToSave.start_date || todayYmd,
                   unit_id: studentUnitId
                 });
               } else {
+                const isReturningCycle = wasInactiveStudent || datedClosedCyclesForClass.length > 0;
+                const newCycleDate = isReturningCycle
+                  ? todayYmd
+                  : (dataToSave.start_date || todayYmd);
+
                 await saveData('enrollments', undefined, {
                   student_id: effectiveStudentId,
                   class_id: dataToSave.class_id,
                   unit_id: studentUnitId,
                   status: 'Ativo',
                   enrollment_date: newCycleDate,
+                  inactivation_date: null,
                   created_at: new Date().toISOString()
                 });
               }
@@ -2051,6 +2099,9 @@ export function Students() {
       setUploadingPhoto(false); // Reset upload state on save success
       const finalSavedStudent = { ...dataToSave, id: effectiveStudentId };
       setSelectedStudent(finalSavedStudent);
+      if (effectiveStudentId) {
+        await fetchEnrollments(effectiveStudentId);
+      }
       await fetchStudents();
       await fetchAllEnrollments();
       if (returnOrigin) {
@@ -2092,26 +2143,92 @@ export function Students() {
       const nextExitDate = isCurrentlyInactive
         ? null
         : (parseDateToDB(formData.inactivation_date) || todayYmd);
+      const previousExitDate = parseDateToDB(selectedStudent.inactivation_date) || '';
+      const currentEnrs = await fetchQuery('enrollments', 'student_id', '==', selectedStudent.id).catch(() => []);
+
+      if (!isCurrentlyInactive) {
+        let hasClosedPrimary = false;
+        for (const enr of (currentEnrs || [])) {
+          if (!enr.status || enr.status === 'Ativo') {
+            await saveData('enrollments', enr.id, {
+              status: 'Inativo',
+              inactivation_date: enr.inactivation_date || nextExitDate
+            });
+            if (enr.class_id === selectedStudent.class_id) hasClosedPrimary = true;
+          } else if (enr.class_id === selectedStudent.class_id && !enr.inactivation_date) {
+            await saveData('enrollments', enr.id, {
+              status: 'Inativo',
+              inactivation_date: nextExitDate
+            });
+            hasClosedPrimary = true;
+          }
+        }
+        if (!hasClosedPrimary && selectedStudent.class_id) {
+          const hasAnyForClass = (currentEnrs || []).some((e: any) => e.class_id === selectedStudent.class_id);
+          if (!hasAnyForClass) {
+            await saveData('enrollments', undefined, {
+              student_id: selectedStudent.id,
+              class_id: selectedStudent.class_id,
+              unit_id: selectedStudent.unit_id || formData.unit_id || 'matriz',
+              status: 'Inativo',
+              enrollment_date: parseDateToDB(selectedStudent.start_date) || todayYmd,
+              inactivation_date: nextExitDate,
+              created_at: new Date().toISOString()
+            });
+          }
+        }
+      } else {
+        // Ao reativar: preserva o ciclo encerrado anterior com sua data de saída e abre um novo ciclo ativo na turma atual (se houver)
+        const targetClassId = formData.class_id || selectedStudent.class_id || '';
+        const studentUnitId = formData.unit_id || selectedStudent.unit_id || (globalUnitId !== 'all' ? globalUnitId : 'matriz');
+
+        if (previousExitDate && targetClassId) {
+          for (const enr of (currentEnrs || [])) {
+            if (enr.class_id === targetClassId && enr.status && enr.status !== 'Ativo' && !enr.inactivation_date) {
+              await saveData('enrollments', enr.id, {
+                inactivation_date: previousExitDate
+              });
+              enr.inactivation_date = previousExitDate;
+            }
+          }
+        }
+
+        if (targetClassId) {
+          const activeForClass = (currentEnrs || []).find(
+            (e: any) => e.class_id === targetClassId && (!e.status || e.status === 'Ativo')
+          );
+          if (!activeForClass) {
+            const undatedBrokenClosed = !previousExitDate
+              ? (currentEnrs || []).find((e: any) => e.class_id === targetClassId && e.status && e.status !== 'Ativo' && !e.inactivation_date)
+              : null;
+
+            if (undatedBrokenClosed) {
+              await saveData('enrollments', undatedBrokenClosed.id, {
+                status: 'Ativo',
+                inactivation_date: null,
+                enrollment_date: undatedBrokenClosed.enrollment_date || todayYmd,
+                unit_id: studentUnitId
+              });
+            } else {
+              await saveData('enrollments', undefined, {
+                student_id: selectedStudent.id,
+                class_id: targetClassId,
+                unit_id: studentUnitId,
+                status: 'Ativo',
+                enrollment_date: todayYmd,
+                inactivation_date: null,
+                created_at: new Date().toISOString()
+              });
+            }
+          }
+        }
+      }
 
       await saveData('students', selectedStudent.id, {
         status: newStatus,
         inactivation_date: nextExitDate,
         ...(isCurrentlyInactive ? { inactivation_reason: null } : {})
       });
-
-      if (!isCurrentlyInactive) {
-        const currentEnrs = await fetchQuery('enrollments', 'student_id', '==', selectedStudent.id).catch(() => []);
-        if (currentEnrs && currentEnrs.length > 0) {
-          for (const enr of currentEnrs) {
-            if (!enr.status || enr.status === 'Ativo') {
-              await saveData('enrollments', enr.id, {
-                status: 'Inativo',
-                inactivation_date: enr.inactivation_date || nextExitDate
-              });
-            }
-          }
-        }
-      }
 
       setFormData(prev => ({
         ...prev,
@@ -2128,12 +2245,12 @@ export function Students() {
       setNotification({
         type: 'success',
         message: isCurrentlyInactive
-          ? 'Aluno reativado com sucesso! Para iniciar um novo ciclo/ano letivo, selecione a nova turma ou clique em Matricular.'
+          ? 'Aluno reativado com sucesso! Novo ciclo ativo iniciado e histórico anterior preservado com as datas.'
           : `Aluno inativado com sucesso em ${formatDateForDisplay(nextExitDate || todayYmd)}!`
       });
-      fetchEnrollments(selectedStudent.id);
-      fetchAllEnrollments();
-      fetchStudents();
+      await fetchEnrollments(selectedStudent.id);
+      await fetchAllEnrollments();
+      await fetchStudents();
     } catch (error: any) {
       console.error('Erro ao alterar status:', error);
       setNotification({ type: 'error', message: 'Erro ao alterar status do aluno: ' + error.message });
@@ -2141,7 +2258,7 @@ export function Students() {
       setLoading(false);
       setTimeout(() => setNotification(null), 4000);
     }
-  }, [selectedStudent, formData.status, formData.inactivation_date, fetchStudents, fetchEnrollments, fetchAllEnrollments]);
+  }, [selectedStudent, formData.status, formData.inactivation_date, formData.class_id, formData.unit_id, globalUnitId, fetchStudents, fetchEnrollments, fetchAllEnrollments]);
 
   const handleOpenDeleteConfirm = useCallback(async () => {
     if (!selectedStudent?.id) return;
@@ -2176,14 +2293,34 @@ export function Students() {
         inactivation_date: exitDate
       });
       const currentEnrs = await fetchQuery('enrollments', 'student_id', '==', selectedStudent.id).catch(() => []);
-      if (currentEnrs && currentEnrs.length > 0) {
-        for (const enr of currentEnrs) {
-          if (!enr.status || enr.status === 'Ativo') {
-            await saveData('enrollments', enr.id, {
-              status: 'Inativo',
-              inactivation_date: enr.inactivation_date || exitDate
-            });
-          }
+      let hasClosedPrimary = false;
+      for (const enr of (currentEnrs || [])) {
+        if (!enr.status || enr.status === 'Ativo') {
+          await saveData('enrollments', enr.id, {
+            status: 'Inativo',
+            inactivation_date: enr.inactivation_date || exitDate
+          });
+          if (enr.class_id === selectedStudent.class_id) hasClosedPrimary = true;
+        } else if (enr.class_id === selectedStudent.class_id && !enr.inactivation_date) {
+          await saveData('enrollments', enr.id, {
+            status: 'Inativo',
+            inactivation_date: exitDate
+          });
+          hasClosedPrimary = true;
+        }
+      }
+      if (!hasClosedPrimary && selectedStudent.class_id) {
+        const hasAnyForClass = (currentEnrs || []).some((e: any) => e.class_id === selectedStudent.class_id);
+        if (!hasAnyForClass) {
+          await saveData('enrollments', undefined, {
+            student_id: selectedStudent.id,
+            class_id: selectedStudent.class_id,
+            unit_id: selectedStudent.unit_id || formData.unit_id || 'matriz',
+            status: 'Inativo',
+            enrollment_date: parseDateToDB(selectedStudent.start_date) || exitDate,
+            inactivation_date: exitDate,
+            created_at: new Date().toISOString()
+          });
         }
       }
       setFormData(prev => ({ ...prev, status: 'Inativo', inactivation_date: exitDate }));
@@ -2878,6 +3015,11 @@ export function Students() {
     ? formData.class_id 
     : (selectedStudent?.class_id && validClassIds.has(selectedStudent.class_id) ? selectedStudent.class_id : '');
 
+  const primaryActiveEnrollment = React.useMemo(() => {
+    if (!primaryClsId) return undefined;
+    return studentEnrollments.find(e => e.class_id === primaryClsId && (!e.status || e.status === 'Ativo'));
+  }, [studentEnrollments, primaryClsId]);
+
   const secondaryEnrollments = React.useMemo(() => {
     return studentEnrollments.filter(e => 
       e.class_id && 
@@ -2888,12 +3030,26 @@ export function Students() {
   }, [studentEnrollments, primaryClsId, validClassIds]);
 
   const historicalEnrollments = React.useMemo(() => {
+    const isStudentActive = !formData.status || formData.status.toLowerCase() === 'ativo';
+    const activeClassIds = new Set<string>();
+    if (isStudentActive && primaryClsId) activeClassIds.add(primaryClsId);
+    secondaryEnrollments.forEach(e => {
+      if (e.class_id) activeClassIds.add(e.class_id);
+    });
+
     const sorted = studentEnrollments
-      .filter(e => e.class_id && e.status && e.status !== 'Ativo')
+      .filter(e => {
+        if (!e.class_id || !e.status || e.status === 'Ativo') return false;
+        // Oculta registros encerrados legados sem data de saída quando o aluno está atualmente ativo nessa mesma turma
+        if (isStudentActive && !e.inactivation_date && activeClassIds.has(e.class_id)) {
+          return false;
+        }
+        return true;
+      })
       .sort((a, b) => {
         const aExit = a.inactivation_date ? String(a.inactivation_date) : '';
         const bExit = b.inactivation_date ? String(b.inactivation_date) : '';
-        // Prioriza registros com data de saída preenchida quando comparados com "Sem data"
+        // Prioriza registros com data de saída preenchida
         if (Boolean(aExit) !== Boolean(bExit)) return aExit ? -1 : 1;
         const cmpExit = bExit.localeCompare(aExit);
         if (cmpExit !== 0) return cmpExit;
@@ -2905,23 +3061,21 @@ export function Students() {
     for (const enr of sorted) {
       const startKey = enr.enrollment_date ? String(enr.enrollment_date).split('T')[0] : '';
       const statusKey = String(enr.status || '').trim().toLowerCase();
-      // Agrupa entradas repetidas da mesma turma, data de início e status para evitar duplicidade visual sem efeito prático
+      const exitKey = enr.inactivation_date ? String(enr.inactivation_date).split('T')[0] : '';
       const dedupeKey = `${enr.class_id}__${startKey}__${statusKey}`;
       if (seenKeys.has(dedupeKey)) {
-        // Mantém separado apenas se possuir uma data de saída distinta e preenchida
-        const exitKey = enr.inactivation_date ? String(enr.inactivation_date).split('T')[0] : '';
+        // Mantém separado sempre que possuir uma data de saída distinta e preenchida (ex: múltiplas passagens pelo mesmo curso)
         const exactExitKey = `${dedupeKey}__${exitKey}`;
         if (!exitKey || seenKeys.has(exactExitKey)) continue;
         seenKeys.add(exactExitKey);
       } else {
         seenKeys.add(dedupeKey);
-        const exitKey = enr.inactivation_date ? String(enr.inactivation_date).split('T')[0] : '';
         if (exitKey) seenKeys.add(`${dedupeKey}__${exitKey}`);
       }
       deduped.push(enr);
     }
     return deduped;
-  }, [studentEnrollments]);
+  }, [studentEnrollments, formData.status, primaryClsId, secondaryEnrollments]);
 
   const hasParallelCourses = secondaryEnrollments.length > 0;
 
@@ -4357,9 +4511,31 @@ export function Students() {
                           {historicalEnrollments.length > 0 && (
                             <div className="pt-2 border-t border-slate-200/80 space-y-2">
                               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                Histórico de Ciclos Anteriores / Matrículas Encerradas ({historicalEnrollments.length})
+                                Histórico de Ciclos / Movimentações ({historicalEnrollments.length + ((!formData.status || formData.status.toLowerCase() === 'ativo') && primaryActiveEnrollment && historicalEnrollments.some(h => h.class_id === primaryClsId) ? 1 : 0)})
                               </p>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                {(!formData.status || formData.status.toLowerCase() === 'ativo') && primaryActiveEnrollment && historicalEnrollments.some(h => h.class_id === primaryClsId) && (() => {
+                                  const activeCls = classes.find(c => c.id === primaryClsId);
+                                  const activeEntryDate = primaryActiveEnrollment.enrollment_date || effectiveClassStartDate || formData.start_date;
+                                  return (
+                                    <div
+                                      key={`curr-cycle-${primaryActiveEnrollment.id || primaryClsId}`}
+                                      className="p-2.5 bg-emerald-50/70 border border-emerald-200 rounded-lg flex items-center justify-between gap-2 text-[10px]"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="font-bold text-emerald-950 truncate uppercase">
+                                          {activeCls ? `${activeCls.name} (${activeCls.code})` : 'Turma Atual'}
+                                        </p>
+                                        <p className="text-emerald-800 font-mono">
+                                          Entrada / Retorno: {activeEntryDate ? formatDateForDisplay(activeEntryDate) : 'N/I'} • Em curso
+                                        </p>
+                                      </div>
+                                      <span className="px-1.5 py-0.5 border font-bold uppercase text-[9px] shrink-0 rounded bg-emerald-100 text-emerald-800 border-emerald-300">
+                                        Ativo
+                                      </span>
+                                    </div>
+                                  );
+                                })()}
                                 {historicalEnrollments.map((hEnr, hIdx) => {
                                   const hCls = classes.find(c => c.id === hEnr.class_id);
                                   const isStudentInactive = Boolean(selectedStudent?.status && selectedStudent.status.toLowerCase() !== 'ativo');
@@ -4381,9 +4557,9 @@ export function Students() {
                                           {hCls ? `${hCls.name} (${hCls.code})` : 'Turma Histórica'}
                                         </p>
                                         <p className="text-slate-500 font-mono">
-                                          Início: {hEnr.enrollment_date ? formatDateForDisplay(hEnr.enrollment_date) : 'N/I'}
+                                          Entrada: {hEnr.enrollment_date ? formatDateForDisplay(hEnr.enrollment_date) : 'N/I'}
                                           {' • '}
-                                          Saída: {effectiveExitDate ? formatDateForDisplay(effectiveExitDate) : 'Sem data'}
+                                          Saída: {effectiveExitDate ? formatDateForDisplay(effectiveExitDate) : 'Não informada'}
                                         </p>
                                       </div>
                                       <span className={cn(
