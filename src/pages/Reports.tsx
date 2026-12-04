@@ -3232,10 +3232,27 @@ export function Reports() {
                                      <tr className="bg-slate-50/50 border-b border-slate-200">
                                         <th className="px-6 py-4 text-[9px] font-bold text-slate-500 uppercase tracking-widest cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleDiarioSort('student')}><div className="flex items-center gap-1"><span>Aluno</span>{renderSortIcon('student')}</div></th>
                                         {classSubjects.map(sub => (
-                                           <th key={sub.id} className="px-6 py-4 text-[9px] font-bold text-slate-500 uppercase tracking-widest text-center cursor-pointer hover:bg-slate-100 transition-colors select-none" title={sub.name} onClick={() => handleDiarioSort('subject', sub.id)}><div className="flex items-center justify-center gap-1">
-                                            <span>{sub.code || sub.name.substring(0, 8).toUpperCase()}</span>{renderSortIcon('subject', sub.id)}</div>
-                                          </th>
-                                        ))}
+                                           <th
+                                             key={sub.id}
+                                             className="px-4 py-3 text-center cursor-pointer hover:bg-slate-100 transition-colors select-none min-w-[140px] max-w-[220px]"
+                                             title={`${sub.code ? `${sub.code} - ` : ''}${sub.name}`}
+                                             onClick={() => handleDiarioSort('subject', sub.id)}
+                                           >
+                                             <div className="flex flex-col items-center justify-center gap-0.5 leading-tight">
+                                               {sub.code && (
+                                                 <span className="text-[8.5px] font-mono font-bold text-slate-400 tracking-wider">
+                                                   {sub.code}
+                                                 </span>
+                                               )}
+                                               <div className="flex items-center justify-center gap-1">
+                                                 <span className="text-[9.5px] font-bold text-slate-700 uppercase leading-snug line-clamp-2">
+                                                   {sub.name}
+                                                 </span>
+                                                 {renderSortIcon('subject', sub.id)}
+                                               </div>
+                                             </div>
+                                           </th>
+                                         ))}
                                         <th className="px-6 py-4 text-[9px] font-bold text-slate-500 uppercase tracking-widest text-center cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleDiarioSort('presence')}><div className="flex items-center justify-center gap-1"><span>Presença</span>{renderSortIcon('presence')}</div></th>
                                         <th className="px-6 py-4 text-[9px] font-bold text-slate-500 uppercase tracking-widest text-center cursor-pointer hover:bg-slate-100 transition-colors select-none" onClick={() => handleDiarioSort('status')}><div className="flex items-center justify-center gap-1"><span>Status</span>{renderSortIcon('status')}</div></th>
                                      </tr>
