@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { cn, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
+import { CertificateSheet } from '../components/CertificateSheet';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
@@ -84,256 +85,6 @@ interface Attendance {
   date: string;
 }
 
-const formatLongDate = (dateString: string) => {
-  if (!dateString) return '';
-  const dateStr = dateString.split('T')[0];
-  const parts = dateStr.split('-');
-  if (parts.length === 3) {
-    const year = parts[0];
-    const monthIndex = parseInt(parts[1], 10) - 1;
-    const day = parseInt(parts[2], 10);
-    const months = [
-      'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-    ];
-    return `${day < 10 ? '0' + day : day} de ${months[monthIndex]} de ${year}`;
-  }
-  
-  try {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-  } catch (e) {
-    return dateString;
-  }
-};
-
-const getCertificateTitle = (type: string) => {
-  if (type === 'participação') return 'CERTIFICADO DE PARTICIPAÇÃO';
-  if (type === 'honra') return 'DIPLOMA DE DIÁCONATO';
-  return 'CERTIFICADO DE CONCLUSÃO DE CURSO';
-};
-
-const getCertificateBorderClassName = (type: string) => {
-  if (type === 'participação') {
-    // Elegant thin solid border in classical black
-    return "border-[4px] border-black p-8 flex-1 flex flex-col justify-between box-border relative m-1";
-  }
-  if (type === 'honra') {
-    // Premium distinct black border frame
-    return "border-[6px] border-black p-8 flex-1 flex flex-col justify-between box-border relative m-1";
-  }
-  // Modelo Certificado de Conclusão: classic double border in black
-  return "border-[5px] border-double border-black p-8 flex-1 flex flex-col justify-between box-border relative m-1";
-};
-
-const renderCertificateDecorations = (type: string) => {
-  if (type === 'participação') {
-    return (
-      <>
-        {/* Elegant thin inner black frame with nested fine lines */}
-        <div className="absolute inset-1.5 border border-black/40 pointer-events-none" />
-        <div className="absolute inset-3 border border-black/15 pointer-events-none" />
-        {/* Artistic Corner Ornaments (L-shapes) */}
-        <div className="absolute top-4 left-4 w-8 h-8 border-t-[2px] border-l-[2px] border-black pointer-events-none" />
-        <div className="absolute top-4 right-4 w-8 h-8 border-t-[2px] border-r-[2px] border-black pointer-events-none" />
-        <div className="absolute bottom-4 left-4 w-8 h-8 border-b-[2px] border-l-[2px] border-black pointer-events-none" />
-        <div className="absolute bottom-4 right-4 w-8 h-8 border-b-[2px] border-r-[2px] border-black pointer-events-none" />
-      </>
-    );
-  }
-  if (type === 'honra') {
-    return (
-      <>
-        {/* Elite multi-layered academic diploma frame all in deep black */}
-        <div className="absolute inset-1 border-[2px] border-white pointer-events-none" />
-        <div className="absolute inset-1.5 border border-black pointer-events-none" />
-        <div className="absolute inset-3.5 border border-black/30 pointer-events-none" />
-        {/* Sophisticated black certificate corner stars/blocks */}
-        <div className="absolute top-4 left-4 w-2.5 h-2.5 bg-black pointer-events-none rotate-45" />
-        <div className="absolute top-4 right-4 w-2.5 h-2.5 bg-black pointer-events-none rotate-45" />
-        <div className="absolute bottom-4 left-4 w-2.5 h-2.5 bg-black pointer-events-none rotate-45" />
-        <div className="absolute bottom-4 right-4 w-2.5 h-2.5 bg-black pointer-events-none rotate-45" />
-      </>
-    );
-  }
-  // Modelo Certificado de Conclusão: classic black double line with elegant minimalist modern corners
-  return (
-    <>
-      <div className="absolute inset-1 border border-black/30 pointer-events-none" />
-      <div className="absolute inset-2.5 border border-black/10 pointer-events-none" />
-      {/* Corner crosshairs for a perfect engineered blueprint layout */}
-      <div className="absolute top-3 left-3 w-5 h-[1px] bg-black/80 pointer-events-none" />
-      <div className="absolute top-3 left-3 w-[1px] h-5 bg-black/80 pointer-events-none" />
-      <div className="absolute top-3 right-3 w-5 h-[1px] bg-black/80 pointer-events-none" />
-      <div className="absolute top-3 right-3 w-[1px] h-5 bg-black/80 pointer-events-none" />
-      <div className="absolute bottom-3 left-3 w-5 h-[1px] bg-black/80 pointer-events-none" />
-      <div className="absolute bottom-3 left-3 w-[1px] h-5 bg-black/80 pointer-events-none" />
-      <div className="absolute bottom-3 right-3 w-5 h-[1px] bg-black/80 pointer-events-none" />
-      <div className="absolute bottom-3 right-3 w-[1px] h-5 bg-black/80 pointer-events-none" />
-    </>
-  );
-};
-
-const renderCertificateInnerContent = (
-  type: string,
-  studentName: string,
-  courseName: string,
-  issuanceDate: string,
-  institution: any
-) => {
-  const institutionName = institution?.name || 'Escola de Formação Conciliar';
-  const institutionLocation = institution?.city_uf || 'Catedral Geral / SP';
-
-  if (type === 'participação') {
-    return (
-      <>
-        <div className="my-[1mm] space-y-[4mm] flex-1 flex flex-col justify-center items-center text-center">
-          <div className="flex items-center justify-center gap-6">
-             <div className="h-[2px] w-14 bg-black/80" />
-             <h1 className="text-3xl font-bold text-black tracking-[0.18em] uppercase font-display">
-                CERTIFICADO DE PARTICIPAÇÃO
-             </h1>
-             <div className="h-[2px] w-14 bg-black/80" />
-          </div>
-
-          <p className="text-base max-w-4xl mx-auto leading-relaxed font-serif text-slate-800 px-6 text-center">
-             A diretoria e coordenação da <strong className="text-black font-semibold font-serif italic">{institutionName}</strong> confere o presente título acadêmico e formativo a:
-          </p>
-
-          <div className="py-1.5 w-full flex justify-center">
-             <h2 className="text-3xl font-bold uppercase tracking-widest text-slate-950 font-serif inline-block px-12 bg-slate-50/10 text-center">
-                {studentName}
-             </h2>
-          </div>
-
-          <p className="text-base max-w-4xl mx-auto leading-relaxed font-serif text-slate-800 px-6 text-center">
-             por ter participado ativamente das sessões seminaristas, colóquios, palestras e atividades práticas integradas no programa pastoral de estudos de <strong className="text-black font-semibold italic">{courseName}</strong>.
-          </p>
-
-          <p className="text-sm max-w-4xl mx-auto leading-relaxed font-serif text-slate-600 px-6 pt-0.5 text-center italic">
-             Comprovando digna dedicação intelectual e acadêmica compatível com as diretrizes da Diocese.
-          </p>
-
-          <p className="text-xs text-slate-900 font-bold uppercase tracking-[0.22em] mt-3 font-sans max-w-md mx-auto border-t border-slate-200 pt-2 text-center">
-             {institutionLocation}, {formatLongDate(issuanceDate)}
-          </p>
-        </div>
-
-        <div className="flex items-end justify-between px-12 mb-1 font-sans mt-3 w-full">
-           <div className="flex flex-col items-center gap-1.5">
-              <div className="w-48 border-b border-black/80" />
-              <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Secretário Acadêmico</p>
-           </div>
-           <div className="flex flex-col items-center gap-1.5">
-              <div className="w-48 border-b border-black/80" />
-              <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Coordenador do Curso</p>
-           </div>
-        </div>
-      </>
-    );
-  }
-
-  if (type === 'honra') {
-    return (
-      <>
-        <div className="my-[1mm] space-y-[4mm] flex-1 flex flex-col justify-center items-center text-center">
-          <div className="flex items-center justify-center gap-6">
-             <div className="h-[2px] w-14 bg-black/60" />
-             <h1 className="text-3xl font-bold text-black tracking-[0.2em] uppercase font-display">
-                DIPLOMA ACADÊMICO
-             </h1>
-             <div className="h-[2px] w-14 bg-black/60" />
-          </div>
-
-          <p className="text-base max-w-4xl mx-auto leading-relaxed font-serif text-slate-800 px-6 text-center">
-             O Conselho de Formadores e Orientadores do Seminário Maior da <strong className="text-black font-semibold font-serif italic">{institutionName}</strong>, no cumprimento de suas atribuições ministeriais e teológicas, concede o diploma de mérito ao estudante:
-          </p>
-
-          <div className="py-1.5 w-full flex justify-center">
-             <h2 className="text-3xl font-bold uppercase tracking-widest text-slate-950 font-serif inline-block px-12 bg-slate-50/10 text-center">
-                {studentName}
-             </h2>
-          </div>
-
-          <p className="text-base max-w-4xl mx-auto leading-relaxed font-serif text-slate-800 px-6 text-center">
-             por haver concluído brilhantemente os estudos sagrados teológicos do curso de <strong className="text-black font-semibold italic">{courseName}</strong>, demonstrando elevada idoneidade pastoral, dedicação canônica, inteligência crítica e vida espiritual exemplar.
-          </p>
-
-          <p className="text-xs text-slate-600 font-bold uppercase tracking-[0.22em] mt-3 font-sans max-w-md mx-auto text-center border-t border-slate-100 pt-1.5">
-             {institutionLocation}, {formatLongDate(issuanceDate)}
-          </p>
-        </div>
-
-        <div className="flex items-end justify-between px-12 mb-1 font-sans mt-3 w-full">
-           <div className="flex flex-col items-center gap-1.5">
-              <div className="w-48 border-b border-black/80" />
-              <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Reitor do Seminário</p>
-           </div>
-           <div className="flex flex-col items-center gap-1.5">
-              <div className="w-48 border-b border-black/80" />
-              <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Secretário(a) Acadêmico(a)</p>
-           </div>
-           <div className="flex flex-col items-center gap-1.5">
-              <div className="w-48 border-b border-black/80" />
-              <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Bispo Diocesano</p>
-           </div>
-        </div>
-      </>
-    );
-  }
-
-  // Modelo CERTIFICADO DE CONCLUSÃO
-  return (
-    <>
-      <div className="my-[1mm] space-y-[4mm] flex-1 flex flex-col justify-center items-center text-center font-serif text-slate-900">
-        <div className="flex items-center justify-center gap-6">
-           <div className="h-[2px] w-14 bg-black/70" />
-           <h1 className="text-3xl font-bold text-black tracking-[0.18em] uppercase font-display">
-              CERTIFICADO DE CONCLUSÃO
-           </h1>
-           <div className="h-[2px] w-14 bg-black/70" />
-        </div>
-
-        <p className="text-base max-w-4xl mx-auto leading-relaxed font-serif text-slate-800 px-6 text-center">
-           A <strong className="text-black font-semibold font-serif italic">{institutionName}</strong> certifica que o(a) estudante:
-        </p>
-
-        <div className="py-1.5 w-full flex justify-center">
-           <h2 className="text-3xl font-bold uppercase tracking-widest text-slate-950 font-serif inline-block px-12 bg-slate-50/10 text-center">
-              {studentName}
-           </h2>
-        </div>
-
-        <p className="text-base max-w-4xl mx-auto leading-relaxed font-serif text-slate-800 px-6 text-center">
-           concluiu com êxito o Curso de <strong className="text-black font-semibold italic">{courseName}</strong>, tendo cumprido satisfatoriamente todas as exigências acadêmicas e formativas previstas no programa de estudos.
-        </p>
-
-        <p className="text-sm max-w-4xl mx-auto leading-relaxed font-serif text-slate-600 px-6 text-center">
-           Conferimos o presente Certificado de Conclusão para que produza os efeitos educacionais e institucionais cabíveis.
-        </p>
-
-        <p className="text-xs text-slate-900 font-bold uppercase tracking-[0.22em] mt-3 font-sans max-w-md mx-auto border-t border-slate-100 pt-2 text-center">
-           {institutionLocation}, {formatLongDate(issuanceDate)}
-        </p>
-      </div>
-
-      <div className="flex items-end justify-between px-12 mb-1.5 font-sans mt-3 w-full">
-         <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/80" />
-            <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Diretor Acadêmico</p>
-         </div>
-         <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/80" />
-            <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Secretário Acadêmico</p>
-         </div>
-         <div className="flex flex-col items-center gap-1.5">
-            <div className="w-48 border-b border-black/80" />
-            <p className="text-xs font-bold text-slate-700 uppercase tracking-wider text-center">Bispo Diocesano</p>
-         </div>
-      </div>
-    </>
-  );
-};
 
 export function Documents() {
   const { userAuth, isAdmin, isDirector } = useAuth();
@@ -1191,7 +942,7 @@ export function Documents() {
                                         student_id: cs.student.id,
                                         type: 'conclusão',
                                         issuance_date: new Date().toISOString().split('T')[0],
-                                        course: classObj?.name || 'Curso Conciliar'
+                                        course: classObj?.name || 'Curso de Formação'
                                       });
                                       setIssuingStudentData(cs);
                                       setIsIssuing(true);
@@ -1210,7 +961,7 @@ export function Documents() {
                                       student_id: cs.student.id,
                                       type: 'conclusão',
                                       issuance_date: new Date().toISOString().split('T')[0],
-                                      course: classObj?.name || 'Curso Conciliar'
+                                      course: classObj?.name || 'Curso de Formação'
                                     });
                                     setIssuingStudentData(cs);
                                     setIsIssuing(true);
@@ -1553,7 +1304,7 @@ export function Documents() {
                               student_id: studentFichaData.fichaStudent.id,
                               type: 'conclusão',
                               issuance_date: new Date().toISOString().split('T')[0],
-                              course: studentFichaData.cls?.name || 'Curso Conciliar'
+                              course: studentFichaData.cls?.name || 'Curso de Formação'
                             });
                             // Create dummy CS object
                             const dummyCS = {
@@ -1802,7 +1553,7 @@ export function Documents() {
                       value={formData.course}
                       onChange={e => setFormData({...formData, course: e.target.value})}
                       title="Informar nome do curso ou programa acadêmico que constará no documento"
-                      placeholder="Curso Conciliar de Teologia"
+                      placeholder="Curso de Teologia"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-250 rounded-lg text-xs font-bold uppercase focus:outline-none focus:border-slate-800"
                     />
                   </div>
@@ -1940,51 +1691,14 @@ export function Documents() {
                   className="w-full bg-slate-100 overflow-hidden relative border border-slate-200"
                   style={{ height: `${700 * certScale}px` }}
                 >
-                  <div 
-                    className="absolute left-0 top-0 bg-white text-black font-serif flex flex-col justify-between p-[10mm] text-center box-border select-none pointer-events-none"
-                    style={{ 
-                      width: '990px', 
-                      height: '700px', 
-                      transform: `scale(${certScale})`, 
-                      transformOrigin: 'top left' 
-                    }}
-                  >
-                     <div className={getCertificateBorderClassName(viewingCertificate.type)}>
-                        {renderCertificateDecorations(viewingCertificate.type)}
-
-                        <div className="flex items-center justify-center gap-6 mt-2 relative">
-                           {institution?.logo_url && (
-                              <img 
-                                 src={institution.logo_url} 
-                                 alt="Logo" 
-                                 className="h-24 w-24 object-contain" 
-                                 referrerPolicy="no-referrer" 
-                              />
-                           )}
-                           <div className="text-left space-y-1">
-                              <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
-                                 {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
-                              </h2>
-                              <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
-                                 {institution?.subtitle || 'PASTORAL E REGISTRO ACADÊMICO'}
-                              </p>
-                           </div>
-                        </div>
-
-                        {renderCertificateInnerContent(
-                           viewingCertificate.type,
-                           viewingCertificate.student_name || scopedStudents.find(s => s.id === viewingCertificate.student_id)?.name || 'Estudante Sem Nome',
-                           viewingCertificate.course || '',
-                           viewingCertificate.issuance_date,
-                           institution
-                        )}
-
-                        {/* Secure Registry Footer lines */}
-                        <div className="hidden">
-                           <span>ESCMIN Registro e Controle Acadêmico Diocesano</span>
-                        </div>
-                     </div>
-                  </div>
+                  <CertificateSheet
+                    type={viewingCertificate.type}
+                    studentName={viewingCertificate.student_name || scopedStudents.find(s => s.id === viewingCertificate.student_id)?.name || 'Estudante Sem Nome'}
+                    courseName={viewingCertificate.course || ''}
+                    issuanceDate={viewingCertificate.issuance_date}
+                    institution={institution}
+                    scale={certScale}
+                  />
                 </div>
              </div>
           </div>
@@ -2062,53 +1776,13 @@ export function Documents() {
           id="certificate-printable" 
           className="hidden print:block absolute left-0 top-0 bg-white select-none pointer-events-none z-[99999] overflow-hidden box-border w-[297mm] h-[210mm] max-w-[297mm] max-h-[210mm] m-0 p-0"
         >
-          <div
-            className="certificate-sheet absolute left-0 top-0 bg-white text-black font-serif flex flex-col justify-between p-[10mm] text-center box-border"
-            style={{
-              width: '990px',
-              height: '700px',
-              transform: 'scale(1.1338)',
-              transformOrigin: 'top left'
-            }}
-          >
-            <div className={getCertificateBorderClassName(viewingCertificate.type)}>
-               {renderCertificateDecorations(viewingCertificate.type)}
-
-               {/* Header with diocese logo and custom diocese titles */}
-               <div className="flex items-center justify-center gap-6 mt-2 relative">
-                  {institution?.logo_url && (
-                     <img 
-                        src={institution.logo_url} 
-                        alt="Logo" 
-                        className="h-24 w-24 object-contain" 
-                        referrerPolicy="no-referrer" 
-                     />
-                  )}
-                  <div className="text-left space-y-1">
-                     <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
-                        {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
-                     </h2>
-                     <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
-                        {institution?.subtitle || 'PASTORAL E REGISTRO ACADÊMICO'}
-                     </p>
-                  </div>
-               </div>
-
-               {/* Certificate Content Parser */}
-               {renderCertificateInnerContent(
-                  viewingCertificate.type,
-                  viewingCertificate.student_name || scopedStudents.find(s => s.id === viewingCertificate.student_id)?.name || 'Estudante Sem Nome',
-                  viewingCertificate.course || '',
-                  viewingCertificate.issuance_date,
-                  institution
-               )}
-
-               {/* Secure Registry Footer lines */}
-               <div className="hidden">
-                  <span>ESCMIN Registro e Controle Acadêmico Diocesano</span>
-               </div>
-            </div>
-          </div>
+          <CertificateSheet
+            type={viewingCertificate.type}
+            studentName={viewingCertificate.student_name || scopedStudents.find(s => s.id === viewingCertificate.student_id)?.name || 'Estudante Sem Nome'}
+            courseName={viewingCertificate.course || ''}
+            issuanceDate={viewingCertificate.issuance_date}
+            institution={institution}
+          />
         </div>,
         document.body
       )}
