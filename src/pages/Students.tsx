@@ -4364,9 +4364,13 @@ export function Students() {
                                   const hCls = classes.find(c => c.id === hEnr.class_id);
                                   const isStudentInactive = Boolean(selectedStudent?.status && selectedStudent.status.toLowerCase() !== 'ativo');
                                   const effectiveExitDate = hEnr.inactivation_date || (isStudentInactive && hEnr.class_id === selectedStudent?.class_id ? selectedStudent?.inactivation_date : '');
-                                  const badgeLabel = (isStudentInactive && hEnr.class_id === selectedStudent?.class_id && String(hEnr.status || '').toLowerCase() === 'inativo' && selectedStudent?.status)
+                                  const rawStatus = String(hEnr.status || '').trim();
+                                  const isGenericInactive = rawStatus.toLowerCase() === 'inativo' || rawStatus === '';
+                                  const badgeLabel = (isStudentInactive && hEnr.class_id === selectedStudent?.class_id && isGenericInactive && selectedStudent?.status && selectedStudent.status.toLowerCase() !== 'inativo')
                                     ? selectedStudent.status
-                                    : hEnr.status;
+                                    : (isGenericInactive ? 'Encerrada' : rawStatus);
+                                  const isNeutralClosed = badgeLabel.toLowerCase() === 'encerrada';
+                                  const isCompleted = badgeLabel.toLowerCase() === 'concluído' || badgeLabel.toLowerCase() === 'concluida' || badgeLabel.toLowerCase() === 'concluída';
                                   return (
                                     <div
                                       key={`hist-enr-${hEnr.id || hIdx}`}
@@ -4382,7 +4386,14 @@ export function Students() {
                                           Saída: {effectiveExitDate ? formatDateForDisplay(effectiveExitDate) : 'Sem data'}
                                         </p>
                                       </div>
-                                      <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 font-bold uppercase text-[9px] shrink-0">
+                                      <span className={cn(
+                                        "px-1.5 py-0.5 border font-bold uppercase text-[9px] shrink-0 rounded",
+                                        isCompleted
+                                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                          : isNeutralClosed
+                                            ? "bg-slate-200/70 text-slate-600 border-slate-300"
+                                            : "bg-amber-100 text-amber-800 border-amber-300"
+                                      )}>
                                         {badgeLabel}
                                       </span>
                                     </div>
