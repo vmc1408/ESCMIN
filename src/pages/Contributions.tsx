@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { CreditCard, Download, Plus, Calendar, User as UserIcon, Loader2, CheckCircle2, FileText, Printer, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, TrendingUp, AlertCircle, Link2Off, X, FileDown, DollarSign, Trash2, Search, GraduationCap, Award, Clock, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Receipt, RotateCcw, AlertTriangle, Save, FileSpreadsheet, Pencil } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { CreditCard, Download, Plus, Calendar, User as UserIcon, Loader2, CheckCircle2, FileText, Printer, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, TrendingUp, AlertCircle, Link2Off, X, FileDown, DollarSign, Trash2, Search, GraduationCap, Award, Clock, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Receipt, RotateCcw, AlertTriangle, Save, FileSpreadsheet, Pencil, Copy } from 'lucide-react';
 import { financialService } from '../services/financialService';
 import { financialConfigService } from '../services/financialConfigService';
 import { fetchAll, saveData, deleteData, fetchQuery, fetchById } from '../lib/database';
@@ -21,6 +22,8 @@ import { PinInput } from '../components/PinInput';
 import { isPeriodOverdue, isPeriodFuture, isPeriodCurrent, getStudentContributionPlan, formatContributionMonth, isFirstYearOrStarting } from '../lib/contributionRules';
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { ReceiptA4Preview, ReceiptDocumentSheet } from '../components/ReceiptDocumentSheet';
+import { classifyReceiptItems, downloadContributionReceiptPdf } from '../lib/receiptPdf';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -309,7 +312,8 @@ export function Contributions() {
   const [deleteConfirmationFor, setDeleteConfirmationFor] = useState<Contribution | null>(null);
   const [unlinkConfirmationFor, setUnlinkConfirmationFor] = useState<Contribution | null>(null);
   const [receiptPreviewData, setReceiptPreviewData] = useState<Contribution[] | null>(null);
-  const [isPrinting, setIsPrinting] = useState(false);
+  const [receiptCopies, setReceiptCopies] = useState<1 | 2>(2);
+  const [receiptPrintJob, setReceiptPrintJob] = useState<{ items: Contribution[]; copies: 1 | 2 } | null>(null);
   const [isPrintingStatement, setIsPrintingStatement] = useState(false);
   const [expandedStudents, setExpandedStudents] = useState<string[]>([]);
   const [academicSettingsList, setAcademicSettingsList] = useState<any[]>([]);
@@ -545,7 +549,7 @@ export function Contributions() {
   useEffect(() => {
     // Focus listener for automatic updates
     const handleFocus = () => {
-      if (isPrinting || isPrintingStatement) return;
+      if (receiptPrintJob || isPrintingStatement) return;
       if (selectedStudent) {
         fetchContributions(selectedStudent.id, selectedYear);
       }
@@ -556,10 +560,44 @@ export function Contributions() {
     return () => {
       window.removeEventListener('focus', handleFocus);
     };
-  }, [selectedStudent, selectedYear, isPrinting, isPrintingStatement]);
+  }, [selectedStudent, selectedYear, receiptPrintJob, isPrintingStatement]);
+
+  useEffect(() => {
+    if (!receiptPrintJob) return;
+
+    document.documentElement.classList.add('printing-receipt-portal');
+    document.body.classList.add('printing-receipt-portal');
+
+    let cancelled = false;
+    let printTimer: number | undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      printTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          window.print();
+        }
+      }, 120);
+    });
+
+    const handleAfterPrint = () => {
+      document.documentElement.classList.remove('printing-receipt-portal');
+      document.body.classList.remove('printing-receipt-portal');
+      if (!cancelled) {
+        setReceiptPrintJob(null);
+      }
+    };
+
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (printTimer !== undefined) window.clearTimeout(printTimer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+      document.documentElement.classList.remove('printing-receipt-portal');
+      document.body.classList.remove('printing-receipt-portal');
+    };
+  }, [receiptPrintJob]);
 
   const triggerDirectPrint = (data: Contribution[]) => {
-    // 1. Sort data chronologically: Year ASC, then Month ASC
     const sortedData = [...data].sort((a, b) => {
       if (a.reference_year !== b.reference_year) {
         return a.reference_year - b.reference_year;
@@ -567,9 +605,8 @@ export function Contributions() {
       return a.reference_month - b.reference_month;
     });
 
-    // 2. Prepare data to display in the Print Preview overlay
+    setReceiptCopies(2);
     setReceiptPreviewData(sortedData);
-    setIsPrinting(true);
   };
 
   // Clear selected student and refresh recent contributions when active polo changes
@@ -2263,355 +2300,37 @@ export function Contributions() {
     }
   };
 
-  const generateMultiReceipt = async (selectedContribs: Contribution[], action: 'save' | 'print' = 'save') => {
-    const student = (selectedContribs[0] as any).student || selectedStudent;
+  const generateMultiReceipt = async (selectedContribs: Contribution[], action: 'save' | 'print' = 'save', copies: 1 | 2 = 2) => {
+    const student = (selectedContribs[0] as any)?.student || selectedStudent;
     if (!student) return;
-    
-    const studentClass = resolveStudentClass(student);
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.width;
-    const margin = 15;
-
-    const drawSection = (startY: number, title: string, currentContribs: Contribution[]) => {
-      // Header Section
-      const centerX = pageWidth / 2;
-      
-      // Left Logo
-      let textStartX = margin;
-      let logoWidth = 0;
-
-      if (institution?.logo_url) {
-        try {
-          doc.addImage(institution.logo_url, 'auto', margin, startY, 18, 18);
-          logoWidth = 22;
-        } catch (e) {}
-      }
-      
-      textStartX = margin + logoWidth;
-
-      // Text Content
-      doc.setTextColor(0, 0, 0);
-      doc.setFontSize(7);
-      doc.setFont('helvetica', 'bold');
-      doc.text('DIOCESE DE GUARULHOS', textStartX, startY + 4);
-
-      doc.setFontSize(12);
-      doc.setFont('helvetica', 'bold');
-      doc.text((institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, startY + 10);
-      
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(80);
-      doc.text((institution?.subtitle || '').toUpperCase(), textStartX, startY + 14);
-
-      const contactInfo = [
-        institution?.phone ? `TEL: ${institution.phone}` : '',
-        institution?.email ? `EMAIL: ${institution.email.toLowerCase()}` : ''
-      ].filter(Boolean).join('  |  ');
-      doc.setFontSize(6.5);
-      doc.setFont('helvetica', 'normal');
-      doc.text(contactInfo, textStartX, startY + 18);
-
-      // Main Horizontal Divider
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.4);
-      doc.line(margin, startY + 20, pageWidth - margin, startY + 20);
-      
-      doc.setFontSize(9);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(0);
-      doc.text('RECIBO DE CONTRIBUIÇÃO MENSAL (MÚLTIPLO)', centerX, startY + 26, { align: 'center' });
-      
-      doc.setFontSize(7);
-      doc.text(title, pageWidth - margin, startY + 26, { align: 'right' });
-
-      // Student Info Section
-      doc.setFillColor(248, 250, 252);
-      doc.rect(margin, startY + 28, pageWidth - (margin * 2), 10, 'F');
-      
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.5);
-      doc.setTextColor(120);
-      doc.text('MATRICULA / ALUNO(A)', margin + 3, startY + 32);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      doc.setTextColor(0);
-      doc.text(`${formatRegistrationNumber(student.registration_number, '---')} - ${student.name.toUpperCase()}`, margin + 3, startY + 36);
-      
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.5);
-      doc.text('TURMA / CURSO', pageWidth - margin - 50, startY + 32);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      const turmaLabel = studentClass 
-        ? `${studentClass.code ? `${studentClass.code} - ` : ''}${studentClass.name}`
-        : (student.course || '---');
-      doc.text(turmaLabel, pageWidth - margin - 50, startY + 36);
-
-      // Grid for multiple payments
-      const tableRows: any[][] = [];
-      for (let i = 0; i < currentContribs.length; i += 2) {
-        const row = [];
-        for (let j = 0; j < 2; j++) {
-          const c = currentContribs[i + j];
-          if (c) {
-            const isWaived = isContributionWaived(c);
-            const method = isWaived ? 'Abono (Isenção)' : (c.pix_id ? 'PIX (Importado)' : (c.payment_method || 'Dinheiro'));
-            row.push(`${formatContributionMonth(c.reference_month)} / ${c.reference_year}`);
-            row.push(isWaived ? 'R$ 0,00' : formatCurrency(c.amount));
-            row.push(method);
-          } else {
-            row.push('', '', '');
-          }
-        }
-        tableRows.push(row);
-      }
-
-      autoTable(doc, {
-        startY: startY + 39,
-        head: [['Mês/Ano', 'Valor', 'Metodo', 'Mês/Ano', 'Valor', 'Metodo']],
-        body: tableRows,
-        theme: 'grid',
-        styles: { fontSize: 6, cellPadding: 1, halign: 'center' },
-        headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' },
-        margin: { left: margin, right: margin }
-      });
-
-      const nextY = (doc as any).lastAutoTable.finalY + 3;
-      
-      doc.setFontSize(7.5);
-      doc.setFont('helvetica', 'bold');
-      const totalBatch = currentContribs.reduce((acc, curr) => acc + curr.amount, 0);
-      doc.text(`Recebido em: ${safeFormat(new Date(), 'dd/MM/yyyy')}`, margin, nextY + 3);
-      doc.text(`TOTAL ACUMULADO => ${formatCurrency(totalBatch)}`, pageWidth - margin, nextY + 3, { align: 'right' });
-
-      // Box Message / Observations - Sem opção de impressão da justificativa do abono
-      doc.setDrawColor(200);
-      doc.setLineWidth(0.2);
-      doc.rect(margin, nextY + 6, pageWidth - (margin * 2), 18);
-      
-      const contribObs = currentContribs.filter(c => !isContributionWaived(c)).map(c => c.observations).filter(Boolean).join('; ');
-      const finalMsg = [contribObs, institution?.receipt_message].filter(Boolean).join(' • ');
-      
-      if (finalMsg) {
-        doc.setFontSize(6);
-        doc.setTextColor(100);
-        const customLines = doc.splitTextToSize(finalMsg, pageWidth - (margin * 2) - 10);
-        doc.text(customLines, margin + 5, nextY + 11);
-      } else {
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(7);
-        doc.text('" PAZ E BEM "', pageWidth / 2, nextY + 15, { align: 'center' });
-      }
-
-      // Signatures
-      const sigY = nextY + 38;
-      doc.setDrawColor(200);
-      doc.line(margin + 10, sigY, margin + 70, sigY);
-      doc.line(pageWidth - margin - 70, sigY, pageWidth - margin - 10, sigY);
-      doc.setFontSize(6);
-      doc.setFont('helvetica', 'normal');
-      doc.text('ASSINATURA DO ALUNO', margin + 40, sigY + 3, { align: 'center' });
-      doc.text('CARIMBO E ASSINATURA ESCOLA', pageWidth - margin - 40, sigY + 3, { align: 'center' });
-
-      // Footer
-      doc.setFontSize(5.5);
-      doc.setTextColor(180);
-      const footerText = (institution?.footer_text || `Documento emitido via ${institution?.name || 'Sistema de Gestão'}`).toUpperCase();
-      doc.text(footerText, pageWidth / 2, sigY + 8, { align: 'center' });
-
-      // Footer Metadata
-      doc.setFontSize(4.5);
-      doc.setTextColor(180);
-      const multipleMethods = Array.from(new Set(currentContribs.map(c => c.pix_id ? 'PIX por Importação' : `Pagamento Direto (${c.payment_method || 'Dinheiro'})`))).join(' / ');
-      const regDates = currentContribs.map(c => safeFormat(c.created_at || c.payment_date, 'dd/MM/yyyy')).join(', ');
-      doc.text(`SISTEMA ${institution?.name?.toUpperCase() || 'ESCMIN'} - REGISTRO(S): ${regDates} - MODO(S): ${multipleMethods.toUpperCase()}`, pageWidth / 2, sigY + 11, { align: 'center' });
-    };
-
-    // First copy
-    drawSection(10, 'VIA - ESCOLA', selectedContribs);
-    // Dashed line
-    doc.setLineWidth(0.4);
-    doc.setDrawColor(120, 120, 120);
-    (doc as any).setLineDash([2, 2]);
-    doc.line(0, 148.5, pageWidth, 148.5);
-    (doc as any).setLineDash([]);
-    doc.setLineWidth(0.2);
-    doc.setDrawColor(0, 0, 0);
-    // Second copy
-    drawSection(155, 'VIA - ALUNO', selectedContribs);
 
     if (action === 'save') {
-      doc.save(`Recibo_Multiplo_${student.name.replace(/\s+/g, '_')}.pdf`);
+      const studentClass = resolveStudentClass(student);
+      downloadContributionReceiptPdf({
+        student,
+        studentClass,
+        institution,
+        items: selectedContribs,
+        copies
+      });
     } else {
       triggerDirectPrint(selectedContribs);
     }
   };
 
-  const generateReceipt = async (contribution: Contribution, action: 'save' | 'print' = 'save') => {
-    const student = (contribution as any).student || selectedStudent;
+  const generateReceipt = async (contribution: Contribution, action: 'save' | 'print' = 'save', copies: 1 | 2 = 2) => {
+    const student = (contribution as any)?.student || selectedStudent;
     if (!student) return;
-    
-    const studentClass = resolveStudentClass(student);
-    const doc = new jsPDF();
-    const pageWidth = doc.internal.pageSize.width;
-    const margin = 15;
-
-    const drawSection = (startY: number, title: string) => {
-      // Header Section
-      const centerX = pageWidth / 2;
-      
-      // Left Logo
-      let textStartX = margin;
-      let logoWidth = 0;
-
-      if (institution?.logo_url) {
-        try {
-          doc.addImage(institution.logo_url, 'auto', margin, startY, 18, 18);
-          logoWidth = 22;
-        } catch (e) {}
-      }
-      
-      textStartX = margin + logoWidth;
-
-      // Text Content
-      doc.setTextColor(0, 0, 0);
-      doc.setFontSize(7);
-      doc.setFont('helvetica', 'bold');
-      doc.text('DIOCESE DE GUARULHOS', textStartX, startY + 4);
-
-      doc.setFontSize(12);
-      doc.setFont('helvetica', 'bold');
-      doc.text((institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, startY + 10);
-      
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(80);
-      doc.text((institution?.subtitle || '').toUpperCase(), textStartX, startY + 14);
-
-      const contactInfo = [
-        institution?.phone ? `TEL: ${institution.phone}` : '',
-        institution?.email ? `EMAIL: ${institution.email.toLowerCase()}` : ''
-      ].filter(Boolean).join('  |  ');
-      doc.setFontSize(6.5);
-      doc.setFont('helvetica', 'normal');
-      doc.text(contactInfo, textStartX, startY + 18);
-
-      // Main Horizontal Divider
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.4);
-      doc.line(margin, startY + 20, pageWidth - margin, startY + 20);
-      
-      doc.setFontSize(9);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(0);
-      doc.text('RECIBO DE CONTRIBUIÇÃO MENSAL', centerX, startY + 26, { align: 'center' });
-      
-      doc.setFontSize(7);
-      doc.text(title, pageWidth - margin, startY + 26, { align: 'right' });
-
-      // Student Info Section
-      doc.setFillColor(248, 250, 252);
-      doc.rect(margin, startY + 28, pageWidth - (margin * 2), 12, 'F');
-      
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.5);
-      doc.setTextColor(120);
-      doc.text('MATRICULA / ALUNO(A)', margin + 3, startY + 33);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      doc.setTextColor(0);
-      doc.text(`${formatRegistrationNumber(student.registration_number, '---')} - ${formatStudentDisplayName(student, true).toUpperCase()}`, margin + 3, startY + 37);
-      
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.5);
-      doc.text('TURMA / CURSO', pageWidth - margin - 50, startY + 33);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      const turmaLabel = studentClass 
-        ? `${studentClass.code ? `${studentClass.code} - ` : ''}${studentClass.name}`
-        : (student.course || '---');
-      doc.text(turmaLabel, pageWidth - margin - 50, startY + 37);
-
-      const isWaived = isContributionWaived(contribution);
-      const method = isWaived ? 'Abono (Isenção Concedida)' : (contribution.pix_id ? 'PIX (Importado)' : (contribution.payment_method || 'Dinheiro'));
-      const origin = contribution.origin ? ` (${contribution.origin})` : '';
-
-      // Main Table
-      autoTable(doc, {
-        startY: startY + 42,
-        head: [['Mês / Ano Referência', 'Valor da Contribuição', 'Meio de Pagamento / Origem']],
-        body: [[
-          `${formatContributionMonth(contribution.reference_month)} / ${contribution.reference_year}`,
-          isWaived ? 'R$ 0,00' : formatCurrency(contribution.amount),
-          `${method}${origin}`
-        ]],
-        theme: 'grid',
-        styles: { fontSize: 8, cellPadding: 3, halign: 'center' },
-        headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' },
-        margin: { left: margin, right: margin }
-      });
-
-      const nextY = (doc as any).lastAutoTable.finalY + 5;
-      
-      doc.setFontSize(8.5);
-      doc.setFont('helvetica', 'bold');
-      doc.text(`Recebido em: ${safeFormat(contribution.payment_date, 'dd/MM/yyyy')}`, margin, nextY + 5);
-      doc.text(`VALOR TOTAL => ${isWaived ? 'R$ 0,00' : formatCurrency(contribution.amount)}`, pageWidth - margin, nextY + 5, { align: 'right' });
-
-      // Observations Box - Sem opção de impressão da justificativa do abono
-      doc.setDrawColor(220);
-      doc.setLineWidth(0.2);
-      doc.rect(margin, nextY + 10, pageWidth - (margin * 2), 20);
-      
-      const obsToPrint = isWaived ? '' : contribution.observations;
-      const finalMsg = [obsToPrint, institution?.receipt_message].filter(Boolean).join(' • ');
-      if (finalMsg) {
-        doc.setFontSize(7);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(80);
-        const customLines = doc.splitTextToSize(finalMsg, pageWidth - (margin * 2) - 10);
-        doc.text(customLines, margin + 5, nextY + 16);
-      } else {
-        doc.setFont('helvetica', 'italic');
-        doc.setFontSize(8);
-        doc.setTextColor(150);
-        doc.text('" PAZ E BEM "', pageWidth / 2, nextY + 22, { align: 'center' });
-      }
-
-      // Signatures
-      const sigY = nextY + 45;
-      doc.setDrawColor(200);
-      doc.line(margin + 10, sigY, margin + 70, sigY);
-      doc.line(pageWidth - margin - 70, sigY, pageWidth - margin - 10, sigY);
-      doc.setFontSize(6);
-      doc.setFont('helvetica', 'normal');
-      doc.text('ASSINATURA DO ALUNO', margin + 40, sigY + 3, { align: 'center' });
-      doc.text('CARIMBO E ASSINATURA ESCOLA', pageWidth - margin - 40, sigY + 3, { align: 'center' });
-
-      // Footer Metadata
-      doc.setFontSize(5);
-      doc.setTextColor(150);
-      const regDateStr = safeFormat(contribution.created_at || contribution.payment_date, 'dd/MM/yyyy HH:mm');
-      const pmMethodStr = contribution.pix_id ? 'PIX POR IMPORTAÇÃO' : `PAGAMENTO DIRETO (${(contribution.payment_method || 'Dinheiro').toUpperCase()})`;
-      doc.text(`SISTEMA ${institution?.name?.toUpperCase() || 'ESCMIN'} - EMISSÃO: ${safeFormat(new Date(), 'dd/MM/yyyy HH:mm')} - REGISTRO DO PAGAMENTO: ${regDateStr} - MODO DE PAGAMENTO: ${pmMethodStr}`, margin, sigY + 8);
-    };
-
-    // First copy
-    drawSection(10, 'VIA - ESCOLA');
-    // Dashed line
-    doc.setLineWidth(0.4);
-    doc.setDrawColor(120, 120, 120);
-    (doc as any).setLineDash([2, 2]);
-    doc.line(0, 148.5, pageWidth, 148.5);
-    (doc as any).setLineDash([]);
-    doc.setLineWidth(0.2);
-    doc.setDrawColor(0, 0, 0);
-    // Second copy
-    drawSection(155, 'VIA - ALUNO');
 
     if (action === 'save') {
-      doc.save(`Recibo_${student.name.replace(/\s+/g, '_')}_${contribution.reference_month}.pdf`);
+      const studentClass = resolveStudentClass(student);
+      downloadContributionReceiptPdf({
+        student,
+        studentClass,
+        institution,
+        items: [contribution],
+        copies
+      });
     } else {
       triggerDirectPrint([contribution]);
     }
@@ -2958,10 +2677,7 @@ export function Contributions() {
 
   return (
     <>
-      <div className={cn(
-        "lg:h-[calc(100vh-4.75rem)] h-auto flex flex-col gap-2 sm:gap-2.5 print:hidden lg:overflow-hidden",
-        isPrinting && "hidden"
-      )}>
+      <div className="lg:h-[calc(100vh-4.75rem)] h-auto flex flex-col gap-2 sm:gap-2.5 print:hidden lg:overflow-hidden">
       <PageHeader
         title="Gestão de Contribuições"
         description="Lançamento e controle de contribuições de uso interno da tesouraria."
@@ -5721,388 +5437,182 @@ export function Contributions() {
 
       </div>
 
-      {/* Modal de Visualização de Recibo Tela */}
-      {receiptPreviewData && !isPrinting && (
-        <div className="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[120] flex items-center justify-center p-4 print:hidden">
-          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[95vh]">
-            <div className="p-6 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-800 text-white flex items-center justify-center">
-                  <Printer size={20} />
-                </div>
-                <h3 className="text-lg font-black text-[#131b2e]">Visualização do Recibo</h3>
-              </div>
-              <button onClick={() => setReceiptPreviewData(null)} title="Fechar visualização do recibo" className="p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-500 rounded-xl cursor-pointer">
-                <X size={24} />
-              </button>
-            </div>
+      {/* Modal Unificado de Visualização e Emissão de Recibo (Alinhado ao Estilo do Sistema e Padrão A4) */}
+      {receiptPreviewData && (() => {
+        const previewStudent = (receiptPreviewData[0] as any)?.student || selectedStudent;
+        if (!previewStudent) return null;
+        const previewClass = resolveStudentClass(previewStudent);
+        const receiptMeta = classifyReceiptItems(receiptPreviewData);
 
-            <div className="flex-1 overflow-y-auto p-8 bg-slate-100/30">
-              <div className="max-w-xl mx-auto space-y-8">
-                {[1, 2].map((via) => (
-                  <div key={via} className="bg-white p-12 shadow-sm border border-slate-200 rounded-lg relative overflow-hidden">
-                    {/* Header Recibo */}
-                    <div className={cn(
-                      "flex items-start mb-10 relative",
-                      institution?.logo_url ? "gap-8" : "justify-center text-center"
-                    )}>
-                      {institution?.logo_url && (
-                        <div className="shrink-0 pt-1">
-                          <img src={institution.logo_url} className="w-20 h-20 rounded-lg object-contain" referrerPolicy="no-referrer" />
-                        </div>
-                      )}
-                      
-                      <div className={cn(
-                        "flex-1 space-y-1",
-                        !institution?.logo_url && "text-center"
-                      )}>
-                        <h4 className="text-xl font-black text-[#00174b] uppercase tracking-tight leading-tight">{institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}</h4>
-                        <p className="text-[10px] text-slate-500 font-bold max-w-sm leading-relaxed">{institution?.address || 'Endereço não configurado'}</p>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[9px] text-slate-400 font-bold uppercase tracking-wider pt-1">
-                          {institution?.phone && <span>TEL: {institution.phone}</span>}
-                          {institution?.email && <span className="lowercase underline">email: {institution.email.toLowerCase()}</span>}
-                        </div>
-                        {institution?.website && (
-                          <p className="text-[9px] text-blue-600 font-black uppercase tracking-[0.2em] pt-1 border-t border-slate-50 inline-block">{institution.website}</p>
-                        )}
-                      </div>
-                      
-                      <div className="absolute right-0 top-0 text-right h-full flex flex-col justify-center">
-                        <span className="text-[10px] font-black text-slate-200 uppercase tracking-widest vertical-text transform rotate-180" style={{ writingMode: 'vertical-lr' }}>
-                          {via === 1 ? 'VIA ESCOLA' : 'VIA ALUNO'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="w-full h-px bg-slate-100 mb-8" />
-                    
-                    <div className="text-center mb-10">
-                      <h2 className="text-xl font-black text-[#00174b] uppercase tracking-[0.3em] inline-block border-b-2 border-[#00174b] pb-1">Recibo de Contribuição</h2>
-                    </div>
-
-                    <div className="space-y-10">
-                      <div className="bg-slate-50 p-6 rounded-xl border border-slate-100 grid grid-cols-2 gap-8 relative overflow-hidden">
-                        <div className="absolute left-0 top-0 w-1.5 h-full bg-blue-600"></div>
-                        <div>
-                          <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Matricula / Aluno(a)</p>
-                          <p className="text-sm font-black text-[#00174b]">
-                            {formatRegistrationNumber((receiptPreviewData?.[0] as any)?.student?.registration_number || selectedStudent?.registration_number, '---')} - {(receiptPreviewData?.[0] as any)?.student?.name || selectedStudent?.name || 'NOME NÃO ENCONTRADO'}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Turma Acadêmica</p>
-                          <p className="text-sm font-black text-[#00174b]">
-                            {resolveStudentClass((receiptPreviewData?.[0] as any)?.student || selectedStudent)?.name || '---'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        {[0, 1].map((colIndex) => {
-                          const half = Math.ceil(receiptPreviewData.length / 2);
-                          const items = colIndex === 0 
-                            ? receiptPreviewData.slice(0, half) 
-                            : receiptPreviewData.slice(half);
-                          
-                          if (colIndex === 1 && items.length === 0) return null;
-
-                          return (
-                            <div key={colIndex} className="border border-slate-200 rounded-xl overflow-hidden">
-                              <table className="w-full text-[10px] text-center">
-                                <thead className="bg-slate-50 border-b border-slate-200">
-                                  <tr>
-                                    <th className="py-2 px-2 font-black text-slate-500 uppercase leading-none text-[9px]">Mês / Ano</th>
-                                    <th className="py-2 px-2 font-black text-slate-500 uppercase border-l border-slate-200 leading-none text-[9px]">Valor</th>
-                                    <th className="py-2 px-2 font-black text-slate-500 uppercase border-l border-slate-200 leading-none text-[9px]">Modo</th>
-                                    <th className="py-2 px-2 font-black text-slate-500 uppercase border-l border-slate-200 leading-none text-[9px]">Data Pagto.</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {items.map((reg) => (
-                                    <tr key={reg.id} className="border-b border-slate-100 last:border-0 font-bold text-[#131b2e]">
-                                      <td className="py-1.5 px-2">{formatContributionMonth(reg.reference_month, true)} / {reg.reference_year}</td>
-                                      <td className="py-1.5 px-2 border-l border-slate-100">{isContributionWaived(reg) ? 'R$ 0,00' : formatCurrency(reg.amount)}</td>
-                                      <td className="py-1.5 px-2 border-l border-slate-100 text-[9px] font-semibold text-slate-600">
-                                        {isContributionWaived(reg) ? 'Abono (Isenção)' : (reg.pix_id ? 'Importado' : (reg.payment_method || 'Dinheiro'))}
-                                      </td>
-                                      <td className="py-1.5 px-2 border-l border-slate-100 text-[#00174b]">{reg.payment_date ? safeFormat(reg.payment_date, 'dd/MM/yy') : '--/--/--'}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 flex justify-between items-center px-6">
-                        <span className="text-[10px] font-black text-blue-900 uppercase">Total das Contribuições</span>
-                        <span className="text-sm font-black text-blue-900">{formatCurrency(receiptPreviewData.reduce((acc, c) => acc + c.amount, 0))}</span>
-                      </div>
-
-                      <div className="flex justify-between items-end pt-4">
-                        <div className="space-y-0.5">
-                          <p className="text-[9px] font-bold text-slate-400">Data do Recebimento: {receiptPreviewData?.[0]?.payment_date ? safeFormat(receiptPreviewData[0].payment_date, 'dd/MM/yyyy') : '---'}</p>
-                          {receiptPreviewData?.length === 1 ? (
-                            <>
-                              <p className="text-[9px] font-bold text-slate-400">Modo de Pagamento: {receiptPreviewData[0].pix_id ? 'PIX por Importação' : `Pagamento Direto (${receiptPreviewData[0].payment_method || 'Dinheiro'})`}</p>
-                              <p className="text-[9px] font-bold text-slate-400">Registro no Sistema: {safeFormat(receiptPreviewData[0].created_at || receiptPreviewData[0].payment_date, 'dd/MM/yyyy HH:mm')}</p>
-                            </>
-                          ) : (
-                            <>
-                              <p className="text-[9px] font-bold text-slate-400">Registro(s) no Sistema: {receiptPreviewData.map(c => safeFormat(c.created_at || c.payment_date, 'dd/MM/yyyy')).join(', ')}</p>
-                            </>
-                          )}
-                          <p className="text-[9px] font-bold text-slate-300">Emissão: {safeFormat(new Date(), 'dd/MM/yyyy HH:mm')}</p>
-                        </div>
-                        <div className="text-center">
-                          <div className="w-48 border-b border-slate-300 mb-2"></div>
-                          <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Responsável / Tesouraria</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {via === 1 && (
-                      <div className="absolute left-0 bottom-0 w-full h-[2px] border-b-2 border-dashed border-slate-400 mt-4 flex items-center justify-center">
-                        <span className="bg-white px-4 text-[8px] font-black text-slate-500 uppercase -translate-y-[1px] flex items-center gap-1">✂️ CORTE AQUI ✂️</span>
-                      </div>
-                    )}
+        return (
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[120] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200 print:hidden">
+            <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[96vh]">
+              {/* Cabeçalho Limpo do Modal */}
+              <div className="px-6 py-4 bg-white border-b border-slate-100 flex items-center justify-between gap-4 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                    <Receipt size={20} />
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="p-6 bg-white border-t border-slate-100 grid grid-cols-2 gap-4">
-              <button 
-                title="Baixar recibo em formato PDF"
-                onClick={() => generateSelectedReceipts(receiptPreviewData!, 'save')}
-                className={cn("py-4 rounded-xl font-black uppercase tracking-widest flex items-center justify-center gap-3 text-[10px]", SYS_BTN.doc)}
-              >
-                <FileDown size={18} /> Baixar PDF
-              </button>
-              <button 
-                title="Imprimir recibo de contribuição"
-                onClick={() => generateSelectedReceipts(receiptPreviewData!, 'print')}
-                className={cn("py-4 rounded-xl font-black uppercase tracking-widest flex items-center justify-center gap-3 text-[10px]", SYS_BTN.printPrimary)}
-              >
-                <Printer size={18} /> Imprimir Recibo
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Printable Area - THE ONLY THING VISIBLE DURING PRINT */}
-      {receiptPreviewData && (
-        <div 
-          id="printable-contribution-receipt"
-          className={cn(
-            "bg-white text-black p-0 m-0 w-full min-h-screen z-[9999]",
-            isPrinting ? "fixed inset-0 overflow-y-auto bg-white" : "hidden",
-            "print:static print:block print:overflow-visible print:h-auto"
-          )}
-        >
-          {/* Barra de Controle de Segurança (Não sai na impressão) */}
-          <div className="print:hidden sticky top-0 left-0 w-full bg-slate-900 text-white p-4 flex flex-col sm:flex-row items-center justify-between z-[200] shadow-2xl gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center">
-                <Printer size={20} />
-              </div>
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-widest leading-none mb-1">Painel de Impressão</h3>
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Visualize o recibo abaixo e clique em "Abrir Impressora" para imprimir com segurança.</p>
-              </div>
-            </div>
-            
-            <div className="flex items-center flex-wrap justify-center gap-3">
-              <button 
-                title="Enviar recibo para a impressora"
-                onMouseDown={() => {
-                  try {
-                    window.print();
-                  } catch (err) {
-                    console.error("Print failed:", err);
-                    setNotification({
-                      type: 'error',
-                      message: 'A impressão direta é bloqueada pelo navegador dentro do painel de visualização. Por favor, abra o sistema em uma nova aba para imprimir.'
-                    });
-                  }
-                }}
-                className={cn("px-6 py-2.5 rounded-xl font-black text-[9px] uppercase tracking-widest flex items-center gap-2", SYS_BTN.new)}
-              >
-                <Printer size={16} /> Abrir Impressora
-              </button>
-
-              <button 
-                title="Baixar cópia do recibo em PDF"
-                onClick={() => generateSelectedReceipts(receiptPreviewData!, 'save')}
-                className={cn("px-6 py-2.5 rounded-xl font-black text-[9px] uppercase tracking-widest flex items-center gap-2", SYS_BTN.search)}
-              >
-                <FileDown size={16} /> Baixar PDF (Reserva)
-              </button>
-
-              <div className="w-px h-8 bg-white/10 hidden sm:block mx-1"></div>
-
-              <button 
-                title="Fechar painel de impressão"
-                onClick={() => {
-                  setIsPrinting(false);
-                  setReceiptPreviewData(null);
-                }}
-                className="px-6 py-2.5 bg-white/10 hover:bg-rose-500/20 text-white hover:text-rose-300 rounded-xl font-black text-[9px] uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer"
-              >
-                <X size={16} /> Voltar ao Sistema
-              </button>
-            </div>
-          </div>
-
-          <div id="printable-area" className={cn("space-y-2 p-4 print:p-0 print:space-y-0 print:h-full print:flex print:flex-col", isPrinting && "pt-4 print:pt-0")}>
-            {[1, 2].map((via) => (
-              <div key={via} className={cn(
-                "bg-white p-4 border border-slate-200 print:border-none rounded-lg relative overflow-hidden break-inside-avoid shadow-none mb-2 print:mb-0 print:flex-1 print:flex print:flex-col print:justify-center",
-                via === 2 && "print:mt-12" // Lower via aluno to distance from cut line
-              )}>
-                <div>
-                  {/* Header Recibo */}
-                  <div className={cn(
-                    "flex items-start relative mb-1",
-                    institution?.logo_url ? "gap-6" : "justify-center text-center"
-                  )}>
-                    {institution?.logo_url && (
-                      <div className="shrink-0 pt-0.5">
-                        <img src={institution.logo_url} className="w-14 h-14 rounded-xl object-contain" referrerPolicy="no-referrer" />
-                      </div>
-                    )}
-                    
-                    <div className={cn(
-                      "flex-1 space-y-0.5",
-                      !institution?.logo_url && "text-center"
-                    )}>
-                      <h4 className="text-lg font-black text-[#00174b] uppercase tracking-tight leading-tight">{institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}</h4>
-                      <p className="text-[9px] text-slate-500 font-bold max-w-sm leading-relaxed">{institution?.address || 'Av. Venus, 195 - Itapegica - Guarulhos - Cep 07044-170'}</p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[8px] text-slate-400 font-bold uppercase tracking-wider">
-                        {institution?.phone && <span>TEL: {institution.phone}</span>}
-                        {institution?.email && <span className="lowercase">EMAIL: {institution.email.toLowerCase()}</span>}
-                      </div>
-                    </div>
-                    
-                    <div className="absolute -right-4 top-1/2 -translate-y-1/2 opacity-30 select-none">
-                      <span className="text-[8px] font-black text-slate-500 uppercase tracking-[0.4em] [writing-mode:vertical-rl] rotate-180 py-4">
-                        {via === 1 ? 'VIA ESCOLA' : 'VIA ALUNO'}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                        {receiptMeta.modalTitle}
+                      </h3>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                        {receiptMeta.badgeLabel}
                       </span>
                     </div>
+                    <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+                      Visualização fiel à folha A4 para impressão ou exportação em PDF
+                    </p>
                   </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReceiptPreviewData(null)}
+                  title="Fechar visualização do recibo"
+                  className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 rounded-xl transition-all cursor-pointer shrink-0"
+                >
+                  <X size={20} />
+                </button>
+              </div>
 
-                  <div className="w-full h-px bg-slate-100 mb-1" />
-                
-                  <div className="text-center mb-2">
-                    <h2 className="text-lg font-black text-[#00174b] uppercase tracking-[0.2em] inline-block border-b-2 border-[#00174b] pb-0.5">Recibo de Contribuição</h2>
-                  </div>
-
-                <div className="space-y-3">
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 grid grid-cols-2 gap-4 relative overflow-hidden">
-                    <div className="absolute left-0 top-0 w-1.5 h-full bg-blue-600"></div>
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.1em] mb-1">Matricula / Aluno(a)</p>
-                      <p className="text-xs font-black text-[#00174b]">
-                        {formatRegistrationNumber((receiptPreviewData?.[0] as any)?.student?.registration_number || selectedStudent?.registration_number, '---')} - {(receiptPreviewData?.[0] as any)?.student?.name || selectedStudent?.name || 'NOME NÃO ENCONTRADO'}
+              {/* Seleção de Vias (1 Via Meia Folha / 2 Vias Página Inteira) */}
+              <div className="px-6 py-3 bg-slate-50/70 border-b border-slate-100 shrink-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setReceiptCopies(1)}
+                    className={cn(
+                      'flex items-center gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer',
+                      receiptCopies === 1
+                        ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    )}
+                  >
+                    <div className={cn('p-2 rounded-lg shrink-0', receiptCopies === 1 ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500')}>
+                      <FileText size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                        1 Via <span className="text-[9px] font-bold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">Meia Página A4</span>
                       </p>
+                      <p className="text-[10px] text-slate-500 font-medium">Via única na metade superior da folha A4.</p>
                     </div>
-                    <div>
-                      <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.1em] mb-1">Turma Acadêmica</p>
-                      <p className="text-xs font-black text-[#00174b]">
-                        {resolveStudentClass((receiptPreviewData?.[0] as any)?.student || selectedStudent)?.name || '---'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReceiptCopies(2)}
+                    className={cn(
+                      'flex items-center gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer',
+                      receiptCopies === 2
+                        ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    )}
+                  >
+                    <div className={cn('p-2 rounded-lg shrink-0', receiptCopies === 2 ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500')}>
+                      <Copy size={16} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                        2 Vias <span className="text-[9px] font-bold bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded">Página Inteira A4</span>
                       </p>
+                      <p className="text-[10px] text-slate-500 font-medium">Via Escola e Via Aluno com linha de corte centralizada.</p>
                     </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    {[0, 1].map((colIndex) => {
-                      const half = Math.ceil(receiptPreviewData.length / 2);
-                      const items = colIndex === 0 
-                        ? receiptPreviewData.slice(0, half) 
-                        : receiptPreviewData.slice(half);
-                      
-                      return (
-                        <div key={colIndex} className="border border-slate-200 rounded-xl overflow-hidden min-h-[140px]">
-                          <table className="w-full text-xs text-center h-full">
-                            <thead className="bg-slate-50 border-b border-slate-200">
-                              <tr>
-                                <th className="py-2.5 px-2 font-black text-slate-500 uppercase leading-none text-[9px]">Mês / Ano</th>
-                                <th className="py-2.5 px-2 font-black text-slate-500 uppercase border-l border-slate-200 leading-none text-[9px]">Valor</th>
-                                <th className="py-2.5 px-2 font-black text-slate-500 uppercase border-l border-slate-200 leading-none text-[9px]">Modo</th>
-                                <th className="py-2.5 px-2 font-black text-slate-500 uppercase border-l border-slate-200 leading-none text-[9px]">Data Pagto.</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {items.map((reg) => (
-                                <tr key={reg.id} className="border-b border-slate-100 last:border-0 font-bold text-[#131b2e]">
-                                  <td className="py-2 px-2 text-[10px]">{formatContributionMonth(reg.reference_month, true)} / {reg.reference_year}</td>
-                                  <td className="py-2 px-2 border-l border-slate-100 text-[10px]">{formatCurrency(reg.amount)}</td>
-                                  <td className="py-2 px-2 border-l border-slate-100 text-[9px] font-semibold text-slate-600">
-                                    {reg.pix_id ? 'Importado' : (reg.payment_method || 'Dinheiro')}
-                                  </td>
-                                  <td className="py-2 px-2 border-l border-slate-100 text-[#00174b] text-[10px]">{reg.payment_date ? safeFormat(reg.payment_date, 'dd/MM/yy') : '--/--/--'}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col justify-center px-4 min-h-[60px]">
-                      <span className="text-[8px] font-black text-slate-400 uppercase mb-1">Mensagem / Aviso de Recibo</span>
-                      <p className="text-[9px] font-semibold text-slate-600 leading-tight">
-                        {institution?.receipt_message || 'Contribuição recebida com gratidão para o desenvolvimento da escola.'}
-                      </p>
-                    </div>
-                    <div className="bg-blue-50/50 p-3 rounded-xl border border-blue-100 flex justify-between items-center px-6">
-                      <span className="text-[10px] font-black text-blue-900 uppercase">Total das Contribuições</span>
-                      <span className="text-xl font-black text-blue-900">{formatCurrency(receiptPreviewData.reduce((acc, c) => acc + c.amount, 0))}</span>
-                    </div>
-                  </div>
-
-                  <div className="w-full h-px bg-slate-100 my-4" />
-
-                  <div className="flex justify-between items-end pt-1">
-                    <div className="space-y-0.5">
-                      <p className="text-[8px] font-bold text-slate-400">Data do Recebimento: {receiptPreviewData?.[0]?.payment_date ? safeFormat(receiptPreviewData[0].payment_date, 'dd/MM/yyyy') : '---'}</p>
-                      {receiptPreviewData?.length === 1 ? (
-                        <>
-                          <p className="text-[8px] font-bold text-slate-400">Modo de Pagamento: {receiptPreviewData[0].pix_id ? 'PIX por Importação' : `Pagamento Direto (${receiptPreviewData[0].payment_method || 'Dinheiro'})`}</p>
-                          <p className="text-[8px] font-bold text-slate-400">Registro no Sistema: {safeFormat(receiptPreviewData[0].created_at || receiptPreviewData[0].payment_date, 'dd/MM/yyyy HH:mm')}</p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-[8px] font-bold text-slate-400">Modo de Pagamento: Vários</p>
-                          <p className="text-[8px] font-bold text-slate-400">Registro(s) no Sistema: {receiptPreviewData.map(c => safeFormat(c.created_at || c.payment_date, 'dd/MM/yyyy')).join(', ')}</p>
-                        </>
-                      )}
-                      <p className="text-[8px] font-bold text-slate-300">Emissão: {safeFormat(new Date(), 'dd/MM/yyyy HH:mm')}</p>
-                    </div>
-                    <div className="text-center">
-                      <div className="w-48 border-b border-slate-400 mb-1"></div>
-                      <p className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Responsável / Tesouraria</p>
-                    </div>
-                  </div>
+                  </button>
                 </div>
               </div>
 
-              {via === 1 && (
-                <div className="absolute left-0 -bottom-[1px] w-full flex items-center justify-center pointer-events-none z-20">
-                  <div className="w-full border-b-2 border-dashed border-slate-400 flex items-center justify-center">
-                    <span className="bg-white px-4 text-[8px] font-black text-slate-500 uppercase -translate-y-[1px] flex items-center gap-1">✂️ CORTE AQUI ✂️</span>
-                  </div>
+              {/* Prévia 1:1 da Folha A4 */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/70">
+                <ReceiptA4Preview
+                  student={previewStudent}
+                  studentClass={previewClass}
+                  institution={institution}
+                  items={receiptPreviewData}
+                  copies={receiptCopies}
+                />
+              </div>
+
+              {/* Barra Inferior de Ações */}
+              <div className="p-4 bg-white border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setReceiptPreviewData(null)}
+                  title="Fechar visualização"
+                  className={cn('px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider', SYS_BTN.cancel)}
+                >
+                  Fechar
+                </button>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    title="Baixar recibo em formato PDF"
+                    onClick={() =>
+                      downloadContributionReceiptPdf({
+                        student: previewStudent,
+                        studentClass: previewClass,
+                        institution,
+                        items: receiptPreviewData,
+                        copies: receiptCopies
+                      })
+                    }
+                    className={cn('px-5 py-2.5 rounded-xl font-black uppercase tracking-wider flex items-center gap-2 text-xs', SYS_BTN.doc)}
+                  >
+                    <FileDown size={16} /> Baixar PDF
+                  </button>
+                  <button
+                    type="button"
+                    title="Imprimir recibo no padrão A4"
+                    onClick={() =>
+                      setReceiptPrintJob({
+                        items: receiptPreviewData,
+                        copies: receiptCopies
+                      })
+                    }
+                    className={cn('px-6 py-2.5 rounded-xl font-black uppercase tracking-wider flex items-center gap-2 text-xs', SYS_BTN.printPrimary)}
+                  >
+                    <Printer size={16} /> Imprimir ({receiptCopies} {receiptCopies === 1 ? 'Via' : 'Vias'})
+                  </button>
                 </div>
-              )}
+              </div>
             </div>
-          ))}
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* Portal Exclusivo de Impressão A4 Nativa (#printable-receipt-portal) */}
+      {receiptPrintJob && (() => {
+        const printStudent = (receiptPrintJob.items[0] as any)?.student || selectedStudent;
+        if (!printStudent) return null;
+        const printClass = resolveStudentClass(printStudent);
+        return createPortal(
+          <div
+            id="printable-receipt-portal"
+            className="hidden print:flex flex-col bg-white text-black font-sans box-border"
+          >
+            <style dangerouslySetInnerHTML={{ __html: `
+              @media print {
+                @page {
+                  size: A4 portrait;
+                  margin: 0;
+                }
+              }
+            ` }} />
+            <ReceiptDocumentSheet
+              student={printStudent}
+              studentClass={printClass}
+              institution={institution}
+              items={receiptPrintJob.items}
+              copies={receiptPrintJob.copies}
+              forPrint
+            />
+          </div>,
+          document.body
+        );
+      })()}
 
       {/* Printable Area - Statement (Professional & Minimalist) */}
       {isPrintingStatement && selectedStudent && (

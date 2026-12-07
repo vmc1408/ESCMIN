@@ -54,6 +54,7 @@ import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { downloadContributionReceiptPdf } from '../lib/receiptPdf';
 
 export function PixConference() {
   const { user: userAuth, profile } = useAuth();
@@ -1657,118 +1658,34 @@ export function PixConference() {
   const generateReceiptLocal = async (contributions: any[], student: any) => {
     try {
       const studentClass = classes.find(c => c.id === student.class_id);
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.width;
-      const margin = 15;
+      const normalizedItems = (contributions || []).map((c: any) => {
+        const rawDate = c.payment_date || c.transaction_date || new Date().toISOString().split('T')[0];
+        const parsedDate = parseSafeDate(rawDate);
+        const fallbackMonth = !isNaN(parsedDate.getTime()) ? parsedDate.getMonth() + 1 : new Date().getMonth() + 1;
+        const fallbackYear = !isNaN(parsedDate.getTime()) ? parsedDate.getFullYear() : new Date().getFullYear();
 
-      const drawSection = (startY: number, title: string) => {
-        if (institution?.logo_url) {
-          try { doc.addImage(institution.logo_url, 'PNG', margin, startY, 20, 20); } catch (e) {}
-        }
-        doc.setFontSize(14);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(0, 23, 75);
-        doc.text(institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS', margin + 25, startY + 8);
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100);
-        doc.text(institution?.address || 'Av. Venus, 195 - Itapegica - Guarulhos', margin + 25, startY + 13);
-        doc.setFontSize(12);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(0);
-        doc.text('RECIBO DE CONTRIBUIÇÃO MENSAL', pageWidth / 2, startY + 25, { align: 'center' });
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'italic');
-        doc.text(title, pageWidth - margin, startY + 30, { align: 'right' });
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
-        doc.text('Aluno', margin, startY + 40);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`${formatRegistrationNumber(student.registration_number, '')}  ${student.name}`, margin + 12, startY + 40);
-        doc.setFont('helvetica', 'normal');
-        doc.text('Turma', pageWidth - margin - 40, startY + 40);
-        doc.setFont('helvetica', 'bold');
-        doc.text(studentClass?.code || '---', pageWidth - margin - 25, startY + 40);
+        return {
+          id: c.id,
+          reference_month: c.reference_month !== undefined && c.reference_month !== null ? Number(c.reference_month) : fallbackMonth,
+          reference_year: c.reference_year !== undefined && c.reference_year !== null ? Number(c.reference_year) : fallbackYear,
+          amount: Number(c.amount) || 0,
+          payment_date: rawDate,
+          payment_method: c.payment_method || 'PIX',
+          origin_bank: c.origin_bank || null,
+          pix_id: c.pix_id || c.transaction_id || null,
+          observations: c.observations || null,
+          is_waived: c.is_waived,
+          status: c.status
+        };
+      });
 
-        // Group contributions into rows of 4 months per row for the receipt table
-        const rows = [];
-        for (let i = 0; i < contributions.length; i += 4) {
-          const row = [];
-          for (let j = 0; j < 4; j++) {
-            const contrib = contributions[i + j];
-            if (contrib) {
-              row.push(`${MONTHS[contrib.reference_month - 1]} / ${contrib.reference_year}`);
-              row.push(formatCurrencyLocal(contrib.amount));
-            } else {
-              row.push('', '');
-            }
-          }
-          rows.push(row);
-        }
-
-        autoTable(doc, {
-          startY: startY + 45,
-          head: [['Mês/Ano', 'Valor', 'Mês/Ano', 'Valor', 'Mês/Ano', 'Valor', 'Mês/Ano', 'Valor']],
-          body: rows,
-          theme: 'grid',
-          styles: { fontSize: 8, cellPadding: 2, halign: 'center' },
-          headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold' }
-        });
-
-        const nextY = (doc as any).lastAutoTable.finalY + 5;
-        doc.setFont('helvetica', 'bold');
-        const paymentDate = contributions[0]?.payment_date 
-          ? safeFormat(contributions[0].payment_date, 'dd/MM/yyyy') 
-          : '____ / ____ / ________';
-        const paymentMethod = contributions[0]?.payment_method || (contributions[0]?.pix_id ? 'PIX' : 'Dinheiro');
-        const originBank = contributions[0]?.origin_bank ? ` - ${contributions[0].origin_bank}` : '';
-        
-        doc.text(`Recebido em: ${paymentDate} (${paymentMethod}${originBank})`, margin, nextY + 5);
-        doc.text(`Total dos Pagamentos =>`, pageWidth - 70, nextY + 5);
-        doc.setFontSize(11);
-        const totalAmount = contributions.reduce((acc, c) => acc + c.amount, 0);
-        doc.text(formatCurrencyLocal(totalAmount), pageWidth - margin, nextY + 5, { align: 'right' });
-
-        // Emission info
-        doc.setFontSize(7);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(150);
-        doc.text(`Data de Emissão: ${safeFormat(new Date(), 'dd/MM/yyyy HH:mm')}`, margin, startY + 115);
-        doc.setTextColor(0);
-
-        doc.setDrawColor(0);
-        doc.setLineWidth(0.5);
-        doc.rect(margin, nextY + 10, pageWidth - (margin * 2), 35);
-        doc.setFontSize(10);
-        
-        const periodsByYear: { [key: number]: number[] } = {};
-        contributions.forEach(c => {
-          if (!periodsByYear[c.reference_year]) periodsByYear[c.reference_year] = [];
-          periodsByYear[c.reference_year].push(c.reference_month);
-        });
-
-        const yearSummaries = Object.entries(periodsByYear).map(([year, months]) => {
-          const mNames = months.sort((a,b) => a-b).map(m => MONTHS[m-1].toUpperCase());
-          const displayMonths = mNames.length > 3 ? `${mNames.slice(0, 3).join(', ')}...` : mNames.join(' e ');
-          return `${displayMonths} DE ${year}`;
-        });
-
-        const fullDescription = yearSummaries.join(' | ');
-        
-        doc.text(`CONTRIBUIÇÕES: ${fullDescription}`, pageWidth / 2, nextY + 20, { align: 'center', maxWidth: pageWidth - (margin * 2) });
-        doc.text(`" P A Z  E  B E M "`, pageWidth / 2, nextY + 30, { align: 'center' });
-        doc.setFontSize(8);
-        doc.text(institution?.email || 'PIX@ESCOLADEMINISTÉRIOS.TEO.BR', pageWidth / 2, nextY + 40, { align: 'center' });
-      };
-
-      drawSection(15, 'VIA - ESCOLA');
-      (doc as any).setLineDash([2, 1]);
-      doc.line(0, 145, pageWidth, 145);
-      doc.setFontSize(6);
-      doc.text('CORTE AQUI', pageWidth - 15, 143, { align: 'right' });
-      (doc as any).setLineDash([]);
-      drawSection(155, 'VIA - ALUNO');
-      doc.save(`Recibo_${student.name.replace(/\s+/g, '_')}_Multi.pdf`);
+      downloadContributionReceiptPdf({
+        student,
+        studentClass,
+        institution,
+        items: normalizedItems,
+        copies: 2
+      });
     } catch (e) {
       console.error('Error generating receipt:', e);
       setNotification({ type: 'error', message: 'Erro ao gerar recibo.' });

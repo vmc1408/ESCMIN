@@ -145,6 +145,12 @@
     visibility: visible !important;
   }
 
+  html.printing-receipt-portal:has(.unified-receipt-sheet),
+  body.printing-receipt-portal:has(.unified-receipt-sheet) {
+    font-size: 16px !important;
+    line-height: 1.4 !important;
+  }
+
   /* Reset dos wrappers raiz da aplicação SPA */
   #root,
   .min-h-screen,
