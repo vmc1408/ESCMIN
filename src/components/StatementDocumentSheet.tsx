@@ -68,6 +68,12 @@ export const StatementDocumentSheet: React.FC<StatementDocumentSheetProps> = ({
     return acc + (isReceiptItemWaived(c) ? 0 : Number(c.amount) || 0);
   }, 0);
 
+  const issueDateText = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  }).format(new Date());
+
   const showEnrollmentRow = expectedMonths.includes(0) || contributions.some(c => c.reference_month === 0);
   const enrollmentContrib = contributions.find(c => c.reference_month === 0);
   const enrollmentExpected = expectedMonths.includes(0);
@@ -299,6 +305,7 @@ export const StatementDocumentSheet: React.FC<StatementDocumentSheetProps> = ({
           {institution?.email && (
             <p className="lowercase font-medium text-slate-700">{institution.email.toLowerCase()}</p>
           )}
+          <p className="font-bold text-slate-800 uppercase pt-[0.8mm]">Emissão: {issueDateText}</p>
         </div>
       </div>
     </div>

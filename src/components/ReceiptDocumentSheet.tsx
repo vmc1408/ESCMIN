@@ -90,6 +90,11 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
   const vias = copies === 1 ? ['VIA ÚNICA'] : ['VIA - ESCOLA', 'VIA - ALUNO'];
   const summaryDate = resolveReceiptSummaryDate(sortedItems);
   const footerInfo = [instName, institution?.address].filter(Boolean).join(' • ');
+  const issueDateText = new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  }).format(new Date());
 
   const renderViaBlock = (viaLabel: string) => (
     <div
@@ -318,9 +323,10 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
           </div>
         </div>
 
-        <p className="text-center text-[6pt] text-slate-400 uppercase tracking-wide truncate">
-          {footerInfo}
-        </p>
+        <div className="flex items-center justify-between gap-4 border-t border-slate-200/80 pt-[1.2mm] text-[6pt] text-slate-500 uppercase tracking-wide">
+          <p className="truncate">{footerInfo}</p>
+          <p className="shrink-0 font-bold text-slate-700">EMISSÃO: {issueDateText}</p>
+        </div>
       </div>
     </div>
   );

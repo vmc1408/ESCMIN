@@ -388,12 +388,23 @@ export function downloadContributionReceiptPdf({
     doc.text('ASSINATURA DO ALUNO', margin + 41, sigY + 3.5, { align: 'center' });
     doc.text('CARIMBO E ASSINATURA ESCOLA', pageWidth - margin - 41, sigY + 3.5, { align: 'center' });
 
-    // Clean institutional footer (no system date/time timestamp)
+    // Rodapé institucional (à esquerda) + Data de emissão sem horário (à direita)
     const footerInfo = [instName, institution?.address].filter(Boolean).join(' • ');
-    doc.setFontSize(5.5);
+    const issueDateText = new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    }).format(new Date());
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.2);
+    doc.line(margin, sigY + 5.5, pageWidth - margin, sigY + 5.5);
+    doc.setFontSize(5.8);
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(148, 163, 184);
-    doc.text(footerInfo, centerX, sigY + 8.5, { align: 'center' });
+    doc.setTextColor(100, 116, 139);
+    doc.text(footerInfo, margin, sigY + 8.8, { maxWidth: pageWidth - margin * 2 - 38 });
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(51, 65, 85);
+    doc.text(`EMISSÃO: ${issueDateText}`, pageWidth - margin, sigY + 8.8, { align: 'right' });
   };
 
   if (copies === 1) {
