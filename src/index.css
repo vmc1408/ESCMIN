@@ -151,6 +151,39 @@
     line-height: 1.4 !important;
   }
 
+  /* Portal exclusivo de impressão nativa do Extrato Anual */
+  html.printing-statement-portal #root,
+  body.printing-statement-portal #root {
+    display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+
+  html.printing-statement-portal #printable-statement-portal,
+  body.printing-statement-portal #printable-statement-portal {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 210mm !important;
+    min-width: 210mm !important;
+    max-width: 210mm !important;
+    min-height: 297mm !important;
+    padding: 12mm 15mm 10mm 15mm !important;
+    margin: 0 auto !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+    visibility: visible !important;
+  }
+
+  html.printing-statement-portal:has(.unified-statement-sheet),
+  body.printing-statement-portal:has(.unified-statement-sheet) {
+    font-size: 16px !important;
+    line-height: 1.4 !important;
+  }
+
   /* Reset dos wrappers raiz da aplicação SPA */
   #root,
   .min-h-screen,

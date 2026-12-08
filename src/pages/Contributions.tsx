@@ -23,7 +23,8 @@ import { isPeriodOverdue, isPeriodFuture, isPeriodCurrent, getStudentContributio
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { ReceiptA4Preview, ReceiptDocumentSheet } from '../components/ReceiptDocumentSheet';
-import { classifyReceiptItems, downloadContributionReceiptPdf } from '../lib/receiptPdf';
+import { StatementA4Preview, StatementDocumentSheet } from '../components/StatementDocumentSheet';
+import { classifyReceiptItems, downloadContributionReceiptPdf, resolveReceiptDioceseLine } from '../lib/receiptPdf';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -315,6 +316,7 @@ export function Contributions() {
   const [receiptCopies, setReceiptCopies] = useState<1 | 2>(2);
   const [receiptPrintJob, setReceiptPrintJob] = useState<{ items: Contribution[]; copies: 1 | 2 } | null>(null);
   const [isPrintingStatement, setIsPrintingStatement] = useState(false);
+  const [statementPrintJob, setStatementPrintJob] = useState(false);
   const [expandedStudents, setExpandedStudents] = useState<string[]>([]);
   const [academicSettingsList, setAcademicSettingsList] = useState<any[]>([]);
   const [financialSettings, setFinancialSettings] = useState<FinancialSettings | null>(null);
@@ -398,6 +400,7 @@ export function Contributions() {
   const [isNewEntryMode, setIsNewEntryMode] = useState<boolean>(false);
   const isNewEntryModeRef = React.useRef<boolean>(false);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+  const [selectedHistoryIdsForReceipt, setSelectedHistoryIdsForReceipt] = useState<string[]>([]);
   const [editingContributionId, setEditingContributionId] = useState<string | null>(null);
   const [originalContributionData, setOriginalContributionData] = useState<Contribution | null>(null);
 
@@ -549,7 +552,7 @@ export function Contributions() {
   useEffect(() => {
     // Focus listener for automatic updates
     const handleFocus = () => {
-      if (receiptPrintJob || isPrintingStatement) return;
+      if (receiptPrintJob || statementPrintJob || isPrintingStatement) return;
       if (selectedStudent) {
         fetchContributions(selectedStudent.id, selectedYear);
       }
@@ -560,7 +563,7 @@ export function Contributions() {
     return () => {
       window.removeEventListener('focus', handleFocus);
     };
-  }, [selectedStudent, selectedYear, receiptPrintJob, isPrintingStatement]);
+  }, [selectedStudent, selectedYear, receiptPrintJob, statementPrintJob, isPrintingStatement]);
 
   useEffect(() => {
     if (!receiptPrintJob) return;
@@ -596,6 +599,41 @@ export function Contributions() {
       document.body.classList.remove('printing-receipt-portal');
     };
   }, [receiptPrintJob]);
+
+  useEffect(() => {
+    if (!statementPrintJob) return;
+
+    document.documentElement.classList.add('printing-statement-portal');
+    document.body.classList.add('printing-statement-portal');
+
+    let cancelled = false;
+    let printTimer: number | undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      printTimer = window.setTimeout(() => {
+        if (!cancelled) {
+          window.print();
+        }
+      }, 120);
+    });
+
+    const handleAfterPrint = () => {
+      document.documentElement.classList.remove('printing-statement-portal');
+      document.body.classList.remove('printing-statement-portal');
+      if (!cancelled) {
+        setStatementPrintJob(false);
+      }
+    };
+
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (printTimer !== undefined) window.clearTimeout(printTimer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+      document.documentElement.classList.remove('printing-statement-portal');
+      document.body.classList.remove('printing-statement-portal');
+    };
+  }, [statementPrintJob]);
 
   const triggerDirectPrint = (data: Contribution[]) => {
     const sortedData = [...data].sort((a, b) => {
@@ -901,6 +939,8 @@ export function Contributions() {
       const unique = Array.from(new Map(combined.map(c => [c.id, c])).values())
         .sort((a: any, b: any) => (Number(a.reference_month) || 0) - (Number(b.reference_month) || 0));
       setContributions(unique as Contribution[]);
+      const validIds = new Set(unique.map((c: any) => c.id));
+      setSelectedHistoryIdsForReceipt(prev => prev.filter(id => validIds.has(id)));
     } catch (error: any) {
       console.error('Error fetching contributions:', error.message);
     }
@@ -1361,6 +1401,7 @@ export function Contributions() {
     setSelectedStudent(student);
     setIsSearchModalOpen(false);
     setSelectedHistoryId(null);
+    setSelectedHistoryIdsForReceipt([]);
     setEditingContributionId(null);
     setOriginalContributionData(null);
     setViewMode('individual');
@@ -1508,6 +1549,7 @@ export function Contributions() {
     if (!selectedStudent) {
       setContributions([]);
       setSelectedHistoryId(null);
+      setSelectedHistoryIdsForReceipt([]);
       setEditingContributionId(null);
       setOriginalContributionData(null);
       setIsFormUnlocked(false);
@@ -1873,6 +1915,7 @@ export function Contributions() {
     setIsNewEntryMode(true);
     setContributions([]);
     setSelectedHistoryId(null);
+    setSelectedHistoryIdsForReceipt([]);
     setEditingContributionId(null);
     setOriginalContributionData(null);
     setHistorySortBy('month');
@@ -1912,8 +1955,39 @@ export function Contributions() {
     focusStudentSearchField();
   };
 
+  const toggleHistoryReceiptSelection = (contributionId: string) => {
+    setSelectedHistoryIdsForReceipt(prev =>
+      prev.includes(contributionId)
+        ? prev.filter(id => id !== contributionId)
+        : [...prev, contributionId]
+    );
+  };
+
+  const toggleAllHistoryReceiptSelection = (visibleContributions: Contribution[]) => {
+    if (visibleContributions.length === 0) return;
+    const allSelected = visibleContributions.every(c => selectedHistoryIdsForReceipt.includes(c.id));
+    if (allSelected) {
+      setSelectedHistoryIdsForReceipt([]);
+    } else {
+      setSelectedHistoryIdsForReceipt(visibleContributions.map(c => c.id));
+    }
+  };
+
   const handlePrintReceipt = () => {
     if (!selectedStudent || contributions.length === 0) return;
+
+    if (selectedHistoryIdsForReceipt.length > 0) {
+      const selectedItems = contributions.filter(c => selectedHistoryIdsForReceipt.includes(c.id));
+      if (selectedItems.length === 1) {
+        generateReceipt(selectedItems[0], 'print');
+        return;
+      }
+      if (selectedItems.length > 1) {
+        generateMultiReceipt(selectedItems, 'print');
+        return;
+      }
+    }
+
     if (selectedHistoryId) {
       const contrib = contributions.find(c => c.id === selectedHistoryId);
       if (contrib) {
@@ -1921,10 +1995,14 @@ export function Contributions() {
         return;
       }
     }
+
     if (contributions.length === 1) {
       generateReceipt(contributions[0], 'print');
     } else {
-      generateMultiReceipt(contributions.slice(0, 6), 'print');
+      setNotification({
+        type: 'info',
+        message: 'Selecione os períodos desejados nas caixas de seleção do Histórico para emitir o recibo, ou clique em Extrato para visualizar todos os períodos.'
+      });
     }
   };
 
@@ -2361,11 +2439,11 @@ export function Contributions() {
       doc.setTextColor(0, 0, 0);
       doc.setFontSize(9);
       doc.setFont('helvetica', 'bold');
-      doc.text('DIOCESE DE GUARULHOS', textStartX, y + 5);
+      doc.text(resolveReceiptDioceseLine(institution), textStartX, y + 5);
 
       doc.setFontSize(18);
       doc.setFont('helvetica', 'bold');
-      doc.text(institution?.name?.toUpperCase() || 'ESCMIN - GESTÃO ESCOLAR', textStartX, y + 13);
+      doc.text(institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIO', textStartX, y + 13);
       
       doc.setFontSize(10);
       doc.setFont('helvetica', 'bold');
@@ -2507,7 +2585,7 @@ export function Contributions() {
         }
       });
 
-      const total = contributions.reduce((acc, c) => acc + c.amount, 0);
+      const total = contributions.reduce((acc, c) => acc + (isContributionWaived(c) ? 0 : (c.amount || 0)), 0);
       let finalY = (doc as any).lastAutoTable.finalY + 10;
       
       doc.setFontSize(10);
@@ -2590,6 +2668,7 @@ export function Contributions() {
     setIsNewEntryMode(false);
     setContributions([]);
     setSelectedHistoryId(null);
+    setSelectedHistoryIdsForReceipt([]);
     setEditingContributionId(null);
     setOriginalContributionData(null);
     setFormMonthText('');
@@ -2638,6 +2717,7 @@ export function Contributions() {
     setIsNewEntryMode(false);
     setContributions([]);
     setSelectedHistoryId(null);
+    setSelectedHistoryIdsForReceipt([]);
     setEditingContributionId(null);
     setOriginalContributionData(null);
     setHistorySortBy('month');
@@ -2758,6 +2838,8 @@ export function Contributions() {
               setSelectedYear(yr);
               setSelectedFormYear(yr);
               setUnpaidYear(yr);
+              setSelectedHistoryId(null);
+              setSelectedHistoryIdsForReceipt([]);
               if (selectedStudent) {
                 fetchContributions(selectedStudent.id, yr);
               }
@@ -4229,20 +4311,48 @@ export function Contributions() {
 
                 {/* COLUNA DIREITA: Tabela de Histórico (Ledger) */}
                 <div className="flex-1 lg:max-w-[38%] flex flex-col bg-slate-50/50 border border-slate-300 rounded-md overflow-hidden min-h-[300px]">
-                  <div className="bg-slate-100 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between shrink-0">
-                    <span className="text-xs font-bold text-slate-800">Histórico</span>
-                    <span className="text-[10px] font-bold text-slate-500">
+                  <div className="bg-slate-100 border-b border-slate-300 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-bold text-slate-800">Histórico</span>
+                      {selectedHistoryIdsForReceipt.length > 0 && (
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">
+                          <span>{selectedHistoryIdsForReceipt.length} selecionado(s)</span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedHistoryIdsForReceipt([])}
+                            className="text-blue-700 hover:text-blue-950 underline cursor-pointer"
+                            title="Limpar seleção de períodos para recibo"
+                          >
+                            Limpar
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-500 shrink-0">
                       {selectedStudent ? `${sortedContributions.length} registro(s)` : '0 registro(s)'}
                     </span>
                   </div>
 
                   <div className="flex-1 overflow-y-auto">
                     <table className="w-full text-left text-xs border-collapse">
-                      <thead className="bg-slate-200/80 text-slate-700 text-[10px] font-bold uppercase sticky top-0 border-b border-slate-300 select-none">
+                      <thead className="bg-slate-200/80 text-slate-700 text-[10px] font-bold uppercase sticky top-0 border-b border-slate-300 select-none z-10">
                         <tr>
+                          <th className="py-2 px-2 text-center w-8" title="Selecionar períodos para emitir um recibo conjunto">
+                            <input
+                              type="checkbox"
+                              checked={
+                                sortedContributions.length > 0 &&
+                                sortedContributions.every(c => selectedHistoryIdsForReceipt.includes(c.id))
+                              }
+                              disabled={!selectedStudent || sortedContributions.length === 0}
+                              onChange={() => toggleAllHistoryReceiptSelection(sortedContributions)}
+                              aria-label="Selecionar todos os períodos para recibo"
+                              className="w-3.5 h-3.5 cursor-pointer align-middle"
+                            />
+                          </th>
                           <th
                             onClick={() => handleToggleSort('month')}
-                            className="py-2 px-2.5 cursor-pointer hover:bg-slate-300/70 transition-colors"
+                            className="py-2 px-2 cursor-pointer hover:bg-slate-300/70 transition-colors"
                             title="Clique para ordenar por Mês de Referência"
                           >
                             <div className="flex items-center gap-1">
@@ -4254,7 +4364,7 @@ export function Contributions() {
                           </th>
                           <th
                             onClick={() => handleToggleSort('amount')}
-                            className="py-2 px-2.5 cursor-pointer hover:bg-slate-300/70 transition-colors"
+                            className="py-2 px-2 cursor-pointer hover:bg-slate-300/70 transition-colors"
                             title="Clique para ordenar por Valor"
                           >
                             <div className="flex items-center gap-1">
@@ -4266,7 +4376,7 @@ export function Contributions() {
                           </th>
                           <th
                             onClick={() => handleToggleSort('date')}
-                            className="py-2 px-2.5 cursor-pointer hover:bg-slate-300/70 transition-colors"
+                            className="py-2 px-2 cursor-pointer hover:bg-slate-300/70 transition-colors"
                             title="Clique para ordenar por Data de Pagamento"
                           >
                             <div className="flex items-center gap-1">
@@ -4278,7 +4388,7 @@ export function Contributions() {
                           </th>
                           <th
                             onClick={() => handleToggleSort('method')}
-                            className="py-2 px-2.5 cursor-pointer hover:bg-slate-300/70 transition-colors"
+                            className="py-2 px-2 cursor-pointer hover:bg-slate-300/70 transition-colors"
                             title="Clique para ordenar por Forma de Recebimento"
                           >
                             <div className="flex items-center gap-1">
@@ -4294,7 +4404,7 @@ export function Contributions() {
                       <tbody className="divide-y divide-slate-200 bg-white">
                         {!selectedStudent ? (
                           <tr>
-                            <td colSpan={5} className="py-12 px-4 text-center">
+                            <td colSpan={6} className="py-12 px-4 text-center">
                               <div className="flex flex-col items-center justify-center gap-1.5 text-slate-400">
                                 <UserIcon size={26} className="text-slate-300" />
                                 <span className="font-semibold text-slate-600 text-xs">Nenhum aluno identificado</span>
@@ -4306,13 +4416,14 @@ export function Contributions() {
                           </tr>
                         ) : sortedContributions.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-xs text-slate-400 italic">
+                            <td colSpan={6} className="py-8 text-center text-xs text-slate-400 italic">
                               Nenhum lançamento registrado para {selectedStudent.name} em {selectedYear}.
                             </td>
                           </tr>
                         ) : (
                           sortedContributions.map((c) => {
                             const isSelected = selectedHistoryId === c.id;
+                            const isCheckedForReceipt = selectedHistoryIdsForReceipt.includes(c.id);
                             const isEditing = isFormUnlocked && editingContributionId === c.id;
                             const isWaived = isContributionWaived(c);
                             return (
@@ -4323,13 +4434,24 @@ export function Contributions() {
                                   "cursor-pointer transition-colors",
                                   isEditing
                                     ? "bg-amber-100/70 text-amber-950 font-bold border-l-4 border-l-amber-500"
-                                    : isSelected
-                                      ? "bg-cyan-50 text-cyan-900 font-semibold"
-                                      : "hover:bg-slate-50 text-slate-700"
+                                    : isCheckedForReceipt
+                                      ? "bg-blue-50/75 text-slate-900 font-semibold"
+                                      : isSelected
+                                        ? "bg-cyan-50 text-cyan-900 font-semibold"
+                                        : "hover:bg-slate-50 text-slate-700"
                                 )}
-                                title={isFormUnlocked ? "Clique para carregar e editar este lançamento no formulário" : "Clique para visualizar os detalhes (use o botão Alterar para editar)"}
+                                title={isFormUnlocked ? "Clique para carregar e editar este lançamento no formulário" : "Clique para visualizar os detalhes ou marque a caixa ao lado para incluir no recibo"}
                               >
-                                <td className="py-2 px-2.5 font-bold">
+                                <td className="py-2 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                    type="checkbox"
+                                    checked={isCheckedForReceipt}
+                                    onChange={() => toggleHistoryReceiptSelection(c.id)}
+                                    aria-label={`Selecionar ${formatContributionMonth(c.reference_month)}/${c.reference_year} para recibo`}
+                                    className="w-3.5 h-3.5 cursor-pointer align-middle"
+                                  />
+                                </td>
+                                <td className="py-2 px-2 font-bold">
                                   <div className="flex items-center gap-1.5">
                                     <span>{formatContributionMonth(c.reference_month)}/{c.reference_year}</span>
                                     {isEditing && (
@@ -4339,13 +4461,13 @@ export function Contributions() {
                                     )}
                                   </div>
                                 </td>
-                                <td className="py-2 px-2.5 font-mono font-bold text-blue-700">
+                                <td className="py-2 px-2 font-mono font-bold text-blue-700">
                                   {isWaived ? 'R$ 0,00' : formatCurrency(c.amount)}
                                 </td>
-                                <td className="py-2 px-2.5 text-slate-600 font-mono text-[11px]">
+                                <td className="py-2 px-2 text-slate-600 font-mono text-[11px]">
                                   {safeFormat(c.payment_date, 'dd/MM/yyyy')}
                                 </td>
-                                <td className="py-2 px-2.5">
+                                <td className="py-2 px-2">
                                   <span className={cn(
                                     "px-1.5 py-0.5 rounded text-[9.5px] font-bold border",
                                     isWaived
@@ -4360,7 +4482,7 @@ export function Contributions() {
                                     type="button"
                                     onClick={() => generateReceipt(c, 'print')}
                                     className="p-1 hover:bg-slate-200 rounded text-slate-600 hover:text-cyan-700 cursor-pointer"
-                                    title="Imprimir Recibo"
+                                    title="Imprimir Recibo deste período"
                                   >
                                     <Printer size={13} />
                                   </button>
@@ -4419,19 +4541,27 @@ export function Contributions() {
                   onClick={handlePrintReceipt}
                   disabled={!selectedStudent || contributions.length === 0}
                   className={cn("h-9 px-4 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.doc)}
-                  title="Emitir Recibo"
+                  title={
+                    selectedHistoryIdsForReceipt.length > 0
+                      ? `Emitir recibo dos ${selectedHistoryIdsForReceipt.length} período(s) selecionado(s)`
+                      : 'Emitir Recibo (selecione os períodos desejados no Histórico)'
+                  }
                 >
                   <Printer size={15} />
-                  <span>Recibo</span>
+                  <span>
+                    {selectedHistoryIdsForReceipt.length > 0
+                      ? `Recibo (${selectedHistoryIdsForReceipt.length})`
+                      : 'Recibo'}
+                  </span>
                 </button>
 
                 {/* Extrato */}
                 <button
                   type="button"
-                  onClick={generateStatement}
+                  onClick={() => setIsPrintingStatement(true)}
                   disabled={!selectedStudent}
                   className={cn("h-9 px-4 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.doc)}
-                  title="Emitir Extrato Anual Completo em PDF"
+                  title="Visualizar, imprimir ou baixar Extrato Anual"
                 >
                   <FileText size={15} />
                   <span>Extrato</span>
@@ -5614,266 +5744,122 @@ export function Contributions() {
         );
       })()}
 
-      {/* Printable Area - Statement (Professional & Minimalist) */}
-      {isPrintingStatement && selectedStudent && (
-        <>
-          <style dangerouslySetInnerHTML={{ __html: `
-            @media print {
-              #printable-statement {
-                display: block !important;
-                visibility: visible !important;
-                background: white !important;
-                position: relative !important;
-                width: 210mm !important;
-                max-width: 210mm !important;
-                box-sizing: border-box !important;
-                height: auto !important;
-                min-height: 0 !important;
-                margin: 0 auto !important;
-                padding: 12mm 15mm 10mm 15mm !important;
-              }
-              #statement-print-container {
-                display: flex !important;
-                flex-direction: column !important;
-                width: 100% !important;
-                height: auto !important;
-                min-height: 0 !important;
-                max-height: none !important;
-                box-sizing: border-box !important;
-                margin: 0 auto !important;
-                padding: 0 !important;
-                background: white !important;
-                overflow: visible !important;
-              }
-              #statement-print-footer {
-                margin-top: 15mm !important;
-                break-inside: avoid !important;
-                page-break-inside: avoid !important;
-              }
-            }
-          `}} />
-          <div 
-            id="printable-statement"
-            className={cn(
-              "bg-white text-black p-0 m-0 w-full min-h-screen z-[9999]",
-              "fixed inset-0 overflow-y-auto bg-white",
-              "print:static print:block print:overflow-visible print:h-auto print:max-h-[290mm] print:overflow-hidden"
-            )}
+      {/* Modal de Pré-visualização de Extrato Anual (Alinhado ao Sistema) */}
+      {isPrintingStatement && selectedStudent && (() => {
+        const statementClass = resolveStudentClass(selectedStudent);
+        const facultativeMonths = studentPlan?.isFirstYear ? studentPlan.facultativeMonths : [];
+        return (
+          <div className="fixed inset-0 z-[130] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5 animate-in fade-in duration-150 print:hidden">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[96vh] flex flex-col overflow-hidden">
+              {/* Header do Modal */}
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0 bg-white">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0">
+                    <FileText size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm sm:text-base font-black text-slate-900 uppercase tracking-tight">
+                        Extrato Anual de Contribuições - {selectedYear}
+                      </h3>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                        Folha A4
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+                      {formatRegistrationNumber(selectedStudent.registration_number, '---')} - {formatStudentDisplayName(selectedStudent, true)} • Visualização para impressão ou exportação em PDF
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPrintingStatement(false)}
+                  title="Fechar visualização do extrato"
+                  className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 rounded-xl transition-all cursor-pointer shrink-0"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Prévia 1:1 da Folha A4 */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-100/70">
+                <StatementA4Preview
+                  student={selectedStudent}
+                  studentClass={statementClass}
+                  institution={institution}
+                  year={selectedYear}
+                  contributions={contributions}
+                  expectedMonths={currentExpectedMonths}
+                  facultativeMonths={facultativeMonths}
+                />
+              </div>
+
+              {/* Barra Inferior de Ações */}
+              <div className="p-4 bg-white border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsPrintingStatement(false)}
+                  title="Fechar visualização"
+                  className={cn('px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider', SYS_BTN.cancel)}
+                >
+                  Fechar
+                </button>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    title="Baixar extrato anual em PDF"
+                    onClick={generateStatement}
+                    className={cn('px-5 py-2.5 rounded-xl font-black uppercase tracking-wider flex items-center gap-2 text-xs', SYS_BTN.doc)}
+                  >
+                    <FileDown size={16} /> Baixar PDF
+                  </button>
+                  <button
+                    type="button"
+                    title="Imprimir extrato anual no padrão A4"
+                    onClick={() => setStatementPrintJob(true)}
+                    className={cn('px-6 py-2.5 rounded-xl font-black uppercase tracking-wider flex items-center gap-2 text-xs', SYS_BTN.printPrimary)}
+                  >
+                    <Printer size={16} /> Imprimir Extrato
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Portal Exclusivo de Impressão A4 Nativa do Extrato (#printable-statement-portal) */}
+      {statementPrintJob && selectedStudent && (() => {
+        const statementClass = resolveStudentClass(selectedStudent);
+        const facultativeMonths = studentPlan?.isFirstYear ? studentPlan.facultativeMonths : [];
+        return createPortal(
+          <div
+            id="printable-statement-portal"
+            className="hidden print:flex flex-col bg-white text-black font-sans box-border"
           >
-          {/* Control Bar */}
-          <div className="print:hidden sticky top-0 left-0 w-full bg-slate-900 text-white p-4 flex flex-col sm:flex-row items-center justify-between z-[200] gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center">
-                <FileText className="text-slate-300" size={20} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold uppercase tracking-wider leading-none mb-1">Painel de Impressão do Extrato</h3>
-                <p className="text-[10px] text-slate-400 uppercase tracking-widest font-semibold">{selectedStudent.name} • Clique em "Imprimir" para iniciar</p>
-              </div>
-            </div>
-            
-            <div className="flex items-center flex-wrap justify-center gap-3">
-              <button 
-                title="Imprimir extrato anual de contribuições"
-                onMouseDown={() => {
-                  try {
-                    window.print();
-                  } catch (err) {
-                    console.error("Print failed:", err);
-                    setNotification({
-                      type: 'error',
-                      message: 'A impressão direta é bloqueada pelo navegador dentro do painel de visualização. Por favor, abra o sistema em uma nova aba para imprimir.'
-                    });
-                  }
-                }}
-                className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-[11px] uppercase tracking-wider transition-all flex items-center gap-2 active:scale-95"
-              >
-                <Printer size={16} /> Imprimir
-              </button>
- 
-              <button 
-                title="Baixar extrato anual em PDF"
-                onClick={generateStatement}
-                className="px-6 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-[11px] uppercase tracking-wider transition-all flex items-center gap-2 active:scale-95"
-              >
-                <FileDown size={16} /> PDF
-              </button>
- 
-              <button 
-                title="Fechar painel de impressão do extrato"
-                onClick={() => setIsPrintingStatement(false)}
-                className="px-6 py-2 bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white rounded-lg font-bold text-[11px] uppercase tracking-wider transition-all flex items-center gap-2 active:scale-95"
-              >
-                <X size={16} /> Sair
-              </button>
-            </div>
-          </div>
- 
-          <div id="statement-print-container" className="max-w-[800px] mx-auto p-12 print:p-0 bg-white flex flex-col min-h-screen font-sans">
-            {/* Institutional Header */}
-            <div className="flex items-center gap-6 mb-6 print:mb-3 pb-2 border-b-2 border-black">
-              <div className="flex-shrink-0 w-24 h-24 flex items-center justify-center">
-                {institution?.logo_url ? (
-                  <img src={institution.logo_url} className="w-full h-full object-contain max-h-24" referrerPolicy="no-referrer" alt="Logo" />
-                ) : (
-                  <div className="w-full h-full border-2 border-slate-200 border-dashed flex flex-col items-center justify-center text-[8pt] text-slate-300 font-black uppercase">
-                    <span className="leading-none">SEM</span>
-                    <span className="leading-none">LOGO</span>
-                  </div>
-                )}
-              </div>
-              <div className="flex-1 flex flex-col">
-                <p className="text-[11pt] font-semibold tracking-widest text-slate-800 leading-tight">DIOCESE DE GUARULHOS</p>
-                <h1 className="text-[19pt] font-black uppercase tracking-tight text-black leading-tight my-0.5">
-                  {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
-                </h1>
-                <p className="text-[12pt] font-bold text-slate-700 tracking-wide mt-1 uppercase">
-                  {institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO'}
-                </p>
-              </div>
-            </div>
-
-            <div className="mb-6 print:mb-3">
-               <h2 className="text-base font-bold text-center uppercase tracking-[0.1em] border-b border-black/10 pb-3 mb-4 print:pb-1.5 print:mb-2">Extrato Anual de Contribuições - {selectedYear}</h2>
-               
-               <div className="grid grid-cols-2 gap-8 bg-slate-50 p-4 rounded border border-slate-200 print:p-3">
-                  <div className="space-y-0.5">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Dados do Aluno</span>
-                    <p className="text-sm font-bold text-black uppercase">{formatStudentDisplayName(selectedStudent, true)}</p>
-                    <p className="text-[11px] text-slate-600 font-medium">Matrícula: {formatRegistrationNumber(selectedStudent.registration_number, 'Não Informada')}</p>
-                    <p className="text-[11px] text-slate-600 font-medium">Turma: {classes.find(cl => cl.id === selectedStudent?.class_id)?.name || 'Não informada'}</p>
-                  </div>
-                  <div className="text-right space-y-1">
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Período de Referência</span>
-                    <p className="text-sm font-bold text-black">Janeiro a Dezembro de {selectedYear}</p>
-                    {(() => {
-                      const unpaidExpected = currentExpectedMonths.filter(m => !contributions.some(c => c.reference_month === m));
-                      const isRegularized = unpaidExpected.length === 0;
-                      const sitLabel = !isStudentActive(selectedStudent)
-                        ? `Histórico (${getInactiveStudentTag(selectedStudent) || 'Inativo'})`
-                        : (isRegularized ? 'Regularizado' : 'Em Aberto');
-                      return (
-                        <p className="text-[11px] text-slate-600 font-medium">Situação: {sitLabel}</p>
-                      );
-                    })()}
-                  </div>
-               </div>
-            </div>
-
-            <div className="flex-1">
-              <table className="w-full border-collapse border border-slate-300">
-                <thead>
-                  <tr className="bg-slate-100 border-b border-slate-300">
-                    <th className="py-2 px-4 text-left text-[10px] font-bold text-black uppercase tracking-wider">Mes de Referência</th>
-                    <th className="py-2 px-4 text-right text-[10px] font-bold text-black uppercase tracking-wider">Valor Recebido</th>
-                    <th className="py-2 px-4 text-center text-[10px] font-bold text-black uppercase tracking-wider">Data do Pagamento</th>
-                    <th className="py-2 px-4 text-left text-[10px] font-bold text-black uppercase tracking-wider">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {/* Linha de Matrícula (se devida no plano ou se paga) */}
-                  {(currentExpectedMonths.includes(0) || contributions.some(c => c.reference_month === 0)) && (() => {
-                    const contrib = contributions.find(c => c.reference_month === 0);
-                    const isExpected = currentExpectedMonths.includes(0);
-                    return (
-                      <tr key="matricula-statement-row" className="bg-blue-50/20 font-medium">
-                        <td className="py-2 print:py-1 px-4 text-[11px] font-black text-blue-900 uppercase">
-                          Taxa de Matrícula (Início de Curso)
-                        </td>
-                        <td className="py-2 print:py-1 px-4 text-[11px] font-bold text-black text-right">
-                          {contrib ? formatCurrency(contrib.amount) : '---'}
-                        </td>
-                        <td className="py-2 print:py-1 px-4 text-[11px] font-medium text-slate-600 text-center">
-                          {contrib ? safeFormat(contrib.payment_date, 'dd/MM/yyyy') : '---'}
-                        </td>
-                        <td className="py-2 print:py-1 px-4 text-[9.5px] font-black uppercase text-center">
-                          {contrib ? (
-                            <span className="text-emerald-700">PAGO / LIQUIDADO</span>
-                          ) : isExpected ? (
-                            <span className="text-rose-600">PENDENTE</span>
-                          ) : (
-                            <span className="text-slate-400 italic font-medium">DISPENSADO</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })()}
-
-                  {MONTHS.map((month, idx) => {
-                    const monthNum = idx + 1;
-                    const contrib = contributions.find(c => c.reference_month === monthNum);
-                    const isExpected = currentExpectedMonths.includes(monthNum);
-                    const isFacultative = Boolean(studentPlan?.isFirstYear && studentPlan.facultativeMonths.includes(monthNum));
-                    return (
-                      <tr key={month} className="even:bg-slate-50/50">
-                        <td className="py-2 print:py-1 px-4 text-[11px] font-bold text-slate-700 uppercase">
-                          {month} {isFacultative && !contrib ? '(Facultativo)' : ''}
-                        </td>
-                        <td className="py-2 print:py-1 px-4 text-[11px] font-bold text-black text-right">{contrib ? formatCurrency(contrib.amount) : '---'}</td>
-                        <td className="py-2 print:py-1 px-4 text-[11px] font-medium text-slate-600 text-center">{contrib ? safeFormat(contrib.payment_date, 'dd/MM/yyyy') : '---'}</td>
-                        <td className="py-2 print:py-1 px-4 text-[9.5px] font-black uppercase text-center">
-                          {contrib ? (
-                            <span className="text-emerald-700">PAGO / LIQUIDADO</span>
-                          ) : isExpected ? (
-                            <span className="text-rose-600">PENDENTE</span>
-                          ) : isFacultative ? (
-                            <span className="text-amber-700 font-bold">FACULTATIVO</span>
-                          ) : (
-                            <span className="text-slate-400 italic font-medium">DISPENSADO</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-slate-100 border-t border-black font-bold">
-                    <td className="py-3 px-4 text-[10px] text-black uppercase">Total Geral do Período</td>
-                    <td className="py-3 px-4 text-sm text-black text-right">
-                      {formatCurrency(contributions.reduce((acc, c) => acc + c.amount, 0))}
-                    </td>
-                    <td colSpan={2}></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-
-            {/* Institutional Footer */}
-            <div id="statement-print-footer" className="mt-8 border-t-2 border-black pt-3 flex justify-between items-start text-[6.5pt] font-black text-black uppercase tracking-tight mb-2 print:mt-12">
-              <div className="flex-1 space-y-1">
-                <p className="leading-none text-[6.5pt]">
-                  {institution?.address}
-                </p>
-                {(institution?.cep || institution?.city_uf) && (
-                  <p className="leading-none text-[6.5pt]">
-                    {institution?.cep ? `CEP: ${institution.cep}` : ''} {institution?.city_uf ? ` - ${institution.city_uf}` : ''}
-                  </p>
-                )}
-                {institution?.phone && (
-                  <p className="leading-none font-bold text-[6.5pt] pt-0.5 inline-flex items-center gap-1">
-                    <span className="normal-case">Telefone: {institution.phone}</span>
-                    {isInstitutionPhoneWhatsapp(institution) && <FooterWhatsAppIcon className="w-[9.5px] h-[9.5px]" />}
-                  </p>
-                )}
-              </div>
-              <div className="text-right max-w-[450px] leading-tight text-black font-black text-[6.5pt] space-y-1">
-                {institution?.secretary && (
-                  <>
-                    <p className="whitespace-pre-line uppercase underline underline-offset-2 mb-1">Atendimento Secretaria:</p>
-                    <p className="whitespace-pre-line lowercase font-bold text-[6pt]">{institution.secretary}</p>
-                  </>
-                )}
-                {institution?.email && (
-                  <p className="lowercase font-bold text-[6.5pt] pt-0.5">
-                    {institution.email.toLowerCase()}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-        </>
-      )}
+            <style dangerouslySetInnerHTML={{ __html: `
+              @media print {
+                @page {
+                  size: A4 portrait;
+                  margin: 0;
+                }
+              }
+            ` }} />
+            <StatementDocumentSheet
+              student={selectedStudent}
+              studentClass={statementClass}
+              institution={institution}
+              year={selectedYear}
+              contributions={contributions}
+              expectedMonths={currentExpectedMonths}
+              facultativeMonths={facultativeMonths}
+              forPrint
+            />
+          </div>,
+          document.body
+        );
+      })()}
 
       {/* Modal Localizar Aluno (Estilo Eclesial) */}
       {isSearchModalOpen && (

@@ -242,26 +242,28 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
                 {Array.from({ length: Math.ceil(sortedItems.length / 2) }).map((_, rowIdx) => {
                   const left = sortedItems[rowIdx * 2];
                   const right = sortedItems[rowIdx * 2 + 1];
+                  const dense = sortedItems.length > 8;
+                  const cellPad = dense ? 'py-[0.65mm] px-[1.5mm]' : 'py-[1mm] px-[1.5mm]';
                   const renderHalfCells = (it?: ReceiptItemInput, isRight = false) => {
                     if (!it) {
                       return (
                         <>
-                          <td className={cn('py-[1mm] px-[1.5mm] text-[6.8pt]', isRight && 'border-l-2 border-slate-300')}></td>
-                          <td className="py-[1mm] px-[1.5mm] text-[6.8pt] border-l border-slate-200"></td>
-                          <td className="py-[1mm] px-[1.5mm] text-[6.8pt] border-l border-slate-200"></td>
+                          <td className={cn(cellPad, 'text-[6.8pt]', isRight && 'border-l-2 border-slate-300')}></td>
+                          <td className={cn(cellPad, 'text-[6.8pt] border-l border-slate-200')}></td>
+                          <td className={cn(cellPad, 'text-[6.8pt] border-l border-slate-200')}></td>
                         </>
                       );
                     }
                     const waived = isReceiptItemWaived(it);
                     return (
                       <>
-                        <td className={cn('py-[1mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-900', isRight && 'border-l-2 border-slate-300')}>
+                        <td className={cn(cellPad, 'text-[6.8pt] font-bold text-slate-900', isRight && 'border-l-2 border-slate-300')}>
                           {formatContributionMonth(Number(it.reference_month), true)} / {it.reference_year}
                         </td>
-                        <td className="py-[1mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-900 border-l border-slate-200">
+                        <td className={cn(cellPad, 'text-[6.8pt] font-bold text-slate-900 border-l border-slate-200')}>
                           {waived ? 'R$ 0,00' : formatCurrency(Number(it.amount) || 0)}
                         </td>
-                        <td className="py-[1mm] px-[1.5mm] text-[6.5pt] font-medium text-slate-700 border-l border-slate-200">
+                        <td className={cn(cellPad, 'text-[6.5pt] font-medium text-slate-700 border-l border-slate-200')}>
                           {waived ? 'Abono' : it.pix_id ? 'PIX' : it.payment_method || 'Dinheiro'}
                         </td>
                       </>
