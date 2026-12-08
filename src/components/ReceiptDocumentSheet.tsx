@@ -8,7 +8,6 @@ import {
   isReceiptItemWaived,
   ReceiptItemInput,
   resolveReceiptDioceseLine,
-  resolveReceiptSummaryDate,
   sanitizeEnrollmentReceiptMessage
 } from '../lib/receiptPdf';
 import {
@@ -88,13 +87,19 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
 
   const isCompactMulti = sortedItems.length > 4;
   const vias = copies === 1 ? ['VIA ÚNICA'] : ['VIA - ESCOLA', 'VIA - ALUNO'];
-  const summaryDate = resolveReceiptSummaryDate(sortedItems);
   const footerInfo = [instName, institution?.address].filter(Boolean).join(' • ');
   const issueDateText = new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric'
   }).format(new Date());
+
+  const formatItemDate = (item: ReceiptItemInput) =>
+    item.payment_date
+      ? item.payment_date.includes('-')
+        ? formatDateForDisplay(item.payment_date)
+        : safeFormat(item.payment_date, 'dd/MM/yyyy')
+      : '---';
 
   const renderViaBlock = (viaLabel: string) => (
     <div
@@ -179,7 +184,7 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
           </div>
         </div>
 
-        {/* Tabela Única Limpa (sem segunda tabela vazia) ou Grid Compacto para muitos meses */}
+        {/* Tabela Única Limpa (Mês/Ano | Valor | Data Pagto. | Meio) ou Grid Compacto para muitos meses */}
         {!isCompactMulti ? (
           <div className="border border-slate-300 rounded overflow-hidden">
             <table className="w-full border-collapse text-center">
@@ -192,21 +197,17 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
                     Valor
                   </th>
                   <th className="py-[1.6mm] px-[2mm] text-[7.5pt] font-bold text-slate-700 border-l border-slate-300">
-                    Meio de Pagamento / Origem
+                    Data Pagto.
                   </th>
                   <th className="py-[1.6mm] px-[2mm] text-[7.5pt] font-bold text-slate-700 border-l border-slate-300">
-                    Data Pagto.
+                    Meio de Pagamento / Origem
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {sortedItems.map((item, idx) => {
                   const waived = isReceiptItemWaived(item);
-                  const dateText = item.payment_date
-                    ? item.payment_date.includes('-')
-                      ? formatDateForDisplay(item.payment_date)
-                      : safeFormat(item.payment_date, 'dd/MM/yyyy')
-                    : '---';
+                  const dateText = formatItemDate(item);
                   return (
                     <tr
                       key={item.id || `${item.reference_year}-${item.reference_month}-${idx}`}
@@ -218,11 +219,11 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
                       <td className={cn('px-[2mm] text-[8pt] font-bold text-slate-900 border-l border-slate-200', sortedItems.length <= 2 ? 'py-[2.2mm]' : 'py-[1.2mm]')}>
                         {waived ? 'R$ 0,00' : formatCurrency(Number(item.amount) || 0)}
                       </td>
-                      <td className={cn('px-[2mm] text-[7.5pt] font-medium text-slate-700 border-l border-slate-200', sortedItems.length <= 2 ? 'py-[2.2mm]' : 'py-[1.2mm]')}>
-                        {formatReceiptPaymentMethod(item)}
-                      </td>
                       <td className={cn('px-[2mm] text-[8pt] font-bold text-slate-900 border-l border-slate-200', sortedItems.length <= 2 ? 'py-[2.2mm]' : 'py-[1.2mm]')}>
                         {dateText}
+                      </td>
+                      <td className={cn('px-[2mm] text-[7.5pt] font-medium text-slate-700 border-l border-slate-200', sortedItems.length <= 2 ? 'py-[2.2mm]' : 'py-[1.2mm]')}>
+                        {formatReceiptPaymentMethod(item)}
                       </td>
                     </tr>
                   );
@@ -235,12 +236,14 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
             <table className="w-full border-collapse text-center">
               <thead className="bg-slate-100 border-b border-slate-300">
                 <tr>
-                  <th className="py-[1.2mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-700">Mês/Ano</th>
-                  <th className="py-[1.2mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-700 border-l border-slate-300">Valor</th>
-                  <th className="py-[1.2mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-700 border-l border-slate-300">Meio</th>
-                  <th className="py-[1.2mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-700 border-l-2 border-slate-300">Mês/Ano</th>
-                  <th className="py-[1.2mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-700 border-l border-slate-300">Valor</th>
-                  <th className="py-[1.2mm] px-[1.5mm] text-[6.8pt] font-bold text-slate-700 border-l border-slate-300">Meio</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700">Mês/Ano</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700 border-l border-slate-300">Valor</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700 border-l border-slate-300">Data Pagto.</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700 border-l border-slate-300">Meio</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700 border-l-2 border-slate-300">Mês/Ano</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700 border-l border-slate-300">Valor</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700 border-l border-slate-300">Data Pagto.</th>
+                  <th className="py-[1.2mm] px-[1mm] text-[6.4pt] font-bold text-slate-700 border-l border-slate-300">Meio</th>
                 </tr>
               </thead>
               <tbody>
@@ -248,27 +251,32 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
                   const left = sortedItems[rowIdx * 2];
                   const right = sortedItems[rowIdx * 2 + 1];
                   const dense = sortedItems.length > 8;
-                  const cellPad = dense ? 'py-[0.65mm] px-[1.5mm]' : 'py-[1mm] px-[1.5mm]';
+                  const cellPad = dense ? 'py-[0.65mm] px-[1mm]' : 'py-[1mm] px-[1mm]';
                   const renderHalfCells = (it?: ReceiptItemInput, isRight = false) => {
                     if (!it) {
                       return (
                         <>
-                          <td className={cn(cellPad, 'text-[6.8pt]', isRight && 'border-l-2 border-slate-300')}></td>
-                          <td className={cn(cellPad, 'text-[6.8pt] border-l border-slate-200')}></td>
-                          <td className={cn(cellPad, 'text-[6.8pt] border-l border-slate-200')}></td>
+                          <td className={cn(cellPad, 'text-[6.3pt]', isRight && 'border-l-2 border-slate-300')}></td>
+                          <td className={cn(cellPad, 'text-[6.3pt] border-l border-slate-200')}></td>
+                          <td className={cn(cellPad, 'text-[6.3pt] border-l border-slate-200')}></td>
+                          <td className={cn(cellPad, 'text-[6.3pt] border-l border-slate-200')}></td>
                         </>
                       );
                     }
                     const waived = isReceiptItemWaived(it);
+                    const dateText = formatItemDate(it);
                     return (
                       <>
-                        <td className={cn(cellPad, 'text-[6.8pt] font-bold text-slate-900', isRight && 'border-l-2 border-slate-300')}>
+                        <td className={cn(cellPad, 'text-[6.4pt] font-bold text-slate-900 whitespace-nowrap', isRight && 'border-l-2 border-slate-300')}>
                           {formatContributionMonth(Number(it.reference_month), true)} / {it.reference_year}
                         </td>
-                        <td className={cn(cellPad, 'text-[6.8pt] font-bold text-slate-900 border-l border-slate-200')}>
+                        <td className={cn(cellPad, 'text-[6.4pt] font-bold text-slate-900 whitespace-nowrap border-l border-slate-200')}>
                           {waived ? 'R$ 0,00' : formatCurrency(Number(it.amount) || 0)}
                         </td>
-                        <td className={cn(cellPad, 'text-[6.5pt] font-medium text-slate-700 border-l border-slate-200')}>
+                        <td className={cn(cellPad, 'text-[6.2pt] font-semibold text-slate-700 whitespace-nowrap border-l border-slate-200')}>
+                          {dateText}
+                        </td>
+                        <td className={cn(cellPad, 'text-[6.2pt] font-medium text-slate-700 border-l border-slate-200')}>
                           {waived ? 'Abono' : it.pix_id ? 'PIX' : it.payment_method || 'Dinheiro'}
                         </td>
                       </>
@@ -286,10 +294,14 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
           </div>
         )}
 
-        {/* Linha de Recebimento e Total */}
-        <div className="flex items-center justify-between pt-[1mm] text-[8.5pt] font-bold text-slate-950">
-          <span>Recebido em: {summaryDate}</span>
-          <span>
+        {/* Linha de Resumo e Total */}
+        <div className="flex items-center justify-between pt-[1mm]">
+          <span className="text-[7.5pt] font-semibold text-slate-600">
+            {sortedItems.length === 1
+              ? '1 lançamento discriminado'
+              : `${sortedItems.length} lançamentos discriminados`}
+          </span>
+          <span className="text-[8.5pt] font-bold text-slate-950">
             {meta.totalLabel} =&gt; {formatCurrency(totalAmount)}
           </span>
         </div>

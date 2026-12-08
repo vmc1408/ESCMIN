@@ -264,24 +264,27 @@ export function downloadContributionReceiptPdf({
     doc.text(turmaLabel, pageWidth - margin - 58, startY + 37, { maxWidth: 55 });
 
     // Items Table
+    const formatItemDate = (item: ReceiptItemInput) =>
+      item.payment_date
+        ? item.payment_date.includes('-')
+          ? formatDateForDisplay(item.payment_date)
+          : safeFormat(item.payment_date, 'dd/MM/yyyy')
+        : '---';
+
     const isCompactMulti = sortedItems.length > 4;
     if (!isCompactMulti) {
       const bodyRows = sortedItems.map(item => {
         const waived = isReceiptItemWaived(item);
         const periodLabel = `${formatContributionMonth(Number(item.reference_month), false)} / ${item.reference_year}`;
         const amountLabel = waived ? 'R$ 0,00' : formatCurrency(Number(item.amount) || 0);
+        const dateLabel = formatItemDate(item);
         const methodLabel = formatReceiptPaymentMethod(item);
-        const dateLabel = item.payment_date
-          ? item.payment_date.includes('-')
-            ? formatDateForDisplay(item.payment_date)
-            : safeFormat(item.payment_date, 'dd/MM/yyyy')
-          : '---';
-        return [periodLabel, amountLabel, methodLabel, dateLabel];
+        return [periodLabel, amountLabel, dateLabel, methodLabel];
       });
 
       autoTable(doc, {
         startY: startY + 42,
-        head: [['Mês / Ano Referência', 'Valor', 'Meio de Pagamento / Origem', 'Data Pagto.']],
+        head: [['Mês / Ano Referência', 'Valor', 'Data Pagto.', 'Meio de Pagamento / Origem']],
         body: bodyRows,
         theme: 'grid',
         styles: {
@@ -307,9 +310,10 @@ export function downloadContributionReceiptPdf({
             const waived = isReceiptItemWaived(item);
             row.push(`${formatContributionMonth(Number(item.reference_month), true)} / ${item.reference_year}`);
             row.push(waived ? 'R$ 0,00' : formatCurrency(Number(item.amount) || 0));
+            row.push(formatItemDate(item));
             row.push(waived ? 'Abono' : item.pix_id ? 'PIX' : item.payment_method || 'Dinheiro');
           } else {
-            row.push('', '', '');
+            row.push('', '', '', '');
           }
         }
         tableRows.push(row);
@@ -317,11 +321,31 @@ export function downloadContributionReceiptPdf({
 
       autoTable(doc, {
         startY: startY + 42,
-        head: [['Mês/Ano', 'Valor', 'Meio', 'Mês/Ano', 'Valor', 'Meio']],
+        head: [['Mês/Ano', 'Valor', 'Data Pagto.', 'Meio', 'Mês/Ano', 'Valor', 'Data Pagto.', 'Meio']],
         body: tableRows,
         theme: 'grid',
-        styles: { fontSize: 6.2, cellPadding: 1.1, halign: 'center', textColor: [15, 23, 42] },
-        headStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], fontStyle: 'bold' },
+        styles: {
+          fontSize: 5.8,
+          cellPadding: 1.0,
+          halign: 'center',
+          overflow: 'ellipsize',
+          textColor: [15, 23, 42]
+        },
+        headStyles: {
+          fillColor: [241, 245, 249],
+          textColor: [30, 41, 59],
+          fontStyle: 'bold'
+        },
+        columnStyles: {
+          0: { cellWidth: 22 },
+          1: { cellWidth: 20 },
+          2: { cellWidth: 22 },
+          3: { cellWidth: 26 },
+          4: { cellWidth: 22 },
+          5: { cellWidth: 20 },
+          6: { cellWidth: 22 },
+          7: { cellWidth: 26 }
+        },
         margin: { left: margin, right: margin }
       });
     }
@@ -331,10 +355,18 @@ export function downloadContributionReceiptPdf({
       return acc + (isReceiptItemWaived(item) ? 0 : Number(item.amount) || 0);
     }, 0);
 
+    const countLabel =
+      sortedItems.length === 1
+        ? '1 lançamento discriminado'
+        : `${sortedItems.length} lançamentos discriminados`;
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(71, 85, 105);
+    doc.text(countLabel, margin, afterTableY + 4);
+
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
-    doc.text(`Recebido em: ${resolveReceiptSummaryDate(sortedItems)}`, margin, afterTableY + 4);
     doc.text(`${meta.totalLabel} => ${formatCurrency(totalAmount)}`, pageWidth - margin, afterTableY + 4, {
       align: 'right'
     });
