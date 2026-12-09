@@ -99,6 +99,8 @@ export function Login() {
   const stateError = location.state?.error;
 
   const [isRetrying, setIsRetrying] = useState(false);
+  const [showProfileSyncFallback, setShowProfileSyncFallback] = useState(false);
+  const [syncingProfile, setSyncingProfile] = useState(false);
 
   const handleManualReconnect = async () => {
     setIsRetrying(true);
@@ -126,6 +128,18 @@ export function Login() {
       navigate(from, { replace: true });
     }
   }, [user, profile, isLocked, authLoading, navigate, from, isResettingPassword]);
+
+  // Só exibe o bloco de recuperação "Perfil em Sincronização" se o carregamento travar após o login
+  useEffect(() => {
+    if (!user || profile || authLoading || loading || isResettingPassword) {
+      setShowProfileSyncFallback(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setShowProfileSyncFallback(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [user, profile, authLoading, loading, isResettingPassword]);
 
   // Set error from navigation state if present
   useEffect(() => {
@@ -1293,7 +1307,7 @@ export function Login() {
             )}
 
             {/* Emergency session reset if stuck */}
-            {user && !profile && !authLoading && (
+            {showProfileSyncFallback && user && !profile && !authLoading && !loading && (
               <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col items-center gap-3">
                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Sessão Ativa: {user.email}</p>
                 <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl w-full">
@@ -1302,12 +1316,19 @@ export function Login() {
                 </div>
                 <div className="flex gap-2 w-full">
                   <button
-                    onClick={() => refreshProfile(user?.uid)}
-                    disabled={loading}
+                    onClick={async () => {
+                      setSyncingProfile(true);
+                      try {
+                        await refreshProfile(user?.uid, true);
+                      } finally {
+                        setSyncingProfile(false);
+                      }
+                    }}
+                    disabled={syncingProfile}
                     title="Tentar carregar seu perfil novamente"
                     className={cn(SYS_BTN.save, "flex-1 px-4 py-3 rounded-xl font-bold text-[10px] uppercase tracking-widest flex items-center justify-center gap-2")}
                   >
-                    {loading ? (
+                    {syncingProfile ? (
                       <React.Fragment key="sync-loading">
                         <Loader2 className="animate-spin" size={14} />
                         <span>Sincronizando...</span>
