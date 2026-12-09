@@ -45,7 +45,7 @@ import Webcam from 'react-webcam';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
-import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, maskPhone, detectCourseFromClass, formatRegistrationNumber, normalizeRegistrationNumber, getRegistrationYear, registrationNumbersMatch, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, maskPhone, detectCourseFromClass, formatRegistrationNumber, normalizeRegistrationNumber, getRegistrationYear, registrationNumbersMatch, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp } from '../lib/utils';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { getClassStartDateFromSchedule } from '../lib/academicUtils';
 import { uploadImage, fetchAll, saveData, deleteData, saveBatch, deleteBatch, fetchQuery, getInstitutionSettings, cleanOrphanEnrollments, autoIdentifyAllStudentsCourses, standardizeStudentRegistrationNumbers } from '../lib/database';
@@ -63,6 +63,7 @@ import { fetchAddressByCEP } from '../lib/cepUtils';
 import { EnrollmentReceiptModal } from '../components/EnrollmentReceiptModal';
 import { LiquidateEnrollmentFeeModal } from '../components/LiquidateEnrollmentFeeModal';
 import { EnrollClassWithFeeModal } from '../components/EnrollClassWithFeeModal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SYS_BTN } from '../lib/buttonStyles';
 
 // Memoized List Item to prevent lag
@@ -270,9 +271,16 @@ export function Students() {
   }, [notification]);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [toggleStatusConfirm, setToggleStatusConfirm] = useState<{
+    message: string;
+    isReactivate: boolean;
+    nextExitDate: string | null;
+    previousExitDate: string;
+    newStatus: 'Ativo' | 'Inativo';
+  } | null>(null);
   const [studentDeleteSafety, setStudentDeleteSafety] = useState<EntityHistorySafetyCheckResult | null>(null);
   const [checkingStudentSafety, setCheckingStudentSafety] = useState(false);
-  const [modalInactivationDate, setModalInactivationDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [modalInactivationDate, setModalInactivationDate] = useState<string>(() => getTodayLocalYYYYMMDD());
   const [duplicateSavePrompt, setDuplicateSavePrompt] = useState<{
     type: 'cpf_blocked' | 'name_confirm';
     matches: Array<{
@@ -299,7 +307,7 @@ export function Students() {
   const [enrollmentFeeAmount, setEnrollmentFeeAmount] = useState<number>(100);
   const [enrollmentFeeAmountStr, setEnrollmentFeeAmountStr] = useState<string>('100,00');
   const [enrollmentFeePaymentMethod, setEnrollmentFeePaymentMethod] = useState<'Dinheiro' | 'PIX' | 'Cartão'>('Dinheiro');
-  const [enrollmentFeePaymentDate, setEnrollmentFeePaymentDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [enrollmentFeePaymentDate, setEnrollmentFeePaymentDate] = useState<string>(() => getTodayLocalYYYYMMDD());
   const [enrollmentFeeObservations, setEnrollmentFeeObservations] = useState<string>('');
   const [enrollmentFeeExemptionReason, setEnrollmentFeeExemptionReason] = useState<string>('');
 
@@ -339,7 +347,7 @@ export function Students() {
   const [enrollModalFeeStatus, setEnrollModalFeeStatus] = useState<'paid' | 'pending' | 'exempt'>('exempt');
   const [enrollModalFeeAmount, setEnrollModalFeeAmount] = useState<number>(100);
   const [enrollModalPaymentMethod, setEnrollModalPaymentMethod] = useState<string>('PIX');
-  const [enrollModalPaymentDate, setEnrollModalPaymentDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [enrollModalPaymentDate, setEnrollModalPaymentDate] = useState<string>(() => getTodayLocalYYYYMMDD());
   const [enrollModalExemptionReason, setEnrollModalExemptionReason] = useState<string>('Segunda turma / Curso adicional');
 
   // Modal de Liquidação Rápida da Taxa de Matrícula Pendente
@@ -351,7 +359,7 @@ export function Students() {
     year: number;
   } | null>(null);
   const [liquidatePaymentMethod, setLiquidatePaymentMethod] = useState<string>('PIX');
-  const [liquidatePaymentDate, setLiquidatePaymentDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [liquidatePaymentDate, setLiquidatePaymentDate] = useState<string>(() => getTodayLocalYYYYMMDD());
   const [liquidateObservations, setLiquidateObservations] = useState<string>('');
   const [isLiquidating, setIsLiquidating] = useState<boolean>(false);
 
@@ -580,7 +588,7 @@ export function Students() {
     if (!isValidDateString(cleanDate, { minYear: 1900, maxYear: 2100 })) {
       return { isValid: false, isFuture: false, isAncient: true, message: 'Data inválida (ano 1900–2100)' };
     }
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayLocalYYYYMMDD();
     if (cleanDate > todayStr) {
       return { isValid: false, isFuture: true, isAncient: false, message: 'Data futura incompatível' };
     }
@@ -604,7 +612,7 @@ export function Students() {
 
   const isFeeDateInFuture = useMemo(() => {
     if (enrollmentFeeStatus !== 'paid' || !enrollmentFeePaymentDate || isFeeDateInvalid) return false;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayLocalYYYYMMDD();
     return enrollmentFeePaymentDate > todayStr;
   }, [enrollmentFeeStatus, enrollmentFeePaymentDate, isFeeDateInvalid]);
 
@@ -1015,7 +1023,7 @@ export function Students() {
     setEnrollmentFeeAmount(fee);
     setEnrollmentFeeAmountStr(fee.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     setEnrollmentFeePaymentMethod('Dinheiro');
-    setEnrollmentFeePaymentDate(new Date().toISOString().split('T')[0]);
+    setEnrollmentFeePaymentDate(getTodayLocalYYYYMMDD());
     setEnrollmentFeeObservations('');
     setEnrollmentFeeExemptionReason('');
   }, [students, globalUnitId, activeUnits, financialSettings, closeWebcam]);
@@ -1197,7 +1205,7 @@ export function Students() {
       class_id: classId,
       unit_id: studentUnitId,
       status: 'Ativo',
-      enrollment_date: new Date().toISOString().split('T')[0],
+      enrollment_date: getTodayLocalYYYYMMDD(),
       created_at: new Date().toISOString()
     };
 
@@ -1282,7 +1290,7 @@ export function Students() {
       }
 
       if (hasHistory && enrToRemove) {
-        const exitDate = new Date().toISOString().split('T')[0];
+        const exitDate = getTodayLocalYYYYMMDD();
         await saveData('enrollments', enrollmentId, {
           status: 'Trancado',
           inactivation_date: enrToRemove.inactivation_date || exitDate
@@ -1358,14 +1366,19 @@ export function Students() {
   }) => {
     if (!liquidateFeeModalData) return;
     try {
+      const feeUnitId =
+        (liquidateFeeModalData.student as any).unit_id ||
+        liquidateFeeModalData.classItem?.unit_id ||
+        (globalUnitId && globalUnitId !== 'all' ? globalUnitId : 'matriz');
       const newContrib: Partial<Contribution> = {
         student_id: liquidateFeeModalData.student.id,
         reference_month: 0,
         reference_year: Number(liquidateFeeModalData.year) || new Date().getFullYear(),
         amount: Number(data.amount) || 0,
-        payment_date: parseDateToDB(data.paymentDate) || new Date().toISOString().split('T')[0],
+        payment_date: parseDateToDB(data.paymentDate) || getTodayLocalYYYYMMDD(),
         payment_method: data.paymentMethod,
         observations: data.observations || 'Quitação da Taxa de Matrícula na secretaria',
+        unit_id: feeUnitId,
         created_at: new Date().toISOString()
       };
 
@@ -1411,7 +1424,7 @@ export function Students() {
       class_id: classId,
       unit_id: studentUnitId,
       status: 'Ativo',
-      enrollment_date: new Date().toISOString().split('T')[0],
+      enrollment_date: getTodayLocalYYYYMMDD(),
       created_at: new Date().toISOString()
     };
 
@@ -1452,7 +1465,7 @@ export function Students() {
     const targetClass = classes.find(c => c.id === data.classId);
     const studentUnitId = formData.unit_id || selectedStudent.unit_id || (globalUnitId !== 'all' ? globalUnitId : 'matriz');
 
-    const todayYmd = new Date().toISOString().split('T')[0];
+    const todayYmd = getTodayLocalYYYYMMDD();
     const effectiveEnrollDate = parseDateToDB(data.paymentDate) || todayYmd;
 
     const newEnrollment: Partial<Enrollment> = {
@@ -1515,6 +1528,7 @@ export function Students() {
           payment_date: parseDateToDB(data.paymentDate) || todayYmd,
           payment_method: data.paymentMethod,
           observations: data.observations || `Taxa de Matrícula - Turma: ${targetClass?.name || ''}`,
+          unit_id: studentUnitId,
           created_at: new Date().toISOString()
         };
         await saveData('contributions', undefined, newFeeContrib);
@@ -1552,6 +1566,7 @@ export function Students() {
       const detectedCourse = targetClass ? detectCourseFromClass(targetClass, coursesList) : selectedStudent.course;
       const cronoStartDate = targetClass ? getScheduleStartDateForClass(targetClass) : '';
       const startDate = cronoStartDate || targetClass?.start_date || selectedStudent.start_date;
+      const studentUnitId = selectedStudent.unit_id || targetClass?.unit_id || (globalUnitId !== 'all' ? globalUnitId : 'matriz');
       
       // Update student's primary class
       await saveData('students', selectedStudent.id, {
@@ -1567,8 +1582,9 @@ export function Students() {
         await saveData('enrollments', undefined, {
           student_id: selectedStudent.id,
           class_id: quickAssignClassId,
+          unit_id: studentUnitId,
           status: 'Ativo',
-          enrollment_date: startDate || new Date().toISOString().split('T')[0]
+          enrollment_date: startDate || getTodayLocalYYYYMMDD()
         });
       }
 
@@ -1698,7 +1714,7 @@ export function Students() {
         });
         return;
       }
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getTodayLocalYYYYMMDD();
       if (cleanBirth > todayStr) {
         setNotification({ 
           type: 'error', 
@@ -1786,7 +1802,7 @@ export function Students() {
           return;
         }
 
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getTodayLocalYYYYMMDD();
         if (enrollmentFeePaymentDate > todayStr) {
           setNotification({
             type: 'error',
@@ -1874,7 +1890,7 @@ export function Students() {
         ? (targetClass?.unit_id && targetClass.unit_id !== 'all' ? targetClass.unit_id : 'matriz')
         : rawRequestedUnit;
 
-      const todayYmd = new Date().toISOString().split('T')[0];
+      const todayYmd = getTodayLocalYYYYMMDD();
       const isInactiveStatus = formData.status && formData.status !== 'Ativo';
       const resolvedInactivationDate = isInactiveStatus
         ? (parseDateToDB(formData.inactivation_date) || selectedStudent?.inactivation_date || todayYmd)
@@ -2068,9 +2084,10 @@ export function Students() {
               reference_month: 0,
               reference_year: Number(targetYear) || new Date().getFullYear(),
               amount: Number(enrollmentFeeAmount) || 0,
-              payment_date: parseDateToDB(enrollmentFeePaymentDate) || new Date().toISOString().split('T')[0],
+              payment_date: parseDateToDB(enrollmentFeePaymentDate) || getTodayLocalYYYYMMDD(),
               payment_method: enrollmentFeePaymentMethod,
               observations: enrollmentFeeObservations || `Taxa de Inscrição / Matrícula inicial - Turma ${targetCls?.name || ''}`,
+              unit_id: studentUnitId,
               created_at: new Date().toISOString()
             };
             await saveData('contributions', undefined, newFeeContrib);
@@ -2131,19 +2148,38 @@ export function Students() {
       return;
     }
     const newStatus = isCurrentlyInactive ? 'Ativo' : 'Inativo';
-    const todayYmd = new Date().toISOString().split('T')[0];
+    const todayYmd = getTodayLocalYYYYMMDD();
     const confirmMsg = isCurrentlyInactive
       ? `Deseja reativar o aluno "${selectedStudent.name}"? (As matrículas encerradas anteriores serão preservadas no histórico).`
       : `Deseja inativar o aluno "${selectedStudent.name}" em ${formatDateForDisplay(formData.inactivation_date || todayYmd)}?`;
 
-    if (!window.confirm(confirmMsg)) return;
+    const nextExitDate = isCurrentlyInactive
+      ? null
+      : (parseDateToDB(formData.inactivation_date) || todayYmd);
+    const previousExitDate = parseDateToDB(selectedStudent.inactivation_date) || '';
+
+    setToggleStatusConfirm({
+      message: confirmMsg,
+      isReactivate: isCurrentlyInactive,
+      nextExitDate,
+      previousExitDate,
+      newStatus
+    });
+  }, [selectedStudent, formData.status, formData.inactivation_date]);
+
+  const executeToggleStudentStatus = useCallback(async () => {
+    if (!selectedStudent?.id || !toggleStatusConfirm) return;
+    const {
+      isReactivate: isCurrentlyInactive,
+      nextExitDate,
+      previousExitDate,
+      newStatus
+    } = toggleStatusConfirm;
+    setToggleStatusConfirm(null);
+    const todayYmd = getTodayLocalYYYYMMDD();
 
     try {
       setLoading(true);
-      const nextExitDate = isCurrentlyInactive
-        ? null
-        : (parseDateToDB(formData.inactivation_date) || todayYmd);
-      const previousExitDate = parseDateToDB(selectedStudent.inactivation_date) || '';
       const currentEnrs = await fetchQuery('enrollments', 'student_id', '==', selectedStudent.id).catch(() => []);
 
       if (!isCurrentlyInactive) {
@@ -2258,12 +2294,12 @@ export function Students() {
       setLoading(false);
       setTimeout(() => setNotification(null), 4000);
     }
-  }, [selectedStudent, formData.status, formData.inactivation_date, formData.class_id, formData.unit_id, globalUnitId, fetchStudents, fetchEnrollments, fetchAllEnrollments]);
+  }, [selectedStudent, toggleStatusConfirm, formData.class_id, formData.unit_id, globalUnitId, fetchStudents, fetchEnrollments, fetchAllEnrollments]);
 
   const handleOpenDeleteConfirm = useCallback(async () => {
     if (!selectedStudent?.id) return;
     setStudentDeleteSafety(null);
-    setModalInactivationDate(formData.inactivation_date ? formData.inactivation_date.split('T')[0] : new Date().toISOString().split('T')[0]);
+    setModalInactivationDate(formData.inactivation_date ? formData.inactivation_date.split('T')[0] : getTodayLocalYYYYMMDD());
     setCheckingStudentSafety(true);
     setShowDeleteConfirm(true);
     try {
@@ -2285,7 +2321,7 @@ export function Students() {
       setNotification({ type: 'error', message: 'Data de inativação inválida. Informe uma data real com ano entre 1900 e 2100.' });
       return;
     }
-    const exitDate = parseDateToDB(modalInactivationDate) || new Date().toISOString().split('T')[0];
+    const exitDate = parseDateToDB(modalInactivationDate) || getTodayLocalYYYYMMDD();
     try {
       setLoading(true);
       await saveData('students', selectedStudent.id, {
@@ -2482,7 +2518,7 @@ export function Students() {
                   {institution?.city_uf ? `DIOCESE DE ${institution.city_uf.split('/')[0].toUpperCase()}` : 'DIOCESE DE GUARULHOS'}
                 </p>
                 <h1 className="text-[14.5pt] font-black uppercase tracking-tight text-slate-950 leading-tight">
-                  {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+                  {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
                 </h1>
                 <p className="text-[9pt] font-bold text-slate-600 tracking-wider uppercase mt-1">
                   {institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO'}
@@ -3389,7 +3425,7 @@ export function Students() {
         <div className="flex-grow flex-1 overflow-y-auto p-2 space-y-1">
           {loading ? (
             <div className="flex items-center justify-center h-32">
-              <Loader2 className="animate-spin text-slate-705" />
+              <Loader2 className="animate-spin text-slate-700" />
             </div>
           ) : (!searchTerm.trim() && !selectedYear && selectedClassId !== 'unallocated') ? (
             <div className="flex flex-col items-center justify-center p-6 text-center text-slate-400">
@@ -3776,7 +3812,7 @@ export function Students() {
                               title={isEditing ? (isSwitchActive ? 'Ligado: Aluno Ativo (clique para desligar / inativar)' : 'Desligado: Aluno Inativo (clique para ligar / reativar)') : `Situação atual: ${formData.status || 'Ativo'}`}
                               onClick={() => {
                                 if (isFieldsLocked) return;
-                                const todayYmd = new Date().toISOString().split('T')[0];
+                                const todayYmd = getTodayLocalYYYYMMDD();
                                 if (isSwitchActive) {
                                   setFormData(prev => ({
                                     ...prev,
@@ -3863,7 +3899,7 @@ export function Students() {
                                       disabled={isFieldsLocked}
                                       onClick={() => {
                                         if (isFieldsLocked) return;
-                                        const todayYmd = new Date().toISOString().split('T')[0];
+                                        const todayYmd = getTodayLocalYYYYMMDD();
                                         setFormData(prev => ({
                                           ...prev,
                                           status: inactType,
@@ -5375,6 +5411,16 @@ export function Students() {
           onConfirm={handleConfirmEnrollWithFee}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(toggleStatusConfirm)}
+        title={toggleStatusConfirm?.isReactivate ? 'Reativar Aluno' : 'Inativar Aluno'}
+        message={toggleStatusConfirm?.message || ''}
+        confirmLabel={toggleStatusConfirm?.isReactivate ? 'Sim, Reativar' : 'Sim, Inativar'}
+        variant={toggleStatusConfirm?.isReactivate ? 'info' : 'warning'}
+        onConfirm={executeToggleStudentStatus}
+        onCancel={() => setToggleStatusConfirm(null)}
+      />
     </>
   );
 }

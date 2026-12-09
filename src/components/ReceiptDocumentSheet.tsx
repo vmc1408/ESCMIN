@@ -52,7 +52,7 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
   });
 
   const meta = classifyReceiptItems(sortedItems);
-  const instName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase();
+  const instName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
   const instSubtitle = (institution?.subtitle || '').toUpperCase();
   const dioceseLine = resolveReceiptDioceseLine(institution);
   const instLogo = institution?.logo_url || DEFAULT_LOGO;

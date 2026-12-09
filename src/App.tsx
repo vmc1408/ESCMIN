@@ -283,7 +283,7 @@ function AppContent() {
                 <Route path="monthly-attendance" element={<ProtectedRoute requiredModule="/attendance"><Attendance initialMode="monthly" /></ProtectedRoute>} />
                 <Route path="grades" element={<ProtectedRoute requiredModule="/grades"><Grades /></ProtectedRoute>} />
                 <Route path="assessments" element={<ProtectedRoute requiredModule="/assessments"><Assessments /></ProtectedRoute>} />
-                <Route path="bulletin" element={<ProtectedRoute requiredModule="/grades"><Bulletin /></ProtectedRoute>} />
+                <Route path="bulletin" element={<ProtectedRoute requiredModule="/bulletin"><Bulletin /></ProtectedRoute>} />
                 <Route path="documents" element={<ProtectedRoute requiredModule="/documents"><Documents /></ProtectedRoute>} />
                 <Route path="impressos" element={<ProtectedRoute requiredModule="/documents"><Impressos /></ProtectedRoute>} />
                 <Route path="student-ficha" element={<ProtectedRoute requiredModule="/students"><StudentFicha /></ProtectedRoute>} />
@@ -296,8 +296,8 @@ function AppContent() {
                 <Route path="pix-conference" element={<ProtectedRoute requiredModule="/pix-conference"><PixConference /></ProtectedRoute>} />
                 <Route path="receipts" element={<ProtectedRoute requiredModule="/receipts"><Receipts /></ProtectedRoute>} />
                 <Route path="settings" element={<ProtectedRoute requiredModule="/settings"><Settings /></ProtectedRoute>} />
-                <Route path="backup" element={<ProtectedRoute requiredModule="/settings"><BackupPage /></ProtectedRoute>} />
-                <Route path="archive" element={<ProtectedRoute requiredModule="/settings"><ArchivePage /></ProtectedRoute>} />
+                <Route path="backup" element={<ProtectedRoute requiredModule="/backup"><BackupPage /></ProtectedRoute>} />
+                <Route path="archive" element={<ProtectedRoute requiredModule="/archive"><ArchivePage /></ProtectedRoute>} />
                 <Route path="users" element={<ProtectedRoute requiredModule="/users"><Users /></ProtectedRoute>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>

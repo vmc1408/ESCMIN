@@ -148,7 +148,7 @@ const navItems = [
           { icon: Database, label: 'Backup', path: '/backup', tooltip: 'Gerar cópias de segurança e restaurar dados do sistema' },
           { icon: SettingsIcon, label: 'Geral', path: '/settings', tooltip: 'Dados da instituição, logotipo, normas e parâmetros gerais' },
           { icon: DollarSign, label: 'Financeiro', path: '/settings?tab=financial', tooltip: 'Valores de mensalidades, matrícula, vencimentos e chave Pix' },
-          { icon: Database, label: 'Base de Dados & SQL', path: '/settings?tab=database', tooltip: 'Conexão com o banco de dados, diagnósticos e manutenção' },
+          { icon: Database, label: 'Base de Dados & SQL', path: '/settings?tab=database', requiredRole: 'admin', tooltip: 'Conexão com o banco de dados, diagnósticos e manutenção' },
           { icon: ImportIcon, label: 'Importação', path: '/import', tooltip: 'Importar alunos e registros em lote via planilhas' },
           { icon: ArchiveIcon, label: 'Arquivo Morto', path: '/archive', tooltip: 'Consultar registros arquivados e históricos inativos' },
         ]

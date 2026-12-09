@@ -63,8 +63,10 @@ import {
   Legend,
   TooltipProps
 } from 'recharts';
-import { formatCurrency, cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, formatSubjectDisplayName, filterStudentsForClass, isStudentActive, isStudentInClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, isInstitutionPhoneWhatsapp, mergeClassStudentsWithHistory, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { formatCurrency, cn, parseSafeDateOrNull, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, formatSubjectDisplayName, filterStudentsForClass, isStudentActive, isStudentInClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, isInstitutionPhoneWhatsapp, mergeClassStudentsWithHistory, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CertificateSheet, getCertificateTypeLabel, isDiplomaCertificateType } from '../components/CertificateSheet';
 import { fetchAll, fetchQuery, fetchById, saveData, deleteData } from '../lib/database';
 import { drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
@@ -206,15 +208,16 @@ export function Reports() {
       setPrintFormStudentId('single');
       setPrintFormCourse(viewingCertificate.course || `${activeClassObj?.name || 'Curso de Formação'}`);
       setPrintFormType(viewingCertificate.type || 'conclusão');
-      setPrintFormDate(viewingCertificate.issuance_date || new Date().toISOString().split('T')[0]);
+      setPrintFormDate(viewingCertificate.issuance_date || getTodayLocalYYYYMMDD());
     }
   }, [viewingCertificate, selectedDiarioClass, classes]);
 
   const [isSubmittingCert, setIsSubmittingCert] = useState(false);
+  const [confirmDeleteCert, setConfirmDeleteCert] = useState<{ id: string; name: string } | null>(null);
   const [certificateForm, setCertificateForm] = useState({
     course: '',
     type: 'conclusão' as 'conclusão' | 'participação' | 'honra' | 'diploma',
-    issuance_date: new Date().toISOString().split('T')[0]
+    issuance_date: getTodayLocalYYYYMMDD()
   });
 
   // Filter States
@@ -307,10 +310,14 @@ export function Reports() {
     }
   };
 
-  const handleDeleteCertificate = async (certificateId: string, studentName: string) => {
-    if (!window.confirm(`Deseja realmente desfazer/excluir o diploma gerado para ${studentName}?`)) {
-      return;
-    }
+  const handleDeleteCertificate = (certificateId: string, studentName: string) => {
+    setConfirmDeleteCert({ id: certificateId, name: studentName });
+  };
+
+  const executeDeleteCertificate = async () => {
+    if (!confirmDeleteCert) return;
+    const { id: certificateId, name: studentName } = confirmDeleteCert;
+    setConfirmDeleteCert(null);
     try {
       await deleteData('certificates', certificateId);
       setNotification({
@@ -561,7 +568,7 @@ export function Reports() {
               startYearStr = studentObj.start_date.split('-')[0] || '';
             }
             const startYear = parseInt(startYearStr, 10);
-            const issuanceYear = new Date(certificateForm.issuance_date).getFullYear();
+            const issuanceYear = (parseSafeDateOrNull(certificateForm.issuance_date) ?? new Date()).getFullYear();
             if (!isNaN(startYear) && !isNaN(issuanceYear)) {
               yearsCompleted = issuanceYear - startYear;
             }
@@ -643,7 +650,7 @@ export function Reports() {
             startYearStr = studentObj.start_date.split('-')[0] || '';
           }
           const startYear = parseInt(startYearStr, 10);
-          const issuanceYear = new Date(certificateForm.issuance_date).getFullYear();
+          const issuanceYear = (parseSafeDateOrNull(certificateForm.issuance_date) ?? new Date()).getFullYear();
           if (!isNaN(startYear) && !isNaN(issuanceYear)) {
             yearsCompleted = issuanceYear - startYear;
           }
@@ -733,7 +740,7 @@ export function Reports() {
                 startYearStr = studentObj.start_date.split('-')[0] || '';
               }
               const startYear = parseInt(startYearStr, 10);
-              const issuanceYear = new Date(certificateForm.issuance_date).getFullYear();
+              const issuanceYear = (parseSafeDateOrNull(certificateForm.issuance_date) ?? new Date()).getFullYear();
               if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                 yearsCompleted = issuanceYear - startYear;
               }
@@ -784,6 +791,7 @@ export function Reports() {
             course: certificateForm.course,
             issuance_date: certificateForm.issuance_date,
             verification_code: verificationCode,
+            unit_id: (res.student as any)?.unit_id || (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz'),
             user_id: 'default_manager',
             created_at: new Date().toISOString()
           };
@@ -831,7 +839,7 @@ export function Reports() {
               startYearStr = studentObj.start_date.split('-')[0] || '';
             }
             const startYear = parseInt(startYearStr, 10);
-            const issuanceYear = new Date(certificateForm.issuance_date).getFullYear();
+            const issuanceYear = (parseSafeDateOrNull(certificateForm.issuance_date) ?? new Date()).getFullYear();
             if (!isNaN(startYear) && !isNaN(issuanceYear)) {
               yearsCompleted = issuanceYear - startYear;
             }
@@ -874,6 +882,7 @@ export function Reports() {
           course: certificateForm.course,
           issuance_date: certificateForm.issuance_date,
           verification_code: verificationCode,
+          unit_id: (targetStudentRes.student as any)?.unit_id || (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz'),
           user_id: 'default_manager',
           created_at: new Date().toISOString()
         };
@@ -2033,7 +2042,7 @@ export function Reports() {
           </div>
           <button 
             onClick={handlePrint}
-            className="h-10 w-10 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-all flex items-center justify-center shadow-sm cursor-pointer"
+            className={cn(SYS_BTN.doc, "h-10 w-10 rounded-lg flex items-center justify-center shadow-sm cursor-pointer")}
             title="Imprimir Relatório"
           >
             <Printer size={16} />
@@ -2041,7 +2050,7 @@ export function Reports() {
           <button 
             onClick={() => generateReport(activeCategory)}
             title="Exportar relatório desta aba em arquivo"
-            className="h-10 px-5 bg-slate-900 text-white text-[11px] font-bold uppercase tracking-wider rounded-lg flex items-center gap-2 hover:opacity-95 transition-all shadow-sm cursor-pointer"
+            className={cn(SYS_BTN.printPrimary, "h-10 px-5 text-[11px] font-bold uppercase tracking-wider rounded-lg flex items-center gap-2 shadow-sm cursor-pointer")}
           >
             <FileDown size={14} />
             Exportar Relatório
@@ -2516,7 +2525,7 @@ export function Reports() {
         )}
 
         {activeCategory === 'financial' && (
-          <div className="bg-white rounded-[3rem] border border-slate-100 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
              <div className="px-10 py-10 border-b border-slate-50 flex items-center justify-between">
                <div>
                   <h3 className="text-xl font-black text-[#00174b] tracking-tight">Relatório de Arrecadação Pix</h3>
@@ -2567,7 +2576,7 @@ export function Reports() {
         {activeCategory === 'operational' && (
           <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-700">
              {/* Dynamic Filter Section for Teachers */}
-             <div className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm flex flex-col md:flex-row items-center gap-4">
+             <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col md:flex-row items-center gap-4">
                 <div className="flex items-center gap-3 bg-slate-50 p-1 rounded-2xl border border-slate-100 w-full md:w-auto">
                   {(['Ativo', 'Inativo', 'Todos'] as const).map((status) => (
                     <button
@@ -2628,7 +2637,7 @@ export function Reports() {
              </div>
 
              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="bg-white rounded-[3rem] border border-slate-100 shadow-sm overflow-hidden">
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
                     <div className="p-6 border-b border-slate-50 flex items-center gap-4">
                        <Briefcase className="text-indigo-600" size={24} />
                        <h3 className="text-sm font-black uppercase tracking-widest text-[#00174b]">Quadro de Professores</h3>
@@ -2671,7 +2680,7 @@ export function Reports() {
                     </div>
                 </div>
 
-                <div className="bg-white rounded-[3rem] border border-slate-100 shadow-sm overflow-hidden">
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
                     <div className="p-6 border-b border-slate-50 flex items-center justify-between">
                        <div className="flex items-center gap-4">
                         <BookOpen className="text-amber-600" size={24} />
@@ -2779,7 +2788,7 @@ export function Reports() {
                       <div className="space-y-2">
                          <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest ml-1">Turma</label>
                          <div className="relative group">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-205">
+                            <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-200">
                                <School size={16} />
                             </div>
                             <select
@@ -2814,7 +2823,7 @@ export function Reports() {
                          <div className="space-y-2">
                             <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest ml-1">Buscar Aluno</label>
                             <div className="relative group">
-                               <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-205">
+                               <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-200">
                                   <Search size={16} />
                                </div>
                                <input
@@ -2823,7 +2832,7 @@ export function Reports() {
                                  value={diarioSearch}
                                  onChange={(e) => setDiarioSearch(e.target.value)}
                                  placeholder="BUSCAR POR NOME OU RA..."
-                                 className="w-full pl-13 pr-4 py-3 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-slate-850 appearance-none outline-none transition-all placeholder:text-slate-400"
+                                 className="w-full pl-13 pr-4 py-3 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-slate-800 appearance-none outline-none transition-all placeholder:text-slate-400"
                                />
                             </div>
                          </div>
@@ -2834,7 +2843,7 @@ export function Reports() {
                 {/* Display Body */}
                 {!selectedDiarioClass ? (
                    <div className="p-8">
-                      <div className="bg-slate-50 border border-slate-205 p-5 rounded-lg flex items-center gap-4 text-slate-700 shadow-sm transition-all duration-500">
+                      <div className="bg-slate-50 border border-slate-200 p-5 rounded-lg flex items-center gap-4 text-slate-700 shadow-sm transition-all duration-500">
                          <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-500 flex-shrink-0 shadow-sm">
                             <Info size={18} />
                          </div>
@@ -2926,16 +2935,16 @@ export function Reports() {
                              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Alunos na Pauta</p>
                              <h4 className="text-2xl font-bold text-slate-800 mt-1">{total}</h4>
                            </div>
-                           <div className="bg-emerald-50/50 border border-emerald-250 p-5 rounded-lg shadow-none border-l-4 border-l-emerald-600">
-                             <p className="text-[10px] font-bold text-emerald-805 uppercase tracking-widest">Aprovados</p>
+                           <div className="bg-emerald-50/50 border border-emerald-200 p-5 rounded-lg shadow-none border-l-4 border-l-emerald-600">
+                             <p className="text-[10px] font-bold text-emerald-800 uppercase tracking-widest">Aprovados</p>
                              <h4 className="text-2xl font-bold text-emerald-600 mt-1">{approved}</h4>
                            </div>
-                           <div className="bg-amber-50/50 border border-amber-250 p-5 rounded-lg shadow-none border-l-4 border-l-amber-600">
-                             <p className="text-[10px] font-bold text-amber-805 uppercase tracking-widest">Em Recuperação</p>
+                           <div className="bg-amber-50/50 border border-amber-200 p-5 rounded-lg shadow-none border-l-4 border-l-amber-600">
+                             <p className="text-[10px] font-bold text-amber-800 uppercase tracking-widest">Em Recuperação</p>
                              <h4 className="text-2xl font-bold text-amber-500 mt-1">{recuperation}</h4>
                            </div>
-                           <div className="bg-rose-50/50 border border-rose-250 p-5 rounded-lg shadow-none border-l-4 border-l-rose-600">
-                             <p className="text-[10px] font-bold text-rose-805 uppercase tracking-widest">Reprovados</p>
+                           <div className="bg-rose-50/50 border border-rose-200 p-5 rounded-lg shadow-none border-l-4 border-l-rose-600">
+                             <p className="text-[10px] font-bold text-rose-800 uppercase tracking-widest">Reprovados</p>
                              <h4 className="text-2xl font-bold text-rose-500 mt-1">{failed + pending}</h4>
                            </div>
                         </div>
@@ -3010,10 +3019,10 @@ export function Reports() {
                                                      {sg.grade.toFixed(1).replace('.', ',')}
                                                    </span>
                                                  ) : (
-                                                   <span className="text-xs font-bold text-slate-350 uppercase">-</span>
-                                                 )}
-                                              </td>
-                                            ))}
+                                                    <span className="text-xs font-bold text-slate-300 uppercase">-</span>
+                                                  )}
+                                               </td>
+                                             ))}
                                             <td className="px-6 py-4 text-center">
                                                <div className="inline-flex flex-col items-center">
                                                   <span className={cn(
@@ -3030,7 +3039,7 @@ export function Reports() {
                                                   "px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest inline-block w-28 text-center border shadow-sm",
                                                   res.finalStatus === 'Aprovado' ? "bg-emerald-50 text-emerald-600 border-emerald-200" :
                                                   res.finalStatus === 'Recuperação' ? "bg-amber-50 text-amber-600 border-amber-200" :
-                                                  res.finalStatus === 'Pendente' ? "bg-slate-50 text-slate-550 border-slate-200" :
+                                                  res.finalStatus === 'Pendente' ? "bg-slate-50 text-slate-500 border-slate-200" :
                                                   "bg-rose-50 text-rose-600 border-rose-200"
                                                )}>
                                                   {res.finalStatus === 'Aprovado' ? 'Aprovado' :
@@ -3053,7 +3062,7 @@ export function Reports() {
                                                     </button>
                                                      <button
                                                        onClick={() => handleDeleteCertificate(res.certificate.id, res.student.name)}
-                                                       className="p-1.5 text-rose-600 bg-white border border-rose-200 hover:border-rose-450 hover:bg-rose-50 rounded-lg transition-all cursor-pointer shadow-sm ml-1"
+                                                       className="p-1.5 text-rose-600 bg-white border border-rose-200 hover:border-rose-400 hover:bg-rose-50 rounded-lg transition-all cursor-pointer shadow-sm ml-1"
                                                        title="Desfazer/Excluir Diploma"
                                                      >
                                                         <Trash2 size={13} />
@@ -3067,7 +3076,7 @@ export function Reports() {
                                                      setCertificateForm({
                                                        course: `${classObj?.name || 'Curso de Formação'}`,
                                                        type: 'conclusão',
-                                                       issuance_date: new Date().toISOString().split('T')[0]
+                                                       issuance_date: getTodayLocalYYYYMMDD()
                                                      });
                                                      setSelectedStudentId(res.student.id); setIssuingStudent(res);
                                                    }}
@@ -3102,7 +3111,7 @@ export function Reports() {
       {/* Interactive Modal: Issue Certificate (issuingStudent) */}
       {issuingStudent && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4 z-[9999] animate-in fade-in duration-300">
-           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-5 animate-in zoom-in-95 duration-200 text-slate-850">
+           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-5 animate-in zoom-in-95 duration-200 text-slate-800">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                  <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700">
@@ -3127,7 +3136,7 @@ export function Reports() {
                     <select
                        required
                        title="Selecione o aluno destinatário ou todos os aprovados"
-                       className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-805 outline-none font-sans"
+                       className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-800 outline-none font-sans"
                        value={selectedStudentId}
                        onChange={(e) => setSelectedStudentId(e.target.value)}
                      >
@@ -3156,7 +3165,7 @@ export function Reports() {
                          startYearStr = studentObj.start_date.split('-')[0] || '';
                        }
                        const startYear = parseInt(startYearStr, 10);
-                       const issuanceYear = new Date(certificateForm.issuance_date).getFullYear();
+                       const issuanceYear = (parseSafeDateOrNull(certificateForm.issuance_date) ?? new Date()).getFullYear();
                        if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                          yearsCompleted = issuanceYear - startYear;
                        }
@@ -3178,7 +3187,7 @@ export function Reports() {
                      if (fStatus !== 'Aprovado') {
                        return (
                          <div className="bg-rose-50 border border-rose-300 p-4 rounded-lg space-y-1.5 text-rose-800 text-[10.5px] font-medium leading-normal">
-                           <h5 className="font-bold text-rose-850 text-xs font-sans uppercase flex items-center gap-1">
+                           <h5 className="font-bold text-rose-800 text-xs font-sans uppercase flex items-center gap-1">
                              <AlertCircle size={14} /> IMPEDIMENTO ACADÊMICO
                            </h5>
                            <p>Este estudante está com o status de <strong>"{fStatus}"</strong> no boletim final.</p>
@@ -3190,7 +3199,7 @@ export function Reports() {
                      if (isDiplomaCertificateType(certificateForm.type) && !diplomaRequirementsMet) {
                        return (
                          <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-2 text-amber-800 text-[10.5px] font-medium leading-normal">
-                           <h5 className="font-bold text-amber-855 text-xs font-sans uppercase flex items-center gap-1">
+                           <h5 className="font-bold text-amber-800 text-xs font-sans uppercase flex items-center gap-1">
                              <AlertCircle size={14} /> CRITÉRIOS DE DIPLOMA PENDENTES
                            </h5>
                            {isSpecialClass ? (
@@ -3242,7 +3251,7 @@ export function Reports() {
                        >
                          <option value="conclusão">Certificado de Conclusão</option>
                          <option value="participação">Modelo Solene para Formação Teológica</option>
-                         <option value="honra">Modelo Tradicional de Diploma</option>
+                         <option value="diploma">Modelo Tradicional de Diploma</option>
                        </select>
                     </div>
 
@@ -3260,7 +3269,7 @@ export function Reports() {
                          max={DATE_INPUT_MAX}
                          title="Selecione a data de emissão do documento"
                          className={cn(
-                           "w-full px-4 py-3 bg-white border rounded-lg text-xs font-semibold text-slate-805 outline-none",
+                           "w-full px-4 py-3 bg-white border rounded-lg text-xs font-semibold text-slate-800 outline-none",
                            certificateForm.issuance_date && !isValidDateString(certificateForm.issuance_date)
                              ? "border-rose-500 bg-rose-50/40 focus:border-rose-600"
                              : "border-slate-200 focus:border-slate-400"
@@ -3301,7 +3310,7 @@ export function Reports() {
                               startYearStr = studentObj.start_date.split('-')[0] || '';
                             }
                             const startYear = parseInt(startYearStr, 10);
-                            const issuanceYear = new Date(certificateForm.issuance_date).getFullYear();
+                            const issuanceYear = (parseSafeDateOrNull(certificateForm.issuance_date) ?? new Date()).getFullYear();
                             if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                               yearsCompleted = issuanceYear - startYear;
                             }
@@ -3347,7 +3356,7 @@ export function Reports() {
                               startYearStr = studentObj.start_date.split('-')[0] || '';
                             }
                             const startYear = parseInt(startYearStr, 10);
-                            const issuanceYear = new Date(certificateForm.issuance_date).getFullYear();
+                            const issuanceYear = (parseSafeDateOrNull(certificateForm.issuance_date) ?? new Date()).getFullYear();
                             if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                               yearsCompleted = issuanceYear - startYear;
                             }
@@ -3383,10 +3392,10 @@ export function Reports() {
       )}
       {viewingCertificate && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4 z-[9999] animate-in fade-in duration-300 print:hidden">
-           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-5 animate-in zoom-in-95 duration-200 text-slate-850">
+           <div className="bg-white rounded-lg shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-5 animate-in zoom-in-95 duration-200 text-slate-800">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-705">
+                    <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700">
                        <Printer size={16} />
                     </div>
                     <div>
@@ -3415,7 +3424,7 @@ export function Reports() {
                     <select
                        required
                        title="Selecione o aluno ou lote para impressão"
-                       className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-805 outline-none font-sans"
+                       className="w-full px-4 py-3 bg-white border border-slate-200 focus:border-slate-400 rounded-lg text-xs font-semibold text-slate-800 outline-none font-sans"
                        value={printFormStudentId}
                        onChange={(e) => setPrintFormStudentId(e.target.value)}
                      >
@@ -3451,7 +3460,7 @@ export function Reports() {
                        >
                          <option value="conclusão">Certificado de Conclusão</option>
                          <option value="participação">Modelo Solene para Formação Teológica</option>
-                         <option value="honra">Modelo Tradicional de Diploma</option>
+                         <option value="diploma">Modelo Tradicional de Diploma</option>
                        </select>
                     </div>
 
@@ -3469,7 +3478,7 @@ export function Reports() {
                          max={DATE_INPUT_MAX}
                          title="Definir a data que constará no documento impresso"
                          className={cn(
-                           "w-full px-4 py-3 bg-white border rounded-lg text-xs font-semibold text-slate-805 outline-none font-sans",
+                           "w-full px-4 py-3 bg-white border rounded-lg text-xs font-semibold text-slate-800 outline-none font-sans",
                            printFormDate && !isValidDateString(printFormDate)
                              ? "border-rose-500 bg-rose-50/40 focus:border-rose-600"
                              : "border-slate-200 focus:border-slate-400"
@@ -4153,6 +4162,16 @@ export function Reports() {
           {institution?.footer_text || 'Sistema de Gestão Acadêmica e Administrativa ESCMIN • Documento emitido eletronicamente'}
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDeleteCert)}
+        title="Excluir Diploma / Certificado"
+        message={confirmDeleteCert ? `Deseja realmente desfazer/excluir o diploma gerado para ${confirmDeleteCert.name}?` : ''}
+        confirmLabel="Excluir"
+        variant="danger"
+        onConfirm={executeDeleteCertificate}
+        onCancel={() => setConfirmDeleteCert(null)}
+      />
     </div>
   );
 }

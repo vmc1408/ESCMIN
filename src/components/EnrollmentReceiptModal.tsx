@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer, CheckCircle2, Copy, FileText, FileDown } from 'lucide-react';
-import { formatCurrency, cn } from '../lib/utils';
+import { formatCurrency, cn, getTodayLocalYYYYMMDD } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { Student, Class } from '../types';
 import { getInstitutionSettings } from '../lib/database';
@@ -101,7 +101,7 @@ export const EnrollmentReceiptModal: React.FC<EnrollmentReceiptModalProps> = ({
   const currentYear = Number(classItem?.start_year) || new Date().getFullYear();
   const rawReg = (student.registration_number || student.id.slice(0, 6)).replace(/\//g, '');
   const receiptNumber = `MAT-${rawReg}-${currentYear}`;
-  const effectivePaymentDate = paymentDate || new Date().toISOString().split('T')[0];
+  const effectivePaymentDate = paymentDate || getTodayLocalYYYYMMDD();
 
   const receiptItems: ReceiptItemInput[] = [
     {

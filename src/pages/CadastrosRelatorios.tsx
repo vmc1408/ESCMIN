@@ -10,7 +10,9 @@ import {
   Layers, 
   ArrowDownAZ,
   ArrowDown01,
-  School
+  School,
+  AlertCircle,
+  X
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -20,6 +22,7 @@ import { drawStandardReportHeader, drawStandardReportFooter } from '../lib/pdfRe
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { cn, detectSubjectSemester, isInstitutionPhoneWhatsapp } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { PageHeader } from '../components/PageHeader';
 import { Student, Teacher, Course, Class, Subject, Enrollment } from '../types';
 import { useUnits } from '../contexts/UnitContext';
 import { getItemUnitId, isItemInUnit, isTeacherAssignedToUnit } from '../lib/unitService';
@@ -78,7 +81,7 @@ function StandardReportHeader({
             {inst?.city_uf ? `DIOCESE DE ${inst.city_uf.split('/')[0].toUpperCase()}` : (inst?.diocese_name || 'DIOCESE DE GUARULHOS')}
           </p>
           <h1 className="text-[14.5pt] font-black uppercase tracking-tight text-slate-950 leading-tight">
-            {inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+            {inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
           </h1>
           <p className="text-[9pt] font-bold text-slate-600 tracking-wider uppercase mt-1">
             {inst?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO'}
@@ -96,7 +99,7 @@ function StandardReportHeader({
       {/* Context Metadata Line */}
       <div className="flex justify-between items-center text-[7pt] font-bold text-slate-600 mb-2 uppercase">
         <span className="truncate max-w-[70%]">{filterText}</span>
-        <span className="shrink-0">EMISSÃO: {new Date().toLocaleString('pt-BR')}</span>
+        <span className="shrink-0">EMISSÃO: {new Date().toLocaleDateString('pt-BR')}</span>
       </div>
     </div>
   );
@@ -227,6 +230,13 @@ export function CadastrosRelatorios() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [inst, setInst] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  useEffect(() => {
+    if (!notification) return;
+    const timer = setTimeout(() => setNotification(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notification]);
 
   // Sync state whenever searchParams changes (e.g. navigation from other modules)
   useEffect(() => {
@@ -947,34 +957,24 @@ export function CadastrosRelatorios() {
       doc.save(`${reportConfig.title.replace(/\s+/g, '_')}_${new Date().getFullYear()}.pdf`);
     } catch (err) {
       console.error('Erro ao gerar PDF:', err);
-      alert('Erro ao exportar arquivo PDF. Tente a opção Imprimir Listagem.');
+      setNotification({ type: 'error', message: 'Erro ao exportar arquivo PDF. Tente a opção Imprimir Listagem.' });
     }
   };
 
   return (
     <div className="space-y-6">
       {/* Top Header & Actions Bar (Hidden in Print) */}
-      <div className="print:hidden flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-slate-900 text-white rounded-xl shadow-xs">
-            <FileText size={22} />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Relatórios e Listagens de Cadastros
-            </h1>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Impressão padronizada em papel A4 e exportação em alta resolução de todo o corpo acadêmico
-            </p>
-          </div>
-        </div>
-
+      <PageHeader
+        title="Relatórios e Listagens de Cadastros"
+        description="Impressão padronizada em papel A4 e exportação em alta resolução de todo o corpo acadêmico."
+        icon={FileText}
+      >
         {activeTab && (
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               onClick={handlePrintHTML}
               title="Imprimir a listagem atual em papel A4"
-              className={cn(SYS_BTN.printPrimary, "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center gap-2")}
+              className={cn(SYS_BTN.printPrimary, "px-4 py-2 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center gap-2")}
             >
               <Printer size={15} />
               <span>Imprimir Listagem</span>
@@ -982,14 +982,14 @@ export function CadastrosRelatorios() {
             <button
               onClick={handleExportPDF}
               title="Gerar e baixar o relatório atual em formato PDF"
-              className={cn(SYS_BTN.doc, "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center gap-2")}
+              className={cn(SYS_BTN.doc, "px-4 py-2 rounded-lg font-bold text-xs uppercase tracking-wider flex items-center gap-2")}
             >
               <Download size={15} />
               <span>Baixar PDF</span>
             </button>
           </div>
         )}
-      </div>
+      </PageHeader>
 
       {/* Tabs Navigation (Hidden in Print) */}
       <div className="print:hidden flex items-center gap-1.5 p-1.5 bg-slate-200/70 rounded-xl overflow-x-auto">
@@ -1673,6 +1673,21 @@ export function CadastrosRelatorios() {
           ))
         )}
       </div>
+      )}
+
+      {notification && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-4 rounded-lg shadow-2xl flex items-center gap-3 z-[300] bg-red-600 text-white print:hidden">
+          <AlertCircle size={20} />
+          <span className="font-bold text-sm tracking-wide">{notification.message}</span>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            className="ml-2 p-1 hover:bg-white/15 rounded"
+            aria-label="Fechar"
+          >
+            <X size={16} />
+          </button>
+        </div>
       )}
     </div>
   );

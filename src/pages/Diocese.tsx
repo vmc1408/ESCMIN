@@ -40,7 +40,7 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import { fetchAll, saveData, deleteData, getInstitutionSettings } from '../lib/database';
-import { cn, maskCEP, maskPhone, maskDate, formatDateForDisplay, parseDateToDB, HISTORICAL_DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
+import { cn, maskCEP, maskPhone, maskDate, formatDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMDD, HISTORICAL_DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { fetchAddressByCEP } from '../lib/cepUtils';
 import { motion, AnimatePresence } from 'motion/react';
@@ -77,7 +77,7 @@ const SummaryCard = ({ label, value, icon, color }: { label: string, value: numb
 );
 
 export function Diocese() {
-  const { user: userAuth } = useAuth();
+  const { user: userAuth, canDelete } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentView = searchParams.get('view') === 'reports' ? 'reports' : 'management';
 
@@ -375,12 +375,16 @@ export function Diocese() {
   };
 
   const handleDeleteClick = (item: any) => {
+    if (!canDelete) {
+      setNotification({ type: 'error', message: 'Acesso restrito: seu perfil não possui permissão para excluir cadastros.' });
+      return;
+    }
     setItemToDelete(item);
     setIsDeleting(true);
   };
 
   const handleDeleteConfirm = async () => {
-    if (!itemToDelete?.id) return;
+    if (!canDelete || !itemToDelete?.id) return;
     
     try {
       setLoading(true);
@@ -546,8 +550,8 @@ export function Diocese() {
     let currentY = margin;
 
     const emissionDate = new Date();
-    const emissionText = `Emissão: ${emissionDate.toLocaleDateString('pt-BR')} às ${emissionDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-    const systemOfficialName = institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIO';
+    const emissionText = `Emissão: ${emissionDate.toLocaleDateString('pt-BR')}`;
+    const systemOfficialName = institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIOS';
     const dioceseOfficialName = 'DIOCESE DE GUARULHOS';
     const reportTitle = getReportTitle();
     const reportStats = getFilteredReportStats();
@@ -1218,7 +1222,7 @@ export function Diocese() {
     try {
       const doc = generateDiocesePDFDoc();
       if (!doc) return;
-      doc.save(`Relatorio_Paroquias_Clero_Diocese_${new Date().toISOString().split('T')[0]}.pdf`);
+      doc.save(`Relatorio_Paroquias_Clero_Diocese_${getTodayLocalYYYYMMDD()}.pdf`);
       setNotification({ type: 'success', message: 'Relatório em PDF gerado com sucesso!' });
     } catch (error) {
       console.error('Error generating PDF:', error);
@@ -1408,7 +1412,7 @@ export function Diocese() {
             title="Visualizar painel geral integrado de paróquias, foranias e clero"
             className={cn(
               "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'dashboard' ? "bg-white text-blue-600 shadow-sm border border-slate-150" : "text-slate-400 hover:text-slate-600"
+              activeTab === 'dashboard' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
             )}
           >
             <Layers size={14} />
@@ -1419,7 +1423,7 @@ export function Diocese() {
             title="Visualizar e gerenciar o cadastro de paróquias"
             className={cn(
               "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'parishes' ? "bg-white text-blue-600 shadow-sm border border-slate-150" : "text-slate-400 hover:text-slate-600"
+              activeTab === 'parishes' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
             )}
           >
             <Church size={14} />
@@ -1430,7 +1434,7 @@ export function Diocese() {
             title="Visualizar e gerenciar as foranias da diocese"
             className={cn(
               "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'foranias' ? "bg-white text-blue-600 shadow-sm border border-slate-150" : "text-slate-400 hover:text-slate-600"
+              activeTab === 'foranias' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
             )}
           >
             <MapIcon size={14} />
@@ -1441,7 +1445,7 @@ export function Diocese() {
             title="Visualizar e gerenciar padres, diáconos e demais membros do clero"
             className={cn(
               "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'clergy' ? "bg-white text-blue-600 shadow-sm border border-slate-150" : "text-slate-400 hover:text-slate-600"
+              activeTab === 'clergy' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
             )}
           >
             <Shield size={14} />
@@ -1469,7 +1473,7 @@ export function Diocese() {
             title="Buscar por nome, padre responsável, CNPJ, cidade ou telefone"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-semibold text-slate-700 placeholder:text-slate-350"
+            className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-semibold text-slate-700 placeholder:text-slate-400"
           />
         </div>
 
@@ -1601,9 +1605,9 @@ export function Diocese() {
           <div className="bg-white p-12 rounded-lg border border-slate-200 border-dashed text-center">
             <div className="w-12 h-12 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-200">
               {activeTab === 'dashboard' && !(search || filterForania || filterParish || filterClergyMember) ? (
-                <Filter size={20} className="text-slate-350" />
+                <Filter size={20} className="text-slate-400" />
               ) : (
-                <Search size={20} className="text-slate-350" />
+                <Search size={20} className="text-slate-400" />
               )}
             </div>
             <h3 className="text-lg font-bold text-slate-800 mb-2">
@@ -1661,7 +1665,7 @@ export function Diocese() {
                               <span className={cn(
                                 "text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded",
                                 item._type === 'parish' ? "bg-blue-100 text-blue-700" : 
-                                item._type === 'forania' ? "bg-slate-100 text-slate-750" : "bg-amber-100 text-amber-700"
+                                item._type === 'forania' ? "bg-slate-100 text-slate-700" : "bg-amber-100 text-amber-700"
                               )}>
                                 {item._type === 'parish' ? 'Paróquia' : item._type === 'forania' ? 'Forania' : 'Clero/Membro'}
                               </span>
@@ -1763,7 +1767,7 @@ export function Diocese() {
                           {activeTab === 'parishes' && item.foundation_date && (
                             <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 rounded text-[9px] font-bold uppercase tracking-widest border border-emerald-100 flex items-center gap-1">
                               <Scroll size={10} />
-                              Fundada em: {new Date(item.foundation_date).toLocaleDateString('pt-BR')}
+                              Fundada em: {formatDate(item.foundation_date)}
                             </span>
                           )}
                         </div>
@@ -1832,7 +1836,9 @@ export function Diocese() {
                   <div className="flex items-center gap-2 md:opacity-0 group-hover:opacity-100 transition-all shrink-0 mt-4 md:mt-0">
                     <button onClick={() => handleView(item)} title={`Visualizar ficha de ${item.name}`} className={cn(SYS_BTN.doc, "p-2")}><Eye size={16} /></button>
                     <button onClick={() => handleEdit(item)} title={`Editar cadastro de ${item.name}`} className={cn(SYS_BTN.editSoft, "p-2")}><Edit2 size={16} /></button>
-                    <button onClick={() => handleDeleteClick(item)} title={`Excluir cadastro de ${item.name}`} className={cn(SYS_BTN.delete, "p-2")}><Trash2 size={16} /></button>
+                    {canDelete && (
+                      <button onClick={() => handleDeleteClick(item)} title={`Excluir cadastro de ${item.name}`} className={cn(SYS_BTN.delete, "p-2")}><Trash2 size={16} /></button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2017,7 +2023,7 @@ export function Diocese() {
                                 setSelectedItem(null);
                               }}
                               title="Vincular novo membro do clero ou diácono a esta paróquia"
-                              className="text-[10px] font-bold text-blue-600 hover:underline hover:text-blue-750 uppercase flex items-center gap-1"
+                              className="text-[10px] font-bold text-blue-600 hover:underline hover:text-blue-700 uppercase flex items-center gap-1"
                             >
                               <PlusCircle size={12} />
                               Vincular Novo Membro
@@ -2033,7 +2039,7 @@ export function Diocese() {
                               const sorted = [...members].sort((a, b) => (roleOrder[a.role] || 9) - (roleOrder[b.role] || 9));
 
                               return sorted.map((m, mIdx) => (
-                                <div key={`dio-cl-mbr-${m.id || mIdx}-${mIdx}`} className="flex items-center justify-between p-3 bg-white rounded-lg border border-slate-150 group/item hover:border-blue-400 hover:shadow-sm transition-all">
+                                <div key={`dio-cl-mbr-${m.id || mIdx}-${mIdx}`} className="flex items-center justify-between p-3 bg-white rounded-lg border border-slate-200 group/item hover:border-blue-400 hover:shadow-sm transition-all">
                                   <div className="flex items-center gap-3">
                                     <div className={cn(
                                       "w-8 h-8 rounded flex items-center justify-center text-xs font-bold",
@@ -2499,7 +2505,7 @@ export function Diocese() {
               ) : null}
               <div className="space-y-0.5">
                 <h1 className="text-[12pt] font-black uppercase tracking-wider text-slate-900 leading-tight">
-                  {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+                  {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
                 </h1>
                 <h2 className="text-[8.5pt] font-bold uppercase tracking-wider text-slate-600">
                   DIOCESE DE GUARULHOS
@@ -2737,7 +2743,7 @@ export function Diocese() {
           {/* Page Footer */}
           <div className="mt-6 pt-2 border-t border-slate-300 flex justify-between items-center text-[7.5pt] text-slate-500">
             <p className="font-medium text-slate-600">
-              {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIO'} • Diocese de Guarulhos
+              {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIOS'} • Diocese de Guarulhos
             </p>
             <p className="text-slate-500">Documento Administrativo Oficial</p>
           </div>
@@ -2763,7 +2769,7 @@ export function Diocese() {
                     <h3 className="text-lg font-bold text-slate-800 tracking-tight">Ficha Detalhada</h3>
                   </div>
                 </div>
-                <button onClick={() => setIsViewing(false)} title="Fechar visualização da ficha detalhada" className="p-2 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-all border border-slate-150 relative z-10">
+                <button onClick={() => setIsViewing(false)} title="Fechar visualização da ficha detalhada" className="p-2 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-all border border-slate-200 relative z-10">
                   <X size={20} />
                 </button>
               </div>

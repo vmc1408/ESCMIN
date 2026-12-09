@@ -314,6 +314,19 @@ export function Users() {
     e.preventDefault();
     setLoading(true);
     try {
+      // Security check: Non-admins (e.g. Diretor) cannot assign admin role, edit admins, or alter their own role
+      if (!isAdmin) {
+        if (formData.role === 'admin') {
+          throw new Error('Somente o Administrador Geral pode atribuir ou conceder o perfil de Administrador.');
+        }
+        if (selectedUser && selectedUser.role === 'admin') {
+          throw new Error('Você não tem permissão para modificar um perfil de Administrador.');
+        }
+        if (selectedUser && userAuth?.uid === selectedUser.id && formData.role !== selectedUser.role) {
+          throw new Error('Você não tem permissão para alterar seu próprio nível de acesso.');
+        }
+      }
+
       if (selectedUser) {
         // Safety Check: Last Admin
         const activeAdmins = users.filter(u => u.role === 'admin' && u.status === 'active');
@@ -521,6 +534,10 @@ export function Users() {
     try {
       const targetUser = users.find(u => u.id === id);
       if (!targetUser) return;
+
+      if (!isAdmin && (targetUser.role === 'admin' || targetUser.role === 'diretor')) {
+        throw new Error('Acesso restrito: apenas o Administrador Geral pode excluir administradores ou diretores.');
+      }
 
       console.log('Iniciando exclusão do usuário:', id);
       setLoading(true);
@@ -1661,11 +1678,12 @@ export function Users() {
                               <div className="relative">
                                 <select
                                   title="Selecione o cargo e nível de permissão"
+                                  disabled={!isAdmin && Boolean(selectedUser && userAuth?.uid === selectedUser.id)}
                                   value={formData.role}
                                   onChange={e => setFormData({...formData, role: e.target.value as UserRole})}
-                                  className="w-full px-4 py-2 bg-slate-50 border border-slate-100 rounded-xl text-[11px] font-bold text-[#131b2e] appearance-none focus:bg-white focus:border-blue-200 transition-all outline-none cursor-pointer"
+                                  className="w-full px-4 py-2 bg-slate-50 border border-slate-100 rounded-xl text-[11px] font-bold text-[#131b2e] appearance-none focus:bg-white focus:border-blue-200 transition-all outline-none cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed"
                                 >
-                                  <option value="admin">Administrador Geral</option>
+                                  {isAdmin && <option value="admin">Administrador Geral</option>}
                                   <option value="diretor">Diretoria Escola</option>
                                   <option value="secretario">Secretário Acadêmico</option>
                                   <option value="assistente">Assistente de Secretaria</option>

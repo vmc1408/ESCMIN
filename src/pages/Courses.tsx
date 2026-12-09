@@ -41,7 +41,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId, getUnitName } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
-import { cn, detectCourseFromClass, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank } from '../lib/utils';
+import { cn, detectCourseFromClass, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank, getTodayLocalYYYYMMDD } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 
 const WEEK_DAYS = [
@@ -469,7 +469,7 @@ export function Courses() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Alunos_${(course.code || course.name || 'Curso').replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Alunos_${(course.code || course.name || 'Curso').replace(/[^a-zA-Z0-9]/g, '_')}_${getTodayLocalYYYYMMDD()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

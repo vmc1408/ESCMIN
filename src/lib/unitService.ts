@@ -124,12 +124,13 @@ ALTER TABLE public.units ADD COLUMN IF NOT EXISTS cep TEXT;
 ALTER TABLE public.units ADD COLUMN IF NOT EXISTS cnpj TEXT;
 ALTER TABLE public.units ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE public.units ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE public.units ADD COLUMN IF NOT EXISTS color TEXT;
 ALTER TABLE public.units ADD COLUMN IF NOT EXISTS active BOOLEAN DEFAULT true;
 ALTER TABLE public.units ADD COLUMN IF NOT EXISTS user_id TEXT;
 
 -- 2. Inserir a Matriz como polo padrão da instituição
 INSERT INTO public.units (id, code, name, is_main, active)
-VALUES ('matriz', 'MAT', 'Sede / Matriz', true, true)
+VALUES ('matriz', 'MAT', 'Matriz - Itapegica', true, true)
 ON CONFLICT (id) DO NOTHING;
 
 -- 3. Adicionar coluna unit_id em TODAS as tabelas operacionais e acadêmicas
@@ -151,6 +152,8 @@ ALTER TABLE public.certificates ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'm
 ALTER TABLE public.enrollments ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'matriz';
 ALTER TABLE public.academic_settings ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'matriz';
 ALTER TABLE public.academic_parameters ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'matriz';
+ALTER TABLE IF EXISTS public.financial_settings ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'matriz';
+ALTER TABLE IF EXISTS public.academic_calendar_versions ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'matriz';
 
 -- Tabelas de arquivo morto / espelho
 ALTER TABLE IF EXISTS public.archived_students ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'matriz';
@@ -184,12 +187,20 @@ CREATE INDEX IF NOT EXISTS idx_grades_unit_id ON public.grades(unit_id);
 CREATE INDEX IF NOT EXISTS idx_assessments_unit_id ON public.assessments(unit_id);
 CREATE INDEX IF NOT EXISTS idx_contributions_unit_id ON public.contributions(unit_id);
 CREATE INDEX IF NOT EXISTS idx_receipts_unit_id ON public.receipts(unit_id);
+CREATE INDEX IF NOT EXISTS idx_enrollments_unit_id ON public.enrollments(unit_id);
+CREATE INDEX IF NOT EXISTS idx_calendar_events_unit_id ON public.calendar_events(unit_id);
+CREATE INDEX IF NOT EXISTS idx_calendar_versions_year_unit ON public.academic_calendar_versions(year, unit_id);
 
--- 6. Habilitar RLS e Permissões Globais para units e tabelas operacionais
+-- 6. Habilitar RLS e Permissões para units (escrita apenas autenticada; leitura para tela de Login)
 ALTER TABLE public.units ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public Access units" ON public.units;
-CREATE POLICY "Public Access units" ON public.units FOR ALL USING (true) WITH CHECK (true);
-GRANT ALL ON TABLE public.units TO anon, authenticated, service_role;
+DROP POLICY IF EXISTS "Authenticated Access units" ON public.units;
+DROP POLICY IF EXISTS "Anon Read units" ON public.units;
+CREATE POLICY "Authenticated Access units" ON public.units FOR ALL TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Anon Read units" ON public.units FOR SELECT TO anon USING (true);
+REVOKE ALL ON TABLE public.units FROM anon;
+GRANT SELECT ON TABLE public.units TO anon;
+GRANT ALL ON TABLE public.units TO authenticated, service_role;
 `;
 
 /**
@@ -444,7 +455,7 @@ export const saveUnit = async (unit: Partial<Unit>): Promise<Unit> => {
   const completeUnit: Unit = {
     id,
     code: isMatriz ? 'MAT' : (unit.code?.trim().toUpperCase() || 'FIL'),
-    name: unit.name?.trim() || (isMatriz ? 'Sede / Matriz' : 'Nova Filial'),
+    name: unit.name?.trim() || (isMatriz ? 'Matriz - Itapegica' : 'Nova Filial'),
     is_main: Boolean(isMatriz),
     address: unit.address?.trim() || '',
     city: unit.city?.trim() || '',
@@ -970,7 +981,7 @@ export const getUnitName = (units: Unit[], unitId?: string): string => {
   if (unitId.includes(' ') || !unitId.startsWith('unit_')) {
     return unitId;
   }
-  return 'Sede / Matriz';
+  return 'Matriz - Itapegica';
 };
 
 export const getUnitCode = (units: Unit[], unitId?: string): string => {

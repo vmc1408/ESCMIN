@@ -1,5 +1,6 @@
 import React from 'react';
 import type { InstitutionSettings } from '../types';
+import { parseSafeDateOrNull } from '../lib/utils';
 
 export interface CertificateSheetProps {
   type: string;
@@ -37,8 +38,8 @@ export const formatCertificateLongDate = (dateString: string): string => {
   }
 
   try {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+    const date = parseSafeDateOrNull(dateString);
+    return date ? date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) : dateString;
   } catch {
     return dateString;
   }
@@ -310,7 +311,7 @@ export const CertificateSheet: React.FC<CertificateSheetProps> = ({
           )}
           <div className="text-left space-y-1">
             <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
-              {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+              {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
             </h2>
             <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
               {institution?.subtitle || 'PASTORAL E REGISTRO ACADÊMICO'}

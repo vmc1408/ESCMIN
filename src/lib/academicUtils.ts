@@ -1001,7 +1001,7 @@ export function computeAvailableAcademicYears(params: ActiveAcademicYearsParams)
     courses = [],
     students = [],
     enrollments = [],
-    currentAcademicYear = '2026',
+    currentAcademicYear = String(new Date().getFullYear()),
     isClassActiveInAcademicYear,
     getClassStartYear,
     habilitatedMap = {}

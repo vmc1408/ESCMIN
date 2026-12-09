@@ -40,6 +40,7 @@ import { fetchAddressByCEP } from '../lib/cepUtils';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { academicSecurityService, EntityHistorySafetyCheckResult } from '../services/academicSecurityService';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 interface Teacher {
   id: string;
@@ -225,6 +226,11 @@ export function Teachers() {
   const [hoverShowList, setHoverShowList] = useState(false);
   const [formData, setFormData] = useState<Partial<Teacher>>({});
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [toggleStatusConfirm, setToggleStatusConfirm] = useState<{
+    message: string;
+    isReactivate: boolean;
+    newStatus: 'Ativo' | 'Inativo';
+  } | null>(null);
   const [teacherDeleteSafety, setTeacherDeleteSafety] = useState<EntityHistorySafetyCheckResult | null>(null);
   const [checkingTeacherSafety, setCheckingTeacherSafety] = useState(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'error', message: string } | null>(null);
@@ -566,7 +572,7 @@ export function Teachers() {
       };
     } catch (error) {
       console.error('Error generating teacher list PDF:', error);
-      alert('Erro ao gerar relatório de professores');
+      setNotification({ type: 'error', message: 'Erro ao gerar relatório de professores.' });
     }
   };
 
@@ -732,12 +738,22 @@ export function Teachers() {
       return;
     }
     const isCurrentlyInactive = formData.status === 'Inativo';
-    const newStatus = isCurrentlyInactive ? 'Ativo' : 'Inativo';
+    const newStatus: 'Ativo' | 'Inativo' = isCurrentlyInactive ? 'Ativo' : 'Inativo';
     const confirmMsg = isCurrentlyInactive
       ? `Deseja reativar o professor "${selectedTeacher.name}"?`
       : `Deseja inativar o professor "${selectedTeacher.name}"? (O perfil de Assistente pode inativar ou desabilitar registros).`;
 
-    if (!window.confirm(confirmMsg)) return;
+    setToggleStatusConfirm({
+      message: confirmMsg,
+      isReactivate: isCurrentlyInactive,
+      newStatus
+    });
+  }, [selectedTeacher, formData.status, canManipulateTeacher]);
+
+  const executeToggleTeacherStatus = React.useCallback(async () => {
+    if (!selectedTeacher?.id || !toggleStatusConfirm) return;
+    const { isReactivate: isCurrentlyInactive, newStatus } = toggleStatusConfirm;
+    setToggleStatusConfirm(null);
 
     try {
       setLoading(true);
@@ -758,7 +774,7 @@ export function Teachers() {
       setLoading(false);
       setTimeout(() => setNotification(null), 3000);
     }
-  }, [selectedTeacher, formData.status, fetchTeachers, canManipulateTeacher]);
+  }, [selectedTeacher, toggleStatusConfirm, fetchTeachers]);
 
   const handleOpenDeleteConfirm = React.useCallback(async () => {
     if (!selectedTeacher?.id) return;
@@ -913,7 +929,7 @@ export function Teachers() {
       doc.setFontSize(14.5);
       doc.setTextColor(15, 23, 42);
       doc.setFont('helvetica', 'bold');
-      doc.text((instData?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase(), textStartX, 23.5);
+      doc.text((instData?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, 23.5);
 
       doc.setFontSize(9);
       doc.setTextColor(71, 85, 105);
@@ -942,7 +958,7 @@ export function Teachers() {
       doc.setTextColor(71, 85, 105);
       doc.setFont('helvetica', 'bold');
       doc.text(`CÓDIGO DE REGISTRO: ${teacher.code}  •  SITUAÇÃO: ${(teacher.status || 'Ativo').toUpperCase()}`, margin, 52.5);
-      doc.text(`EMISSÃO: ${new Date().toLocaleString('pt-BR')}`, pageWidth - margin, 52.5, { align: 'right' });
+      doc.text(`EMISSÃO: ${new Date().toLocaleDateString('pt-BR')}`, pageWidth - margin, 52.5, { align: 'right' });
       
       // Get subjects grouped by semester
       const tSubList = subjects.filter(s => teacher.subject_ids?.includes(s.id));
@@ -1070,7 +1086,7 @@ export function Teachers() {
       doc.save(`Ficha_Prof_${teacher.name.replace(/\s+/g, '_')}.pdf`);
     } catch (error) {
       console.error('Error generating teacher PDF:', error);
-      alert('Erro ao gerar PDF do professor');
+      setNotification({ type: 'error', message: 'Erro ao gerar PDF do professor.' });
     }
   };
 
@@ -1120,7 +1136,7 @@ export function Teachers() {
                   {inst?.city_uf ? `DIOCESE DE ${inst.city_uf.split('/')[0].toUpperCase()}` : 'DIOCESE DE GUARULHOS'}
                 </p>
                 <h1 className="text-[14.5pt] font-black uppercase tracking-tight text-slate-950 leading-tight">
-                  {inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+                  {inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
                 </h1>
                 <p className="text-[9pt] font-bold text-slate-600 tracking-wider uppercase mt-1">
                   {inst?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO'}
@@ -1584,7 +1600,7 @@ export function Teachers() {
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {loading ? (
               <div className="flex items-center justify-center h-32">
-                <Loader2 className="animate-spin text-slate-705" />
+                <Loader2 className="animate-spin text-slate-700" />
               </div>
             ) : filteredTeachers.map((teacher, tIdx) => (
               <TeacherItem
@@ -2364,6 +2380,16 @@ export function Teachers() {
       </div>
 
       <PrintableTeacher />
+
+      <ConfirmDialog
+        isOpen={Boolean(toggleStatusConfirm)}
+        title={toggleStatusConfirm?.isReactivate ? 'Reativar Professor' : 'Inativar Professor'}
+        message={toggleStatusConfirm?.message || ''}
+        confirmLabel={toggleStatusConfirm?.isReactivate ? 'Sim, Reativar' : 'Sim, Inativar'}
+        variant={toggleStatusConfirm?.isReactivate ? 'info' : 'warning'}
+        onConfirm={executeToggleTeacherStatus}
+        onCancel={() => setToggleStatusConfirm(null)}
+      />
     </>
   );
 }

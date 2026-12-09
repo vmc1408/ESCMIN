@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase, isSupabaseConfigured, fetchWithTimeout, testConnection } from '../lib/supabase';
-import { saveData, deleteData, fetchCount, getInstitutionSettings } from '../lib/database';
+import { saveData, deleteData, getInstitutionSettings } from '../lib/database';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getItemUnitId, getUserRestrictedUnit } from '../lib/unitService';
@@ -64,7 +64,6 @@ export function Login() {
       return null;
     }
   });
-  const [stats, setStats] = useState({ classes: 0, students: 0, subjects: 0 });
   const { user, profile, loading: authLoading, refreshProfile, logout, isLocked, isConnected, connError, setPersistMode } = useAuth();
   const [rememberMe, setRememberMe] = useState(() => {
     return !!localStorage.getItem('remembered_email');
@@ -179,22 +178,11 @@ export function Login() {
       try {
         if (!isSupabaseConfigured) return;
         
-        const [settings, cCount, sCount, subCount] = await Promise.all([
-          getInstitutionSettings(),
-          fetchCount('classes'),
-          fetchCount('students'),
-          fetchCount('subjects')
-        ]);
+        const settings = await getInstitutionSettings();
 
         if (settings) {
           setInstitution(settings);
         }
-
-        setStats({ 
-          classes: cCount || 0, 
-          students: sCount || 0,
-          subjects: subCount || 0
-        });
       } catch (err: any) {
         const isOfflineError = 
           (typeof window !== 'undefined' && !window.navigator.onLine) || 
@@ -319,42 +307,84 @@ export function Login() {
 
     try {
       const emailLower = email.toLowerCase().trim();
-      
-      // Verifica se o e-mail está pré-autorizado ou se já existe no banco de perfil
-      const [preRegRes, existingUserRes, countRes] = await Promise.all([
-        supabase.from('email_registry').select('*').ilike('email', emailLower).maybeSingle(),
-        supabase.from('users').select('*').ilike('email', emailLower).maybeSingle(),
-        supabase.from('email_registry').select('id', { count: 'exact', head: true })
-      ]);
-      
-      const isSystemEmpty = (countRes.count === 0);
-      
-      // Se o perfil já existir no banco de dados 'users', verificamos se é um pré-cadastro
-      if (existingUserRes.data) {
-        // Um usuário é considerado ativo se is_pre_registered for explicitamente false
-        // OU se o ID for um UUID (o que indica que já passou pelo Auth do Supabase)
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existingUserRes.data.id);
-        const isActuallyActive = existingUserRes.data.is_pre_registered === false || (isUuid && existingUserRes.data.is_pre_registered !== true);
-        
-        if (isActuallyActive) {
-          throw new Error("Este e-mail já possui uma conta ativa. Por favor, use a tela de login.");
+
+      let isSystemEmpty = false;
+      let isAuthorized = false;
+      let alreadyActive = false;
+      let preRegUserId: string | null = null;
+      let preRegName: string | null = null;
+      let preRegRole: string | null = null;
+      let preRegUnitId: string | null = null;
+      let preRegTeacherId: string | null = null;
+      let preRegPin: string | null = null;
+
+      // 1. Tenta validação segura via RPC SECURITY DEFINER (não expõe email_registry nem users a anon)
+      const { data: rpcData, error: rpcErr } = await supabase.rpc('verify_pre_registration', { p_email: emailLower });
+
+      if (!rpcErr && rpcData && typeof rpcData === 'object') {
+        isSystemEmpty = Boolean((rpcData as any).is_system_empty);
+        isAuthorized = Boolean((rpcData as any).authorized);
+        alreadyActive = Boolean((rpcData as any).already_active);
+        preRegUserId = (rpcData as any).pre_reg_user_id || null;
+        preRegName = (rpcData as any).name || null;
+        preRegRole = (rpcData as any).role || null;
+        preRegUnitId = (rpcData as any).unit_id || null;
+        preRegTeacherId = (rpcData as any).teacher_id || null;
+      } else {
+        // Fallback para bancos que ainda não executaram o novo SQL da RPC verify_pre_registration
+        const [preRegRes, existingUserRes, countRes] = await Promise.all([
+          supabase
+            .from('email_registry')
+            .select('*')
+            .neq('id', 'system_units_registry')
+            .ilike('email', emailLower)
+            .maybeSingle(),
+          supabase.from('users').select('*').ilike('email', emailLower).maybeSingle(),
+          supabase
+            .from('email_registry')
+            .select('id', { count: 'exact', head: true })
+            .neq('id', 'system_units_registry')
+        ]);
+
+        isSystemEmpty = countRes.count === 0;
+        isAuthorized = Boolean(preRegRes.data);
+
+        if (existingUserRes.data) {
+          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existingUserRes.data.id);
+          alreadyActive = existingUserRes.data.is_pre_registered === false || (isUuid && existingUserRes.data.is_pre_registered !== true);
+          preRegUserId = existingUserRes.data.id || null;
+          preRegName = existingUserRes.data.full_name || existingUserRes.data.name || null;
+          preRegRole = existingUserRes.data.role || null;
+          preRegUnitId = getItemUnitId(existingUserRes.data) || null;
+          preRegTeacherId = existingUserRes.data.teacher_id || null;
+          preRegPin = existingUserRes.data.pin || null;
         }
-        // Se is_pre_registered === true ou ID for e-mail, permitimos continuar para que o usuário crie sua senha
+
+        if (preRegRes.data) {
+          preRegName = preRegName || preRegRes.data.name || preRegRes.data.metadata?.name || null;
+          preRegRole = preRegRole || preRegRes.data.role || null;
+          preRegUnitId = preRegUnitId || getItemUnitId(preRegRes.data) || null;
+          preRegTeacherId = preRegTeacherId || preRegRes.data.teacher_id || preRegRes.data.metadata?.teacher_id || null;
+        }
+      }
+
+      if (alreadyActive) {
+        throw new Error("Este e-mail já possui uma conta ativa. Por favor, use a tela de login.");
       }
 
       // Se o sistema NÃO estiver vazio e o e-mail não estiver pré-autorizado
-      if (!isSystemEmpty && !preRegRes.data) {
+      if (!isSystemEmpty && !isAuthorized) {
         throw new Error("Este e-mail não está autorizado para primeiro acesso. Entre em contato com a secretaria acadêmica.");
       }
 
-      // Dados para o perfil - preferir o perfil rico pré-cadastrado na tabela 'users' se existir
-      const inheritedUnitId = getItemUnitId(existingUserRes.data) || getItemUnitId(preRegRes.data) || 'all';
+      // Dados para o perfil - herda nome, cargo, unidade e vínculo docente do pré-cadastro
+      const inheritedUnitId = preRegUnitId || 'all';
       const userData = {
-        name: existingUserRes.data?.full_name || existingUserRes.data?.name || preRegRes.data?.name || preRegRes.data?.metadata?.name || emailLower.split('@')[0],
-        role: existingUserRes.data?.role || preRegRes.data?.role || (isSystemEmpty ? 'admin' : 'secretario'),
+        name: preRegName || emailLower.split('@')[0],
+        role: preRegRole || (isSystemEmpty ? 'admin' : 'secretario'),
         unit_id: inheritedUnitId,
-        teacher_id: existingUserRes.data?.teacher_id || preRegRes.data?.teacher_id || null,
-        pin: existingUserRes.data?.pin || '1234'
+        teacher_id: preRegTeacherId || null,
+        pin: preRegPin || null
       };
 
       // Tenta registrar no Supabase Auth
@@ -372,9 +402,8 @@ export function Login() {
       let finalUserId: string | null = null;
 
       if (sbErr) {
-        // Se já estiver registrado no Auth mas verificamos antes que NÃO tem perfil no banco de dados 'users'
+        // Se já estiver registrado no Auth mas verificamos antes que NÃO tem perfil ativo
         if (sbErr.message.includes('already registered')) {
-          // Tentamos fazer login para obter o ID do usuário e criar o perfil faltante
           const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
             email: emailLower,
             password
@@ -392,49 +421,57 @@ export function Login() {
       }
       
       if (finalUserId) {
-        // Se existia um perfil pré-criado com o ID sendo o e-mail, removemos para evitar duplicidade
-        if (existingUserRes.data && existingUserRes.data.id === emailLower) {
-          try {
-            await deleteData('users', emailLower);
-          } catch (delErr) {
-            console.warn("Aviso: Falha ao limpar registro temporário, mas prosseguindo:", delErr);
-          }
-        }
-
-        // Criação do perfil do usuário na tabela 'users' preservando o polo e vínculo docente
-        await saveData('users', finalUserId, {
-          id: finalUserId,
-          email: emailLower,
-          name: userData.name,
-          full_name: userData.name,
-          role: userData.role,
-          unit_id: userData.unit_id || 'all',
-          teacher_id: userData.teacher_id || null,
-          pin: userData.pin || '1234',
-          status: 'active',
-          is_pre_registered: false, // Agora é um usuário real
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        }, 120000); // 2 minutes timeout for this critical operation
-        
-        // Se for o primeiro usuário, garante o registro na pré-autorização também
-        if (isSystemEmpty) {
-          await saveData('email_registry', emailLower, {
-            id: emailLower,
-            email: emailLower,
-            role: 'admin',
-            unit_id: 'all',
-            status: 'active',
-            registered_at: new Date().toISOString()
-          }, 60000);
-        }
-        
-        // Se não houver sessão ativa (e-mail de confirmação pendente), informa o usuário
         const { data: { session } } = await supabase.auth.getSession();
-        if (!session) {
-          setError("Conta ativada! Verifique seu e-mail para confirmar o cadastro antes de entrar.");
-          setIsRegistering(false);
-        } else {
+
+        // Se já houver sessão autenticada, migra eventual PIN do pré-cadastro e remove o registro temporário por e-mail
+        if (session) {
+          if (!userData.pin) {
+            try {
+              const { data: preUserRow } = await supabase
+                .from('users')
+                .select('id, pin')
+                .ilike('email', emailLower)
+                .maybeSingle();
+              if (preUserRow?.pin) userData.pin = preUserRow.pin;
+              if (!preRegUserId && preUserRow?.id) preRegUserId = preUserRow.id;
+            } catch {}
+          }
+
+          if (preRegUserId && preRegUserId.toLowerCase() === emailLower) {
+            try {
+              await deleteData('users', emailLower);
+            } catch (delErr) {
+              console.warn("Aviso: Falha ao limpar registro temporário, mas prosseguindo:", delErr);
+            }
+          }
+
+          // Criação do perfil do usuário na tabela 'users' preservando o polo e vínculo docente
+          await saveData('users', finalUserId, {
+            id: finalUserId,
+            email: emailLower,
+            name: userData.name,
+            full_name: userData.name,
+            role: userData.role,
+            unit_id: userData.unit_id || 'all',
+            teacher_id: userData.teacher_id || null,
+            pin: userData.pin || null,
+            status: 'active',
+            is_pre_registered: false,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          }, 120000);
+
+          if (isSystemEmpty) {
+            await saveData('email_registry', emailLower, {
+              id: emailLower,
+              email: emailLower,
+              role: 'admin',
+              unit_id: 'all',
+              status: 'active',
+              registered_at: new Date().toISOString()
+            }, 60000);
+          }
+
           const restrictedUnit = getUserRestrictedUnit(userData);
           localStorage.setItem('selected_global_unit_id', restrictedUnit || 'matriz');
           sessionStorage.setItem('just_logged_in', 'true');
@@ -445,8 +482,10 @@ export function Login() {
               }
             });
           } catch {}
-          // Força refresh do contexto se já logou
           await refreshProfile(finalUserId);
+        } else {
+          setError("Conta ativada! Verifique seu e-mail para confirmar o cadastro antes de entrar.");
+          setIsRegistering(false);
         }
       }
       

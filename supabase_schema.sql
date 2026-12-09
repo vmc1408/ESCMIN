@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS public.units (
 );
 
 INSERT INTO public.units (id, code, name, is_main, active)
-VALUES ('matriz', 'MAT', 'Sede / Matriz', true, true)
+VALUES ('matriz', 'MAT', 'Matriz - Itapegica', true, true)
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. Registro de Emails (Pré-autorização)
@@ -92,6 +92,9 @@ CREATE TABLE IF NOT EXISTS public.subjects (
     status TEXT DEFAULT 'Ativo',
     year TEXT,
     semester TEXT,
+    workload INTEGER,
+    monthly_fee NUMERIC(10,2),
+    class_id TEXT,
     teacher_id TEXT,
     program_content TEXT,
     unit_id TEXT DEFAULT 'matriz',
@@ -99,6 +102,10 @@ CREATE TABLE IF NOT EXISTS public.subjects (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
 );
+
+ALTER TABLE IF EXISTS public.subjects ADD COLUMN IF NOT EXISTS workload INTEGER;
+ALTER TABLE IF EXISTS public.subjects ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2);
+ALTER TABLE IF EXISTS public.subjects ADD COLUMN IF NOT EXISTS class_id TEXT;
 
 -- 6. Professores
 CREATE TABLE IF NOT EXISTS public.teachers (
@@ -141,12 +148,21 @@ CREATE TABLE IF NOT EXISTS public.classes (
     semester TEXT,
     year TEXT,
     academic_year TEXT,
+    start_year TEXT,
+    enabled_years TEXT[],
+    is_special BOOLEAN DEFAULT false,
+    monthly_fee NUMERIC(10,2),
     subject_id TEXT,
     subject_id_sem1 TEXT,
     subject_id_sem2 TEXT,
+    subject_id_sem1_h1 TEXT,
+    subject_id_sem1_h2 TEXT,
+    subject_id_sem2_h1 TEXT,
+    subject_id_sem2_h2 TEXT,
     subject_ids TEXT[],
     teacher_id TEXT,
     start_date TEXT,
+    end_date TEXT,
     observations TEXT,
     course TEXT,
     unit_id TEXT DEFAULT 'matriz',
@@ -154,6 +170,16 @@ CREATE TABLE IF NOT EXISTS public.classes (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
 );
+
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS start_year TEXT;
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS enabled_years TEXT[];
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS is_special BOOLEAN DEFAULT false;
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2);
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS subject_id_sem1_h1 TEXT;
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS subject_id_sem1_h2 TEXT;
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS subject_id_sem2_h1 TEXT;
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS subject_id_sem2_h2 TEXT;
+ALTER TABLE IF EXISTS public.classes ADD COLUMN IF NOT EXISTS end_date TEXT;
 
 -- 8. Alunos
 CREATE TABLE IF NOT EXISTS public.students (
@@ -457,14 +483,19 @@ CREATE TABLE IF NOT EXISTS public.calendar_events (
 -- 22. Parâmetros Acadêmicos Globais
 CREATE TABLE IF NOT EXISTS public.academic_parameters (
     id TEXT PRIMARY KEY,
-    approval_grade NUMERIC(5,2) DEFAULT 6.0,
-    recovery_grade NUMERIC(5,2) DEFAULT 4.0,
-    failure_grade NUMERIC(5,2) DEFAULT 4.0,
+    approval_grade NUMERIC(5,2) DEFAULT 7.0,
+    recovery_grade NUMERIC(5,2) DEFAULT 5.0,
+    failure_grade NUMERIC(5,2) DEFAULT 4.9,
     absence_limit_percentage NUMERIC(5,2) DEFAULT 25.0,
     notes TEXT,
     unit_id TEXT DEFAULT 'matriz',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
 );
+
+ALTER TABLE IF EXISTS public.academic_parameters ALTER COLUMN approval_grade SET DEFAULT 7.0;
+ALTER TABLE IF EXISTS public.academic_parameters ALTER COLUMN recovery_grade SET DEFAULT 5.0;
+ALTER TABLE IF EXISTS public.academic_parameters ALTER COLUMN failure_grade SET DEFAULT 4.9;
+ALTER TABLE IF EXISTS public.academic_parameters ALTER COLUMN absence_limit_percentage SET DEFAULT 25.0;
 
 -- 23. Configurações de Calendário / Sincronização Acadêmica
 CREATE TABLE IF NOT EXISTS public.academic_settings (
@@ -549,9 +580,30 @@ ALTER TABLE IF EXISTS public.archived_students ADD COLUMN IF NOT EXISTS inactiva
 ALTER TABLE IF EXISTS public.archived_students ADD COLUMN IF NOT EXISTS inactivation_reason TEXT;
 CREATE TABLE IF NOT EXISTS public.archived_teachers (LIKE public.teachers INCLUDING ALL);
 CREATE TABLE IF NOT EXISTS public.archived_classes (LIKE public.classes INCLUDING ALL);
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS start_year TEXT;
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS enabled_years TEXT[];
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS is_special BOOLEAN DEFAULT false;
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2);
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS subject_id_sem1_h1 TEXT;
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS subject_id_sem1_h2 TEXT;
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS subject_id_sem2_h1 TEXT;
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS subject_id_sem2_h2 TEXT;
+ALTER TABLE IF EXISTS public.archived_classes ADD COLUMN IF NOT EXISTS end_date TEXT;
 CREATE TABLE IF NOT EXISTS public.archived_subjects (LIKE public.subjects INCLUDING ALL);
+ALTER TABLE IF EXISTS public.archived_subjects ADD COLUMN IF NOT EXISTS workload INTEGER;
+ALTER TABLE IF EXISTS public.archived_subjects ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2);
+ALTER TABLE IF EXISTS public.archived_subjects ADD COLUMN IF NOT EXISTS class_id TEXT;
 
--- Índices estratégicos de performance
+-- Índices estratégicos e restrições UNIQUE parciais
+ALTER TABLE IF EXISTS public.students DROP CONSTRAINT IF EXISTS students_registration_number_key;
+ALTER TABLE IF EXISTS public.pix_reconciliations DROP CONSTRAINT IF EXISTS pix_reconciliations_transaction_id_key;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_students_registration_number_unique
+    ON public.students(registration_number)
+    WHERE registration_number IS NOT NULL AND btrim(registration_number) <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pix_reconciliations_transaction_id_unique
+    ON public.pix_reconciliations(transaction_id)
+    WHERE transaction_id IS NOT NULL AND btrim(transaction_id) <> '';
+
 CREATE INDEX IF NOT EXISTS idx_students_class_id ON public.students(class_id);
 CREATE INDEX IF NOT EXISTS idx_students_unit_id ON public.students(unit_id);
 CREATE INDEX IF NOT EXISTS idx_students_status ON public.students(status);
@@ -572,7 +624,7 @@ CREATE INDEX IF NOT EXISTS idx_contributions_student_id ON public.contributions(
 CREATE INDEX IF NOT EXISTS idx_contributions_ref ON public.contributions(reference_year, reference_month);
 CREATE INDEX IF NOT EXISTS idx_contributions_unit_id ON public.contributions(unit_id);
 
--- Habilitar RLS e criar políticas de acesso público para todas as 30 tabelas
+-- Habilitar RLS com acesso restrito a usuários autenticados (bloqueando escrita/leitura anônima)
 DO $$
 DECLARE
     tables text[] := ARRAY[
@@ -589,7 +641,85 @@ BEGIN
     FOREACH t IN ARRAY tables LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS "Public Access %I" ON public.%I', t, t);
-        EXECUTE format('CREATE POLICY "Public Access %I" ON public.%I FOR ALL USING (true) WITH CHECK (true)', t, t);
-        EXECUTE format('GRANT ALL ON TABLE public.%I TO anon, authenticated, service_role', t);
+        EXECUTE format('DROP POLICY IF EXISTS "Authenticated Access %I" ON public.%I', t, t);
+        EXECUTE format('CREATE POLICY "Authenticated Access %I" ON public.%I FOR ALL TO authenticated USING (true) WITH CHECK (true)', t, t);
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', t);
+        EXECUTE format('GRANT ALL ON TABLE public.%I TO authenticated, service_role', t);
     END LOOP;
 END $$;
+
+-- Leitura pública apenas para dados institucionais da tela de Login
+DROP POLICY IF EXISTS "Anon Read institution_settings" ON public.institution_settings;
+CREATE POLICY "Anon Read institution_settings" ON public.institution_settings FOR SELECT TO anon USING (true);
+GRANT SELECT ON TABLE public.institution_settings TO anon;
+
+DROP POLICY IF EXISTS "Anon Read units" ON public.units;
+CREATE POLICY "Anon Read units" ON public.units FOR SELECT TO anon USING (true);
+GRANT SELECT ON TABLE public.units TO anon;
+
+-- Bloqueia listagem anônima de email_registry; validação de primeiro acesso via RPC dedicada
+DROP POLICY IF EXISTS "Anon Read email_registry" ON public.email_registry;
+REVOKE ALL ON TABLE public.email_registry FROM anon;
+
+CREATE OR REPLACE FUNCTION public.verify_pre_registration(p_email TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_email TEXT := lower(btrim(COALESCE(p_email, '')));
+    v_is_empty BOOLEAN := false;
+    v_reg RECORD;
+    v_user RECORD;
+    v_already_active BOOLEAN := false;
+    v_has_reg BOOLEAN := false;
+    v_has_user BOOLEAN := false;
+BEGIN
+    SELECT NOT EXISTS (
+        SELECT 1 FROM public.email_registry
+        WHERE id <> 'system_units_registry' AND COALESCE(role, '') <> 'system_units'
+    ) AND NOT EXISTS (
+        SELECT 1 FROM public.users
+        WHERE COALESCE(is_pre_registered, false) = false
+    ) INTO v_is_empty;
+
+    IF v_email <> '' THEN
+        SELECT id, email, role, status, unit_id, metadata
+        INTO v_reg
+        FROM public.email_registry
+        WHERE id <> 'system_units_registry'
+          AND COALESCE(role, '') <> 'system_units'
+          AND lower(btrim(email)) = v_email
+        LIMIT 1;
+        v_has_reg := FOUND;
+
+        SELECT id, name, full_name, role, unit_id, teacher_id, is_pre_registered
+        INTO v_user
+        FROM public.users
+        WHERE lower(btrim(email)) = v_email
+        LIMIT 1;
+        v_has_user := FOUND;
+
+        IF v_has_user THEN
+            v_already_active := (COALESCE(v_user.is_pre_registered, false) = false)
+                OR (v_user.id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND v_user.is_pre_registered IS DISTINCT FROM true);
+        END IF;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'authorized', v_has_reg,
+        'is_system_empty', v_is_empty,
+        'already_active', v_already_active,
+        'has_pre_reg_user', v_has_user,
+        'pre_reg_user_id', CASE WHEN v_has_user AND NOT v_already_active THEN v_user.id ELSE NULL END,
+        'name', COALESCE(CASE WHEN v_has_user THEN COALESCE(v_user.full_name, v_user.name) ELSE NULL END, CASE WHEN v_has_reg THEN v_reg.metadata->>'name' ELSE NULL END),
+        'role', COALESCE(CASE WHEN v_has_user THEN v_user.role ELSE NULL END, CASE WHEN v_has_reg THEN v_reg.role ELSE NULL END),
+        'unit_id', COALESCE(NULLIF(btrim(CASE WHEN v_has_user THEN v_user.unit_id ELSE NULL END), ''), NULLIF(btrim(CASE WHEN v_has_reg THEN v_reg.unit_id ELSE NULL END), ''), 'all'),
+        'teacher_id', COALESCE(CASE WHEN v_has_user THEN v_user.teacher_id ELSE NULL END, CASE WHEN v_has_reg THEN v_reg.metadata->>'teacher_id' ELSE NULL END)
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.verify_pre_registration(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.verify_pre_registration(TEXT) TO anon, authenticated, service_role;

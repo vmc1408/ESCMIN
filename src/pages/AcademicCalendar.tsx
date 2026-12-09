@@ -2697,15 +2697,17 @@ export function AcademicCalendar() {
     <>
       <div className="w-full space-y-3 sm:space-y-3.5 pb-6 print:hidden">
         {/* Sticky Header Wrapper */}
-        <div className="sticky top-0 z-[40] bg-white/95 backdrop-blur-md py-2.5 sm:py-3 border-b border-slate-200/90 -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 space-y-2.5 shadow-2xs mb-2.5 sm:mb-3.5">
+        <div className="sticky top-0 z-[40] bg-[#E7EEF5]/95 backdrop-blur-md py-2.5 sm:py-3 border-b-2 border-slate-300 -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 space-y-2.5 shadow-xs mb-2.5 sm:mb-3.5">
           {/* Row 1: Identidade da Página e Hierarquia de Ações (Configurar -> Imprimir -> Criar) */}
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2.5 md:gap-4">
-            <div className="space-y-0.5 min-w-0">
-              <div className="flex items-center gap-2">
-                <Calendar className="text-teal-700 shrink-0" size={19} />
-                <h1 className="text-lg md:text-2xl font-bold text-slate-900 tracking-tight truncate">Cronograma Acadêmico</h1>
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 bg-slate-800 rounded-lg border border-slate-900 flex items-center justify-center shrink-0 shadow-xs">
+                <Calendar className="text-white" size={17} />
               </div>
-              <p className="hidden md:block text-slate-500 text-xs font-medium">Gestão de ciclos letivos, turmas e atividades escolares.</p>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight uppercase font-sans truncate">Cronograma Acadêmico</h1>
+                <p className="hidden md:block text-[9px] sm:text-[9.5px] font-semibold text-slate-600 uppercase tracking-wider">Gestão de ciclos letivos, turmas e atividades escolares.</p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-start md:justify-end">

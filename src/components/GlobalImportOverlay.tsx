@@ -89,7 +89,7 @@ export function GlobalImportOverlay() {
           </div>
 
           {status.isProcessing && status.currentStepText && (
-            <div className="flex items-center gap-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-150">
+            <div className="flex items-center gap-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
               <Loader2 className="w-3.5 h-3.5 text-blue-600 animate-spin shrink-0" />
               <span className="truncate text-[11px] font-medium">
                 {status.currentStepText}

@@ -10,9 +10,11 @@ import {
   X
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { cn, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
+import { cn, formatDateForDisplay, parseDateToDB, parseSafeDateOrNull, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, filterStudentsForClass, isStudentActive, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesSearchText, mergeClassStudentsWithHistory, formatStudentDisplayName } from '../lib/utils';
+import { getClassSchoolDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CertificateSheet, getCertificateTypeLabel, isDiplomaCertificateType } from '../components/CertificateSheet';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
@@ -75,6 +77,7 @@ interface Assessment {
   class_id: string;
   subject_id: string;
   title: string;
+  weight?: number;
 }
 
 interface Attendance {
@@ -87,7 +90,7 @@ interface Attendance {
 
 
 export function Documents() {
-  const { userAuth, isAdmin, isDirector } = useAuth();
+  const { userAuth, isAdmin, isDirector, canDelete } = useAuth();
   const { selectedUnitId, selectedUnit, activeUnits, getUnitName } = useUnits();
   
   // Tabs & Filters
@@ -110,8 +113,10 @@ export function Documents() {
   
   const [academicParams, setAcademicParams] = useState<any>({
     approval_grade: 7.0,
+    recovery_grade: 5.0,
     absence_limit_percentage: 25
   });
+  const [academicSettingsList, setAcademicSettingsList] = useState<any[]>([]);
 
   const [loading, setLoading] = useState(true);
 
@@ -162,12 +167,13 @@ export function Documents() {
   const [isIssuing, setIsIssuing] = useState(false);
   const [viewingCertificate, setViewingCertificate] = useState<Certificate | null>(null);
   const [issuingStudentData, setIssuingStudentData] = useState<any | null>(null);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<{ id: string; name: string } | null>(null);
   const [notification, setNotification] = useState<{ type: 'success' | 'error', message: string } | null>(null);
   
   const [formData, setFormData] = useState({
     student_id: '',
     type: 'conclusão' as Certificate['type'],
-    issuance_date: new Date().toISOString().split('T')[0],
+    issuance_date: getTodayLocalYYYYMMDD(),
     course: ''
   });
 
@@ -200,7 +206,7 @@ export function Documents() {
   const fetchData = React.useCallback(async () => {
     try {
       setLoading(true);
-      const [certs, studs, clss, subs, assms, grds, atts, calEvts, instSettings, academicParamsData, enrolls] = await Promise.all([
+      const [certs, studs, clss, subs, assms, grds, atts, calEvts, instSettings, academicParamsData, enrolls, acadSettings] = await Promise.all([
         fetchAll('certificates', '*', 'created_at', true),
         fetchAll('students', '*', 'name'),
         fetchAll('classes', '*', 'name'),
@@ -211,11 +217,13 @@ export function Documents() {
         fetchQuery('calendar_events', [{ field: 'type', operator: '==', value: 'class_day' }]),
         financialService.getInstitutionSettings(),
         fetchAll('academic_parameters', '*', ''),
-        fetchAll('enrollments').catch(() => [])
+        fetchAll('enrollments').catch(() => []),
+        fetchAll('academic_settings', '*', '').catch(() => [])
       ]);
       
       setStudents(studs || []);
       setEnrollments(enrolls || []);
+      setAcademicSettingsList(acadSettings || []);
       const enrichedCerts = (certs || []).map((cert: any) => {
         const student = (studs || []).find((s: any) => s.id === cert.student_id);
         return {
@@ -281,24 +289,51 @@ export function Documents() {
 
   // Run dynamic results per class
   const classObj = classes.find(c => c.id === selectedClassId);
-  const totalClassDays = calendarEvents?.length || 0;
+  const classSchoolDays = React.useMemo(() => {
+    if (!classObj) return [];
+    const unitId = getItemUnitId(classObj);
+    const { settings } = resolveAcademicSettingsForUnit(unitId, academicSettingsList);
+    const classAtts = attendanceData.filter(a => a.class_id === classObj.id);
+    return getClassSchoolDays(classObj, calendarEvents, settings, classAtts);
+  }, [classObj, calendarEvents, academicSettingsList, attendanceData]);
 
-  const calculatedClassStudents = React.useMemo(() => {
-    if (!selectedClassId) return [];
+  const totalClassDays = React.useMemo(() => {
+    if (classSchoolDays.length > 0) return classSchoolDays.length;
+    if (selectedClassId) {
+      const markedDates = new Set(
+        attendanceData.filter(a => a.class_id === selectedClassId && a.date).map(a => a.date)
+      );
+      if (markedDates.size > 0) return markedDates.size;
+    }
+    return 33;
+  }, [classSchoolDays, selectedClassId, attendanceData]);
 
-    let sIds: string[] = [];
-    if (classObj) {
-      if (Array.isArray(classObj.subject_ids)) {
-        sIds = classObj.subject_ids;
-      } else if (typeof classObj.subject_ids === 'string') {
-        try {
-          const parsed = JSON.parse(classObj.subject_ids);
-          sIds = Array.isArray(parsed) ? parsed : [parsed];
-        } catch (e) {
-          sIds = classObj.subject_ids ? [classObj.subject_ids] : [];
+  const computeWeightedSubGrade = (studentId: string, clsId: string, subId: string): number | null => {
+    const subAssessments = assessments.filter(a => a.class_id === clsId && a.subject_id === subId);
+    if (subAssessments.length === 0) return null;
+    const studGrades = dbGrades.filter(
+      g => g.student_id === studentId && g.class_id === clsId && g.subject_id === subId && g.value !== null && g.value !== undefined && g.value !== ''
+    );
+    let weightedSum = 0;
+    let totalWeight = 0;
+    let hasAny = false;
+    for (const a of subAssessments) {
+      const weight = Number(a.weight) > 0 ? Number(a.weight) : 1;
+      totalWeight += weight;
+      const rec = studGrades.find(g => g.period === a.id) || studGrades.find(g => g.period === a.title);
+      if (rec) {
+        const val = typeof rec.value === 'string' ? parseFloat(rec.value.replace(',', '.')) : Number(rec.value);
+        if (!isNaN(val)) {
+          weightedSum += val * weight;
+          hasAny = true;
         }
       }
     }
+    return hasAny && totalWeight > 0 ? weightedSum / totalWeight : null;
+  };
+
+  const calculatedClassStudents = React.useMemo(() => {
+    if (!selectedClassId) return [];
 
     const classSubjects = getClassSubjects(classObj, subjects, assessments, dbGrades, attendanceData);
 
@@ -324,12 +359,16 @@ export function Documents() {
     return enrolledStudents
       .map(student => {
         // Attendance
-        const totalDays = totalClassDays > 0 ? totalClassDays : 33;
         const studentAbsences = attendanceData.filter(a => a.student_id === student.id && a.class_id === selectedClassId && a.status === 'F').length;
         const studentPresences = attendanceData.filter(a => a.student_id === student.id && a.class_id === selectedClassId && a.status === 'P').length;
-        const presencePercentage = totalDays > 0 ? Math.max(0, Math.min(100, Math.round((studentPresences / totalDays) * 100))) : 0;
-        const maxAbsencesAllowed = Math.floor(totalDays * ((academicParams.absence_limit_percentage || 25) / 100));
-        const isAttendanceApproved = studentAbsences <= maxAbsencesAllowed;
+        const attMetrics = calculateAttendanceMetrics({
+          presences: studentPresences,
+          absences: studentAbsences,
+          subjectTotalClassDays: totalClassDays,
+          absenceLimitPercentage: academicParams.absence_limit_percentage || 25
+        });
+        const presencePercentage = Math.round(attMetrics.presencePercentage);
+        const isAttendanceApproved = attMetrics.isAttendanceApproved;
 
         // Grades
         let sumGrades = 0;
@@ -349,26 +388,7 @@ export function Documents() {
               ? parseFloat(finalGradeRecord.value.replace(',', '.')) 
               : finalGradeRecord.value;
           } else {
-            // Dynamic average
-            const subAssessments = assessments.filter(a => a.class_id === selectedClassId && a.subject_id === sub.id);
-            const subAssessmentIds = subAssessments.map(a => a.id);
-            const subAssessmentTitles = subAssessments.map(a => a.title);
-
-            const studentSubGrades = dbGrades.filter(g => 
-              g.student_id === student.id && 
-              g.class_id === selectedClassId && 
-              g.subject_id === sub.id && 
-              (subAssessmentIds.includes(g.period) || subAssessmentTitles.includes(g.period)) &&
-              g.value !== null && g.value !== undefined && g.value !== ''
-            );
-
-            if (subAssessments.length > 0 && studentSubGrades.length > 0) {
-              const sum = studentSubGrades.reduce((acc, curr) => {
-                const v = typeof curr.value === 'string' ? parseFloat(curr.value.replace(',', '.')) : curr.value;
-                return acc + (v || 0);
-              }, 0);
-              gradeValue = sum / subAssessments.length;
-            }
+            gradeValue = computeWeightedSubGrade(student.id, selectedClassId, sub.id);
           }
 
           if (gradeValue !== null) {
@@ -422,7 +442,7 @@ export function Documents() {
           issuedCerts
         };
       });
-  }, [selectedClassId, classObj, classes, students, enrollments, totalClassDays, attendanceData, dbGrades, assessments, academicParams, certificates, subjects]);
+  }, [selectedClassId, classObj, classes, scopedStudents, enrollments, totalClassDays, attendanceData, dbGrades, assessments, academicParams, certificates, subjects]);
 
   const fichaStudent = scopedStudents.find(s => s.id === selectedFichaStudentId);
 
@@ -527,8 +547,20 @@ export function Documents() {
     const studentAbsences = attendanceData.filter(a => a.student_id === fichaStudent.id && a.class_id === classId && a.status === 'F').length;
     const studentPresences = attendanceData.filter(a => a.student_id === fichaStudent.id && a.class_id === classId && a.status === 'P').length;
     
-    const totalDays = totalClassDays > 0 ? totalClassDays : 33;
-    const presencePercentage = totalDays > 0 ? Math.max(0, Math.min(100, Math.round((studentPresences / totalDays) * 100))) : 0;
+    const fichaUnitId = cls ? getItemUnitId(cls) : 'matriz';
+    const { settings: fichaSettings } = resolveAcademicSettingsForUnit(fichaUnitId, academicSettingsList);
+    const fichaSchoolDays = cls
+      ? getClassSchoolDays(cls, calendarEvents, fichaSettings, attendanceData.filter(a => a.class_id === classId))
+      : [];
+    const markedFichaDates = new Set(attendanceData.filter(a => a.class_id === classId && a.date).map(a => a.date));
+    const totalDays = fichaSchoolDays.length > 0 ? fichaSchoolDays.length : (markedFichaDates.size > 0 ? markedFichaDates.size : 33);
+    const fichaAttMetrics = calculateAttendanceMetrics({
+      presences: studentPresences,
+      absences: studentAbsences,
+      subjectTotalClassDays: totalDays,
+      absenceLimitPercentage: academicParams.absence_limit_percentage || 25
+    });
+    const presencePercentage = Math.round(fichaAttMetrics.presencePercentage);
 
     // Calculate grades per subject
     const subjectRecords = classSubjects.map(sub => {
@@ -547,25 +579,7 @@ export function Documents() {
           ? parseFloat(finalGradeRecord.value.replace(',', '.')) 
           : finalGradeRecord.value;
       } else {
-        const subAssessments = assessments.filter(a => a.class_id === classId && a.subject_id === sub.id);
-        const subAssessmentIds = subAssessments.map(a => a.id);
-        const subAssessmentTitles = subAssessments.map(a => a.title);
-
-        const studentSubGrades = dbGrades.filter(g => 
-          g.student_id === fichaStudent.id && 
-          g.class_id === classId && 
-          g.subject_id === sub.id && 
-          (subAssessmentIds.includes(g.period) || subAssessmentTitles.includes(g.period)) &&
-          g.value !== null && g.value !== undefined && g.value !== ''
-        );
-
-        if (subAssessments.length > 0 && studentSubGrades.length > 0) {
-          const sum = studentSubGrades.reduce((acc, curr) => {
-            const v = typeof curr.value === 'string' ? parseFloat(curr.value.replace(',', '.')) : curr.value;
-            return acc + (v || 0);
-          }, 0);
-          gradeValue = sum / subAssessments.length;
-        }
+        gradeValue = computeWeightedSubGrade(fichaStudent.id, classId, sub.id);
       }
 
       return {
@@ -654,7 +668,7 @@ export function Documents() {
           startYearStr = student.start_date.split('-')[0] || '';
         }
         const startYear = parseInt(startYearStr, 10);
-        const issuanceYear = new Date(formData.issuance_date).getFullYear();
+        const issuanceYear = (parseSafeDateOrNull(formData.issuance_date) ?? new Date()).getFullYear();
         if (!isNaN(startYear) && !isNaN(issuanceYear)) {
           yearsCompleted = issuanceYear - startYear;
         }
@@ -695,6 +709,7 @@ export function Documents() {
         course: formData.course,
         issuance_date: formData.issuance_date,
         verification_code: verificationCode,
+        unit_id: (student as any)?.unit_id || (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz'),
         user_id: userAuth.uid,
         created_at: new Date().toISOString()
       };
@@ -705,7 +720,7 @@ export function Documents() {
       setFormData({
         student_id: '',
         type: 'conclusão',
-        issuance_date: new Date().toISOString().split('T')[0],
+        issuance_date: getTodayLocalYYYYMMDD(),
         course: ''
       });
       
@@ -717,8 +732,18 @@ export function Documents() {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Deseja realmente cancelar e excluir o registro do documento de ${name}? Esta ação é irreversível!`)) return;
+  const handleDelete = (id: string, name: string) => {
+    if (!canDelete) {
+      showToast('error', 'Acesso restrito: seu perfil não possui permissão para excluir documentos.');
+      return;
+    }
+    setConfirmDeleteDoc({ id, name });
+  };
+
+  const executeDeleteDoc = async () => {
+    if (!canDelete || !confirmDeleteDoc) return;
+    const { id } = confirmDeleteDoc;
+    setConfirmDeleteDoc(null);
     try {
       await deleteData('certificates', id);
       showToast('success', 'Documento excluído com sucesso.');
@@ -734,7 +759,7 @@ export function Documents() {
       window.print();
     } catch (err) {
       console.error("Print failed:", err);
-      alert('Seu navegador bloqueou a impressão direta. Abra em uma aba limpa ou use Ctrl+P.');
+      showToast('error', 'Seu navegador bloqueou a impressão direta. Use Ctrl+P.');
     }
   };
 
@@ -941,7 +966,7 @@ export function Documents() {
                                       setFormData({
                                         student_id: cs.student.id,
                                         type: 'conclusão',
-                                        issuance_date: new Date().toISOString().split('T')[0],
+                                        issuance_date: getTodayLocalYYYYMMDD(),
                                         course: classObj?.name || 'Curso de Formação'
                                       });
                                       setIssuingStudentData(cs);
@@ -960,7 +985,7 @@ export function Documents() {
                                     setFormData({
                                       student_id: cs.student.id,
                                       type: 'conclusão',
-                                      issuance_date: new Date().toISOString().split('T')[0],
+                                      issuance_date: getTodayLocalYYYYMMDD(),
                                       course: classObj?.name || 'Curso de Formação'
                                     });
                                     setIssuingStudentData(cs);
@@ -1058,14 +1083,16 @@ export function Documents() {
                             >
                               <Printer size={14} />
                             </button>
-                            <button 
-                              type="button"
-                              onClick={() => handleDelete(cert.id, cert.student_name || 'Estudante')}
-                              className={cn(SYS_BTN.delete, "p-1.5 rounded-md")}
-                              title="Excluir"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {canDelete && (
+                              <button 
+                                type="button"
+                                onClick={() => handleDelete(cert.id, cert.student_name || 'Estudante')}
+                                className={cn(SYS_BTN.delete, "p-1.5 rounded-md")}
+                                title="Excluir"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -1132,7 +1159,7 @@ export function Documents() {
                     value={selectedFichaStudentId}
                     onChange={e => setSelectedFichaStudentId(e.target.value)}
                     title="Selecionar aluno para consultar ficha acadêmica, notas e frequência"
-                    className="w-full mt-2 px-3 py-2.5 bg-slate-50 border border-slate-250 rounded-lg text-xs font-bold uppercase tracking-wider focus:outline-none focus:border-slate-800 focus:bg-white"
+                    className="w-full mt-2 px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold uppercase tracking-wider focus:outline-none focus:border-slate-800 focus:bg-white"
                   >
                     <option value="">Selecione um aluno...</option>
                     {students.map((s, sIdx) => (
@@ -1146,11 +1173,11 @@ export function Documents() {
 
               {!studentFichaData ? (
                 <div className="bg-white border-2 border-dashed border-slate-200 py-16 text-center space-y-4 rounded-lg">
-                  <div className="w-14 h-14 bg-slate-50 text-slate-350 border border-slate-100 rounded-lg flex items-center justify-center mx-auto">
+                  <div className="w-14 h-14 bg-slate-50 text-slate-300 border border-slate-100 rounded-lg flex items-center justify-center mx-auto">
                     <User size={24} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-slate-450 uppercase tracking-widest">Nenhum aluno selecionado</p>
+                    <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Nenhum aluno selecionado</p>
                     <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
                       Selecione um aluno do menu acima para visualizar as notas, faltas e o histórico de certificados do aluno.
                     </p>
@@ -1166,7 +1193,7 @@ export function Documents() {
                         <span className="text-[8px] font-bold text-[#00174b] bg-amber-400 px-2 py-0.5 uppercase tracking-widest">
                           Ficha Acadêmica
                         </span>
-                        <h3 className="text-sm font-black text-slate-850 uppercase tracking-tight mt-1">
+                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight mt-1">
                           {studentFichaData.fichaStudent.name}
                         </h3>
                         <p className="text-[10.5px] font-bold text-slate-600 font-mono tracking-wider mt-0.5">
@@ -1200,17 +1227,17 @@ export function Documents() {
 
                     {/* Attendance Analysis Card */}
                     <div className="bg-white border border-slate-200 p-5 rounded-lg space-y-4 shadow-sm">
-                      <h4 className="text-[10px] font-extrabold text-slate-800 uppercase tracking-widest flex items-center gap-2 border-b border-slate-150 pb-2">
+                      <h4 className="text-[10px] font-extrabold text-slate-800 uppercase tracking-widest flex items-center gap-2 border-b border-slate-200 pb-2">
                         Controle de Frequência
                       </h4>
 
                       <div className="grid grid-cols-2 gap-3 text-center">
                         <div className="bg-slate-50 p-2.5 border border-slate-100">
-                          <p className="text-[9px] font-extrabold text-slate-450 uppercase tracking-wider">Faltas</p>
+                          <p className="text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">Faltas</p>
                           <p className="text-xl font-bold font-mono text-rose-600 mt-0.5">{studentFichaData.absences}</p>
                         </div>
                         <div className="bg-slate-50 p-2.5 border border-slate-100">
-                          <p className="text-[9px] font-extrabold text-slate-450 uppercase tracking-wider">Presenças</p>
+                          <p className="text-[9px] font-extrabold text-slate-500 uppercase tracking-wider">Presenças</p>
                           <p className="text-xl font-bold font-mono text-slate-700 mt-0.5">{studentFichaData.presences}</p>
                         </div>
                       </div>
@@ -1271,9 +1298,9 @@ export function Documents() {
                                   "text-xs font-black font-mono px-2 py-0.5 rounded-lg border",
                                   rec.grade !== null 
                                     ? rec.grade >= (academicParams.approval_grade || 7.0)
-                                      ? "text-emerald-700 bg-emerald-50 border-emerald-250" 
+                                      ? "text-emerald-700 bg-emerald-50 border-emerald-200" 
                                       : "text-rose-700 bg-rose-50 border-rose-200"
-                                    : "text-slate-400 bg-slate-50 border-slate-150"
+                                    : "text-slate-400 bg-slate-50 border-slate-200"
                                 )}>
                                   {rec.grade !== null ? rec.grade.toFixed(1).replace('.', ',') : 'N/D'}
                                 </span>
@@ -1303,7 +1330,7 @@ export function Documents() {
                             setFormData({
                               student_id: studentFichaData.fichaStudent.id,
                               type: 'conclusão',
-                              issuance_date: new Date().toISOString().split('T')[0],
+                              issuance_date: getTodayLocalYYYYMMDD(),
                               course: studentFichaData.cls?.name || 'Curso de Formação'
                             });
                             // Create dummy CS object
@@ -1346,10 +1373,10 @@ export function Documents() {
                                   )}>
                                     {getCertificateTypeLabel(doc.type)}
                                   </span>
-                                  <span className="text-xs font-bold text-slate-750 uppercase">{doc.course}</span>
+                                  <span className="text-xs font-bold text-slate-800 uppercase">{doc.course}</span>
                                 </div>
                                 <p className="text-[9.5px] font-semibold text-slate-400">
-                                  Emitido em: {new Date(doc.issuance_date + 'T00:00:00').toLocaleDateString('pt-BR')}
+                                  Emitido em: {formatDateForDisplay(doc.issuance_date)}
                                 </p>
                               </div>
 
@@ -1361,13 +1388,15 @@ export function Documents() {
                                 >
                                   <Printer size={11} /> Impressão
                                 </button>
-                                <button 
-                                  onClick={() => handleDelete(doc.id, doc.student_name || doc.student_id)}
-                                  className={cn(SYS_BTN.delete, "p-1.5")}
-                                  title="Excluir Registro"
-                                >
-                                  <Trash2 size={12} />
-                                </button>
+                                {canDelete && (
+                                  <button 
+                                    onClick={() => handleDelete(doc.id, doc.student_name || doc.student_id)}
+                                    className={cn(SYS_BTN.delete, "p-1.5")}
+                                    title="Excluir Registro"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           ))
@@ -1439,7 +1468,7 @@ export function Documents() {
                       startYearStr = currentStud.start_date.split('-')[0] || '';
                     }
                     const startYear = parseInt(startYearStr, 10);
-                    const issuanceYear = new Date(formData.issuance_date).getFullYear();
+                    const issuanceYear = (parseSafeDateOrNull(formData.issuance_date) ?? new Date()).getFullYear();
                     if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                       yearsCompleted = issuanceYear - startYear;
                     }
@@ -1461,7 +1490,7 @@ export function Documents() {
                   if (fStatus !== 'Aprovado') {
                     return (
                       <div className="bg-rose-50 border border-rose-300 p-4 rounded-lg space-y-1 text-rose-800 text-[10.5px] font-medium leading-normal">
-                        <h5 className="font-bold text-rose-805 text-xs uppercase flex items-center gap-1">
+                        <h5 className="font-bold text-rose-800 text-xs uppercase flex items-center gap-1">
                           <AlertCircle size={14} /> IMPEDIMENTO DETECTADO
                         </h5>
                         <p>Este aluno está atualmente com o status de <strong>"{fStatus}"</strong>.</p>
@@ -1473,7 +1502,7 @@ export function Documents() {
                   if (isDiplomaCertificateType(formData.type) && !diplomaRequirementsMet) {
                     return (
                       <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-1.5 text-amber-800 text-[10.5px] font-medium leading-normal">
-                        <h5 className="font-bold text-amber-805 text-xs uppercase flex items-center gap-1">
+                        <h5 className="font-bold text-amber-800 text-xs uppercase flex items-center gap-1">
                           <AlertCircle size={14} /> REPOSITÓRIO: DIPLOMA PENDENTE
                         </h5>
                         {isSpecialClass ? (
@@ -1510,7 +1539,7 @@ export function Documents() {
                         value={formData.student_id}
                         onChange={e => setFormData({...formData, student_id: e.target.value})}
                         title="Selecionar estudante para emissão do certificado ou diploma"
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-250 rounded-lg text-xs font-bold uppercase focus:outline-none focus:border-slate-800"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold uppercase focus:outline-none focus:border-slate-800"
                       >
                         <option value="">Selecione o aluno...</option>
                         {scopedStudents.map((s, sIdx) => <option key={`doc-form-st-${s.id || sIdx}-${sIdx}`} value={s.id}>{s.name} ({formatRegistrationNumber(s.registration_number)})</option>)}
@@ -1524,7 +1553,7 @@ export function Documents() {
                       {[
                         { type: 'conclusão', label: 'Conclusão', style: 'Borda Dupla' },
                         { type: 'participação', label: 'Participação', style: 'Borda Fina L-Corner' },
-                        { type: 'honra', label: 'Diploma', style: 'Borda Frame Star' }
+                        { type: 'diploma', label: 'Diploma', style: 'Borda Frame Star' }
                       ].map(item => (
                         <button
                           key={item.type}
@@ -1534,8 +1563,8 @@ export function Documents() {
                           className={cn(
                             "p-2.5 rounded-lg border text-center transition-all flex flex-col justify-center items-center gap-1",
                             formData.type === item.type 
-                              ? "bg-slate-900 border-slate-905 text-white" 
-                              : "bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-350"
+                              ? "bg-slate-900 border-slate-900 text-white" 
+                              : "bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300"
                           )}
                         >
                           <span className="text-[9.5px] font-black uppercase tracking-wider">{item.label}</span>
@@ -1554,7 +1583,7 @@ export function Documents() {
                       onChange={e => setFormData({...formData, course: e.target.value})}
                       title="Informar nome do curso ou programa acadêmico que constará no documento"
                       placeholder="Curso de Teologia"
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-250 rounded-lg text-xs font-bold uppercase focus:outline-none focus:border-slate-800"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold uppercase focus:outline-none focus:border-slate-800"
                     />
                   </div>
 
@@ -1577,7 +1606,7 @@ export function Documents() {
                         "w-full px-3 py-2 border rounded-lg text-xs font-bold uppercase focus:outline-none",
                         formData.issuance_date && !isValidDateString(formData.issuance_date)
                           ? "bg-rose-50/40 border-rose-500 focus:border-rose-600"
-                          : "bg-slate-50 border-slate-250 focus:border-slate-800"
+                          : "bg-slate-50 border-slate-300 focus:border-slate-800"
                       )}
                     />
                   </div>
@@ -1619,7 +1648,7 @@ export function Documents() {
                             startYearStr = currentStud.start_date.split('-')[0] || '';
                           }
                           const startYear = parseInt(startYearStr, 10);
-                          const issuanceYear = new Date(formData.issuance_date).getFullYear();
+                          const issuanceYear = (parseSafeDateOrNull(formData.issuance_date) ?? new Date()).getFullYear();
                           if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                             yearsCompleted = issuanceYear - startYear;
                           }
@@ -1786,6 +1815,16 @@ export function Documents() {
         </div>,
         document.body
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDeleteDoc)}
+        title="Excluir Documento"
+        message={confirmDeleteDoc ? `Deseja realmente cancelar e excluir o registro do documento de ${confirmDeleteDoc.name}? Esta ação é irreversível.` : ''}
+        confirmLabel="Excluir"
+        variant="danger"
+        onConfirm={executeDeleteDoc}
+        onCancel={() => setConfirmDeleteDoc(null)}
+      />
     </div>
   );
 }

@@ -17,7 +17,7 @@ import {
   LOCAL_STORAGE_DELETED_UNITS_KEY
 } from '../lib/unitService';
 import { financialConfigService } from './financialConfigService';
-import { normalizeRegistrationNumber } from '../lib/utils';
+import { normalizeRegistrationNumber, formatLocalYYYYMMDD } from '../lib/utils';
 
 export type BackupCategory =
   | 'Administrativo'
@@ -441,7 +441,7 @@ export async function generateBackupPackage(params: {
   const jsonString = JSON.stringify(manifest, null, 2);
   const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8' });
   const now = new Date();
-  const datePart = now.toISOString().split('T')[0];
+  const datePart = formatLocalYYYYMMDD(now);
   const timePart = `${String(now.getHours()).padStart(2, '0')}h${String(now.getMinutes()).padStart(2, '0')}`;
   const typeLabel = backupType === 'geral' ? 'completo' : 'seletivo';
   const defaultFileName = `escmin-backup-${typeLabel}-${datePart}_${timePart}.json`;

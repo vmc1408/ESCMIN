@@ -19,7 +19,7 @@ import {
   Edit2,
   Save
 } from 'lucide-react';
-import { cn, formatCurrency, safeFormat, parseSafeDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
+import { cn, formatCurrency, safeFormat, parseSafeDate, getTodayLocalYYYYMMDD, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
@@ -28,6 +28,7 @@ import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
 import { financialService } from '../services/financialService';
+import { resolveReceiptDioceseLine } from '../lib/receiptPdf';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { motion, AnimatePresence } from 'motion/react';
 import { jsPDF } from 'jspdf';
@@ -134,9 +135,9 @@ export function Receipts() {
   const [amount, setAmount] = useState('');
   const [payeeName, setPayeeName] = useState('');
   const [description, setDescription] = useState('');
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [paymentDate, setPaymentDate] = useState(getTodayLocalYYYYMMDD());
   const [signatureLabel, setSignatureLabel] = useState('');
-  const [issueDate, setIssueDate] = useState(new Date().toISOString().split('T')[0]);
+  const [issueDate, setIssueDate] = useState(getTodayLocalYYYYMMDD());
 
   // Helper to format string into PT-BR currency representation (e.g., 1.056,93)
   const formatAmountValue = (val: string) => {
@@ -199,8 +200,8 @@ export function Receipts() {
     setPayeeName('');
     setDescription('');
     setSignatureLabel('');
-    setPaymentDate(new Date().toISOString().split('T')[0]);
-    setIssueDate(new Date().toISOString().split('T')[0]);
+    setPaymentDate(getTodayLocalYYYYMMDD());
+    setIssueDate(getTodayLocalYYYYMMDD());
     setShowAddForm(true);
   };
 
@@ -211,8 +212,8 @@ export function Receipts() {
     setPayeeName('');
     setDescription('');
     setSignatureLabel('');
-    setPaymentDate(new Date().toISOString().split('T')[0]);
-    setIssueDate(new Date().toISOString().split('T')[0]);
+    setPaymentDate(getTodayLocalYYYYMMDD());
+    setIssueDate(getTodayLocalYYYYMMDD());
   };
 
   // Print/Preview State
@@ -425,8 +426,8 @@ export function Receipts() {
       setPayeeName('');
       setDescription('');
       setSignatureLabel('');
-      setPaymentDate(new Date().toISOString().split('T')[0]);
-      setIssueDate(new Date().toISOString().split('T')[0]);
+      setPaymentDate(getTodayLocalYYYYMMDD());
+      setIssueDate(getTodayLocalYYYYMMDD());
       
       await fetchInitialData();
 
@@ -467,18 +468,21 @@ export function Receipts() {
     }
 
     try {
+      const normalizedPin = String(enteredPin || '').trim();
       let isPinValid = false;
 
-      // 1. Check logged-in user PIN
-      if (profile?.pin && enteredPin === profile.pin) {
-        isPinValid = true;
-      } else if (enteredPin === '0000') {
+      // 1. Verifica PIN pessoal do usuário logado (se ativo e autorizado a excluir)
+      const isProfileActive = !profile?.status || !['inactive', 'inativo', 'blocked', 'bloqueado'].includes(String(profile.status).toLowerCase());
+      if (profile?.pin && String(profile.pin).trim() === normalizedPin && isProfileActive && canDelete) {
         isPinValid = true;
       } else {
-        // 2. Fetch administrator users and check if the entered PIN matches any admin
-        const adminUsers = await fetchQuery('users', [{ field: 'role', operator: '==', value: 'admin' }]);
+        // 2. Verifica PIN pessoal de algum Administrador ou Diretor ativo
+        const adminUsers = await fetchQuery('users', [{ field: 'role', operator: 'in', value: ['admin', 'diretor'] }]);
         if (adminUsers && adminUsers.length > 0) {
-          isPinValid = adminUsers.some((admin: any) => admin.pin && admin.pin === enteredPin);
+          isPinValid = adminUsers.some((u: any) => {
+            const isActiveUser = !u.status || !['inactive', 'inativo', 'blocked', 'bloqueado'].includes(String(u.status).toLowerCase());
+            return isActiveUser && u.pin && String(u.pin).trim() === normalizedPin;
+          });
         }
       }
 
@@ -532,7 +536,7 @@ export function Receipts() {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10);
       doc.setTextColor(71, 85, 105); // slate-600
-      doc.text('MITRA DIOCESANA DE GUARULHOS', 105, yOffset + 20, { align: 'center' });
+      doc.text(resolveReceiptDioceseLine(institution), 105, yOffset + 20, { align: 'center' });
 
       doc.setFontSize(13);
       doc.setTextColor(15, 23, 42); // slate-900
@@ -732,7 +736,7 @@ export function Receipts() {
       )}
 
       {/* Main Controls */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-slate-900 text-white p-4 rounded-[2rem] border border-slate-800 shadow-xl">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 bg-slate-900 text-white p-4 rounded-2xl border border-slate-800 shadow-xl">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
           <input 
@@ -759,7 +763,7 @@ export function Receipts() {
         
         {/* Receipt List */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="bg-white border border-slate-200 rounded-[2rem] shadow-sm overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
               <h3 className="text-sm font-black text-[#00174b] uppercase tracking-wider">Recibos Emitidos</h3>
               <span className="px-3 py-1 bg-slate-100 text-slate-600 rounded-full text-[10px] font-black uppercase">{filteredReceipts.length} recibos</span>
@@ -844,7 +848,7 @@ export function Receipts() {
 
         {/* Live / Printable Receipt Preview */}
         <div className="lg:col-span-5">
-          <div className="bg-white border border-slate-200 rounded-[2rem] shadow-sm p-6 sticky top-6 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sticky top-6 space-y-4">
             <h3 className="text-sm font-black text-[#00174b] uppercase tracking-wider">Visualização do Recibo</h3>
             
             {selectedReceipt ? (
@@ -865,7 +869,7 @@ export function Receipts() {
                       />
                     </div>
                     <div className="flex-1 text-center">
-                      <p className="text-[10px] font-black tracking-widest text-slate-600 uppercase">MITRA DIOCESANA DE GUARULHOS</p>
+                      <p className="text-[10px] font-black tracking-widest text-slate-600 uppercase">{resolveReceiptDioceseLine(institution)}</p>
                       <h4 className="text-xs font-bold uppercase leading-tight">{institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}</h4>
                       {institution?.subtitle && <p className="text-[9px] font-medium text-slate-500 uppercase leading-none mt-0.5">{institution.subtitle}</p>}
                       {institution?.address && <p className="text-[8px] text-slate-400 mt-1 leading-none">{institution.address}</p>}
@@ -927,7 +931,7 @@ export function Receipts() {
                 </div>
               </div>
             ) : (
-              <div className="p-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-[1.5rem]">
+              <div className="p-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">
                 <FileText className="mx-auto mb-2 opacity-20" size={36} />
                 <p className="text-[11px] font-black uppercase tracking-wider">Selecione um recibo para visualizar o extrato.</p>
               </div>
@@ -987,7 +991,7 @@ export function Receipts() {
                   </div>
                   <div className="flex-1 text-center">
                     <p className="text-[8.5pt] font-bold tracking-widest text-slate-600 uppercase leading-tight">
-                      MITRA DIOCESANA DE GUARULHOS
+                      {resolveReceiptDioceseLine(institution)}
                     </p>
                     <h4 className="text-[11.5pt] font-bold uppercase leading-tight text-slate-900 mt-0.5">
                       {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
@@ -1067,7 +1071,7 @@ export function Receipts() {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white border border-slate-200 rounded-[2.5rem] shadow-2xl max-w-4xl w-full overflow-hidden flex flex-col my-8"
+              className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-4xl w-full overflow-hidden flex flex-col my-8"
             >
               {/* Header */}
               <div className="p-6 bg-slate-900 text-white flex justify-between items-center">
@@ -1343,7 +1347,7 @@ export function Receipts() {
                           <div className="w-8 h-8 shrink-0" />
                         )}
                         <div className="flex-1 text-center">
-                          <p className="text-[8px] font-black tracking-widest text-slate-500 uppercase">MITRA DIOCESANA DE GUARULHOS</p>
+                          <p className="text-[8px] font-black tracking-widest text-slate-500 uppercase">{resolveReceiptDioceseLine(institution)}</p>
                           <h4 className="text-[10px] font-bold uppercase leading-tight">{institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}</h4>
                           {institution?.subtitle && <p className="text-[8px] font-medium text-slate-400 uppercase leading-none mt-0.5">{institution.subtitle}</p>}
                         </div>
@@ -1403,7 +1407,7 @@ export function Receipts() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white border border-slate-200 rounded-[2rem] shadow-2xl max-w-sm w-full p-6 space-y-4"
+              className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4"
             >
               <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto">
                 <AlertCircle size={24} />
@@ -1463,7 +1467,7 @@ export function Receipts() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white border border-slate-100 rounded-[2rem] shadow-2xl max-w-md w-full p-6 space-y-5"
+              className="bg-white border border-slate-100 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-5"
             >
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">

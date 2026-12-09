@@ -22,7 +22,8 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { fetchAll, saveData } from '../lib/database';
 import { motion, AnimatePresence } from 'motion/react';
 import { PageHeader } from '../components/PageHeader';
-import { cn } from '../lib/utils';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { cn, parseSafeDateOrNull } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 
 // Definitions for scan items
@@ -63,6 +64,7 @@ export function ArchivePage() {
   const [notification, setNotification] = useState<{type: 'success' | 'err' | 'info', message: string} | null>(null);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [loadingTestMigration, setLoadingTestMigration] = useState(false);
+  const [showTestMigrationConfirm, setShowTestMigrationConfirm] = useState(false);
 
   useEffect(() => {
     if (!notification) return;
@@ -117,12 +119,12 @@ export function ArchivePage() {
   };
 
   // Special test function to move ONLY empty inactive records without financial/academic history to the archive.
-  const handleRunTestMigration = async () => {
-    const confirmMove = window.confirm(
-      "Atenção: Esta ação irá transferir para o Arquivo Morto apenas Alunos, Professores e Turmas 'Inativo' que NÃO possuam histórico financeiro ou acadêmico (pagamentos, recibos, chamadas, notas ou avaliações). Registros com histórico permanecerão preservados como 'Inativo' para futuras consultas. Deseja prosseguir?"
-    );
-    if (!confirmMove) return;
+  const handleRunTestMigration = () => {
+    setShowTestMigrationConfirm(true);
+  };
 
+  const executeTestMigration = async () => {
+    setShowTestMigrationConfirm(false);
     setLoadingTestMigration(true);
     let migratedStudents = 0;
     let migratedTeachers = 0;
@@ -260,34 +262,39 @@ export function ArchivePage() {
     if (!isSupabaseConfigured) return;
     try {
       // Students count queries bypassing any 1000 records API limit
-      const { count: studentsTotal } = await supabase.from('students').select('*', { count: 'exact', head: true });
-      const { count: studentsInactive } = await supabase.from('students').select('*', { count: 'exact', head: true }).eq('status', 'Inativo');
-      const { count: studentArchived } = await supabase.from('archived_students').select('*', { count: 'exact', head: true });
-      const studentsActive = (studentsTotal || 0) - (studentsInactive || 0);
-
-      // Teachers count queries
-      const { count: teachersTotal } = await supabase.from('teachers').select('*', { count: 'exact', head: true });
-      const { count: teachersInactive } = await supabase.from('teachers').select('*', { count: 'exact', head: true }).eq('status', 'Inativo');
-      const { count: teacherArchived } = await supabase.from('archived_teachers').select('*', { count: 'exact', head: true });
-      const teachersActive = (teachersTotal || 0) - (teachersInactive || 0);
-
-      // Subjects count queries
-      const { count: subjectsTotal } = await supabase.from('subjects').select('*', { count: 'exact', head: true });
-      const { count: subjectsInactive } = await supabase.from('subjects').select('*', { count: 'exact', head: true }).eq('status', 'Inativo');
-      const { count: subjectArchived } = await supabase.from('archived_subjects').select('*', { count: 'exact', head: true });
-      const subjectsActive = (subjectsTotal || 0) - (subjectsInactive || 0);
-
-      // Classes count queries
-      const { count: classesTotal } = await supabase.from('classes').select('*', { count: 'exact', head: true });
-      const { count: classesInactive } = await supabase.from('classes').select('*', { count: 'exact', head: true }).eq('status', 'Inativo');
-      const { count: classArchived } = await supabase.from('archived_classes').select('*', { count: 'exact', head: true });
-      const classesActive = (classesTotal || 0) - (classesInactive || 0);
+      const [
+        { count: studentsActive },
+        { count: studentsInactive },
+        { count: studentArchived },
+        { count: teachersActive },
+        { count: teachersInactive },
+        { count: teacherArchived },
+        { count: subjectsActive },
+        { count: subjectsInactive },
+        { count: subjectArchived },
+        { count: classesActive },
+        { count: classesInactive },
+        { count: classArchived }
+      ] = await Promise.all([
+        supabase.from('students').select('*', { count: 'exact', head: true }).or('status.eq.Ativo,status.is.null'),
+        supabase.from('students').select('*', { count: 'exact', head: true }).eq('status', 'Inativo'),
+        supabase.from('archived_students').select('*', { count: 'exact', head: true }),
+        supabase.from('teachers').select('*', { count: 'exact', head: true }).or('status.eq.Ativo,status.is.null'),
+        supabase.from('teachers').select('*', { count: 'exact', head: true }).eq('status', 'Inativo'),
+        supabase.from('archived_teachers').select('*', { count: 'exact', head: true }),
+        supabase.from('subjects').select('*', { count: 'exact', head: true }).or('status.eq.Ativo,status.is.null'),
+        supabase.from('subjects').select('*', { count: 'exact', head: true }).eq('status', 'Inativo'),
+        supabase.from('archived_subjects').select('*', { count: 'exact', head: true }),
+        supabase.from('classes').select('*', { count: 'exact', head: true }).or('status.eq.Ativo,status.is.null'),
+        supabase.from('classes').select('*', { count: 'exact', head: true }).eq('status', 'Inativo'),
+        supabase.from('archived_classes').select('*', { count: 'exact', head: true })
+      ]);
 
       setPrimaryStats({
-        students: { active: studentsActive, inactive: studentsInactive || 0, archived: studentArchived || 0 },
-        teachers: { active: teachersActive, inactive: teachersInactive || 0, archived: teacherArchived || 0 },
-        subjects: { active: subjectsActive, inactive: subjectsInactive || 0, archived: subjectArchived || 0 },
-        classes: { active: classesActive, inactive: classesInactive || 0, archived: classArchived || 0 }
+        students: { active: studentsActive || 0, inactive: studentsInactive || 0, archived: studentArchived || 0 },
+        teachers: { active: teachersActive || 0, inactive: teachersInactive || 0, archived: teacherArchived || 0 },
+        subjects: { active: subjectsActive || 0, inactive: subjectsInactive || 0, archived: subjectArchived || 0 },
+        classes: { active: classesActive || 0, inactive: classesInactive || 0, archived: classArchived || 0 }
       });
     } catch (e) {
       console.error('Error fetching archive stats:', e);
@@ -321,7 +328,7 @@ export function ArchivePage() {
       // A. Fetch related interactive files to establish actual "last interaction" - paginated to verify all entries completely database-wide
       const [
         studentsList, teachersList, subjectsList, classesList,
-        attendances, grades, contributions
+        attendances, grades, contributions, certificatesList, receiptsList, pixList, enrollments
       ] = await Promise.all([
         fetchAllFromTable('students', '*'),
         fetchAllFromTable('teachers', '*'),
@@ -329,11 +336,25 @@ export function ArchivePage() {
         fetchAllFromTable('classes', '*'),
         fetchAllFromTable('attendances', 'student_id, date, created_at'),
         fetchAllFromTable('grades', 'student_id, created_at'),
-        fetchAllFromTable('contributions', 'student_id, payment_date')
+        fetchAllFromTable('contributions', 'student_id, payment_date'),
+        fetchAllFromTable('certificates', 'student_id, issuance_date, created_at'),
+        fetchAllFromTable('receipts', 'student_id, date, created_at'),
+        fetchAllFromTable('pix_reconciliations', 'matched_student_id, payment_date, created_at'),
+        fetchAllFromTable('enrollments', 'student_id, class_id, status, enrollment_date, updated_at, created_at')
       ]);
 
       // Create maps for fast lookups
       const studentInteractionMap: Record<string, Date> = {};
+      const registerStudentInteraction = (studentId?: string | null, ...dates: any[]) => {
+        if (!studentId) return;
+        for (const rawDate of dates) {
+          if (!rawDate) continue;
+          const d = parseSafeDateOrNull(rawDate);
+          if (d && (!studentInteractionMap[studentId] || d > studentInteractionMap[studentId])) {
+            studentInteractionMap[studentId] = d;
+          }
+        }
+      };
 
       // Fill in based on core tables
       studentsList.forEach(s => {
@@ -341,29 +362,13 @@ export function ArchivePage() {
       });
 
       // Update maps based on sub-tables
-      attendances.forEach(att => {
-        if (!att.student_id) return;
-        const sDate = att.date ? new Date(att.date) : (att.created_at ? new Date(att.created_at) : null);
-        if (sDate && (!studentInteractionMap[att.student_id] || sDate > studentInteractionMap[att.student_id])) {
-          studentInteractionMap[att.student_id] = sDate;
-        }
-      });
-
-      grades.forEach(g => {
-        if (!g.student_id) return;
-        const gDate = g.created_at ? new Date(g.created_at) : null;
-        if (gDate && (!studentInteractionMap[g.student_id] || gDate > studentInteractionMap[g.student_id])) {
-          studentInteractionMap[g.student_id] = gDate;
-        }
-      });
-
-      contributions.forEach(c => {
-        if (!c.student_id) return;
-        const cDate = c.payment_date ? new Date(c.payment_date) : null;
-        if (cDate && (!studentInteractionMap[c.student_id] || cDate > studentInteractionMap[c.student_id])) {
-          studentInteractionMap[c.student_id] = cDate;
-        }
-      });
+      attendances.forEach(att => registerStudentInteraction(att.student_id, att.date, att.created_at));
+      grades.forEach(g => registerStudentInteraction(g.student_id, g.created_at));
+      contributions.forEach(c => registerStudentInteraction(c.student_id, c.payment_date));
+      certificatesList.forEach(cert => registerStudentInteraction(cert.student_id, cert.issuance_date, cert.created_at));
+      receiptsList.forEach(rec => registerStudentInteraction(rec.student_id, rec.date, rec.created_at));
+      pixList.forEach(px => registerStudentInteraction(px.matched_student_id, px.payment_date, px.created_at));
+      enrollments.forEach(enr => registerStudentInteraction(enr.student_id, enr.enrollment_date, enr.updated_at, enr.created_at));
 
       const list: ScanCandidate[] = [];
 
@@ -383,7 +388,7 @@ export function ArchivePage() {
             lastInteractionLabel: lastDate.getTime() === 0 ? 'Sem registros' : lastDate.toLocaleDateString('pt-BR'),
             recommendedAction: 'inactivate',
             originalRecord: student,
-            reason: 'Inativo por ausência de interação nos últimos 12 meses.'
+            reason: 'Sem interação registrada nos últimos 12 meses.'
           });
         } else if (status === 'Inativo' && lastDate < twoYearsAgo) {
           list.push({
@@ -396,7 +401,7 @@ export function ArchivePage() {
             lastInteractionLabel: lastDate.getTime() === 0 ? 'Sem registros' : lastDate.toLocaleDateString('pt-BR'),
             recommendedAction: 'archive',
             originalRecord: student,
-            reason: 'Inativo há mais de 1 ano sem re-interação (Arquivo Morto).'
+            reason: 'Inativo há mais de 2 anos sem re-interação (Arquivo Morto).'
           });
         }
       });
@@ -430,7 +435,7 @@ export function ArchivePage() {
             lastInteractionLabel: lastDate.getTime() === 0 ? 'Sem registros' : lastDate.toLocaleDateString('pt-BR'),
             recommendedAction: 'archive',
             originalRecord: teacher,
-            reason: 'Professor inativo sem movimentação recente por mais de 1 ano.'
+            reason: 'Professor inativo sem movimentação recente por mais de 2 anos.'
           });
         }
       });
@@ -464,30 +469,30 @@ export function ArchivePage() {
             lastInteractionLabel: lastDate.getTime() === 0 ? 'Sem registros' : lastDate.toLocaleDateString('pt-BR'),
             recommendedAction: 'archive',
             originalRecord: subj,
-            reason: 'Disciplina inativada sem novas atualizações há mais de 1 ano.'
+            reason: 'Disciplina inativada sem novas atualizações há mais de 2 anos.'
           });
         }
       });
 
-      // 4. Process Turmas (Classes)
-      // Grab enrollment map of student count
-      const activeEnrollments = attendances.length > 0; // standard indicator, but let's query the actual active enrollments if any
-      // Let's call the enrollments table - paginated helper to avoid 1000 records limit
-      const enrollments = await fetchAllFromTable('enrollments', 'class_id, status');
-      
-      const classEnrollmentCount: Record<string, number> = {};
+      // 4. Process Turmas (Classes) — consider both active enrollments and active students linked directly via class_id
+      const classActiveStudentSets: Record<string, Set<string>> = {};
       classesList.forEach(c => {
-        classEnrollmentCount[c.id] = 0;
+        classActiveStudentSets[c.id] = new Set();
       });
       enrollments?.forEach(enr => {
-        if (enr.status === 'Ativo' && classEnrollmentCount[enr.class_id] !== undefined) {
-          classEnrollmentCount[enr.class_id]++;
+        if ((!enr.status || enr.status === 'Ativo') && enr.class_id && enr.student_id && classActiveStudentSets[enr.class_id]) {
+          classActiveStudentSets[enr.class_id].add(String(enr.student_id));
+        }
+      });
+      studentsList.forEach(st => {
+        if ((!st.status || st.status === 'Ativo') && st.class_id && classActiveStudentSets[st.class_id]) {
+          classActiveStudentSets[st.class_id].add(String(st.id));
         }
       });
 
       classesList.forEach(c => {
-        const createDate = c.start_date ? new Date(c.start_date) : (c.created_at ? new Date(c.created_at) : new Date(0));
-        const activeStudents = classEnrollmentCount[c.id] || 0;
+        const createDate = (c.start_date ? parseSafeDateOrNull(c.start_date) : null) || (c.created_at ? new Date(c.created_at) : null) || new Date(0);
+        const activeStudents = classActiveStudentSets[c.id]?.size || 0;
         const status = c.status || 'Ativo';
 
         if (status === 'Ativo' && createDate < fourYearsAgo && activeStudents === 0) {
@@ -1086,7 +1091,7 @@ export function ArchivePage() {
                                       title="Selecionar este registro para ação em lote"
                                       checked={isSelected}
                                       onChange={() => handleToggleSelect(candidate.id)}
-                                      className="h-3.5 w-3.5 text-indigo-600 focus:ring-indigo-500 border-slate-350 cursor-pointer"
+                                      className="h-3.5 w-3.5 text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer"
                                     />
                                   </td>
                                   <td className="px-6 py-3.5 whitespace-nowrap text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
@@ -1098,7 +1103,7 @@ export function ArchivePage() {
                                   </td>
                                   <td className="px-6 py-3.5 whitespace-nowrap">
                                     <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-wider border ${
-                                      candidate.currentStatus === 'Ativo' ? 'bg-emerald-50 text-emerald-800 border-emerald-250' : 'bg-red-50 text-red-800 border-red-250'
+                                      candidate.currentStatus === 'Ativo' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-800 border-red-200'
                                     }`}>
                                       {candidate.currentStatus}
                                     </span>
@@ -1268,6 +1273,16 @@ export function ArchivePage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ConfirmDialog
+        isOpen={showTestMigrationConfirm}
+        title="Arquivar Registros Inativos Sem Histórico"
+        message="Atenção: Esta ação irá transferir para o Arquivo Morto apenas Alunos, Professores e Turmas 'Inativo' que NÃO possuam histórico financeiro ou acadêmico (pagamentos, recibos, chamadas, notas ou avaliações). Registros com histórico permanecerão preservados como 'Inativo' para futuras consultas. Deseja prosseguir?"
+        confirmLabel="Arquivar Agora"
+        variant="warning"
+        onConfirm={executeTestMigration}
+        onCancel={() => setShowTestMigrationConfirm(false)}
+      />
     </div>
   );
 }

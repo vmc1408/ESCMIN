@@ -165,7 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const finalProfile: UserProfile = {
         ...rawData,
-        role: resolvedRole || rawData?.role || 'secretario',
+        role: resolvedRole || rawData?.role || 'assistente',
         teacher_id: resolvedTeacherId ?? rawData?.teacher_id,
         unit_id: resolvedUnit || 'all'
       };
@@ -227,12 +227,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (retryData) {
           await resolveAndApplyProfile(retryData);
         } else {
-          const defaultRole = (resolvedEmail && (resolvedEmail.includes('admin') || resolvedEmail.includes('master') || resolvedEmail.includes('diret') || resolvedEmail.includes('vmcjobnow'))) ? 'admin' : 'secretario';
+          // Nunca inferir cargo administrativo por substring de e-mail; consulta email_registry via resolveAndApplyProfile e adota menor privilégio como fallback
           const fallbackProfile: UserProfile = {
             id: targetUid,
             name: authUserOverride?.user_metadata?.full_name || userRef.current?.displayName || resolvedEmail?.split('@')[0] || 'Usuário',
             email: resolvedEmail || '',
-            role: defaultRole as any,
+            role: undefined as any,
             status: 'active',
             created_at: new Date().toISOString()
           };
@@ -249,7 +249,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           id: targetUid,
           name: authUserOverride?.user_metadata?.full_name || userRef.current?.displayName || resolvedEmail.split('@')[0] || 'Usuário',
           email: resolvedEmail,
-          role: 'admin',
+          role: undefined as any,
           status: 'active',
           created_at: new Date().toISOString()
         };
@@ -476,8 +476,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const unlock = useCallback((pin: string): boolean => {
-    const validPin = profile?.pin || '1234';
-    if (pin !== validPin && pin !== '0000') {
+    const storedPin = profile?.pin ? String(profile.pin).trim() : '';
+    if (!storedPin) {
+      return false;
+    }
+    if (String(pin || '').trim() !== storedPin) {
       return false;
     }
     setIsLocked(false);
@@ -490,9 +493,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [profile, inactivityTimeout]);
 
   const lock = useCallback(() => {
+    const hasPersonalPin = Boolean(profile?.pin && String(profile.pin).trim().length >= 4);
+    if (!hasPersonalPin) return;
     setIsLocked(true);
     localStorage.setItem('app_locked', 'true');
-  }, []);
+  }, [profile?.pin]);
 
   const extendSession = useCallback(() => {
     const now = Date.now();
@@ -632,8 +637,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setShowInactivityWarning(false);
       }
 
-      // 3. Bloqueio automático de tela por inatividade (PIN / Segurança)
-      if (isLockEnabled && !isLocked) {
+      // 3. Bloqueio automático de tela por inatividade (somente se o usuário possuir PIN pessoal cadastrado)
+      const hasPersonalPin = Boolean(profile?.pin && String(profile.pin).trim().length >= 4);
+      if (isLockEnabled && hasPersonalPin && !isLocked) {
         if (elapsed >= lockTimeout) {
           setIsLocked(true);
           localStorage.setItem('app_locked', 'true');
@@ -655,7 +661,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             logout('inactivity');
             return;
           }
-          if (isLockEnabled && !isLocked && elapsed >= lockTimeout) {
+          const hasPersonalPin = Boolean(profile?.pin && String(profile.pin).trim().length >= 4);
+          if (isLockEnabled && hasPersonalPin && !isLocked && elapsed >= lockTimeout) {
             console.warn('[AuthContext] Retomada após tempo limite de bloqueio. Ativando tela de bloqueio...');
             setIsLocked(true);
             localStorage.setItem('app_locked', 'true');
@@ -782,11 +789,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // 2. Módulos de controle administrativo supremo (Restritos EXCLUSIVAMENTE ao Admin)
     const adminOnlyModules = [
       '/import', 
-      '/users', 
       '/archive'
     ];
     if (adminOnlyModules.some(module => cleanPath.startsWith(module))) {
       return false;
+    }
+
+    // 3. Gestão de Usuários: acessível a Admin e Diretoria (gerenciamento restrito em Users.tsx)
+    if (cleanPath.startsWith('/users')) {
+      return profile.role === 'diretor';
     }
 
     // 4. Módulos estratégicos, guias, relatórios consolidados e configurações do sistema

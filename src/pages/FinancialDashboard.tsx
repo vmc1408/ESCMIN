@@ -56,7 +56,7 @@ import {
 
 import { fetchAll } from '../lib/database';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { cn, formatCurrency } from '../lib/utils';
+import { cn, formatCurrency, parseSafeDateOrNull } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { Student, Class, Contribution } from '../types';
 import { useUnits } from '../contexts/UnitContext';
@@ -377,10 +377,25 @@ export function FinancialDashboard() {
     loadData();
   }, []);
 
-  // Escopo de alunos e turmas pela unidade ativa
+  const studentUnitMap = useMemo(() => {
+    const map = new Map<string, string>();
+    students.forEach(s => {
+      const direct = (s as any).unit_id;
+      if (direct && direct !== 'all' && direct !== 'todas') {
+        map.set(s.id, getItemUnitId(s));
+      } else {
+        const clsId = s.class_id || (s as any).current_class_id;
+        const cls = classes.find(c => c.id === clsId);
+        map.set(s.id, cls ? getItemUnitId(cls) : getItemUnitId(s));
+      }
+    });
+    return map;
+  }, [students, classes]);
+
+  // Escopo de alunos e turmas pela unidade ativa (com fallback para a unidade da turma)
   const scopedStudents = useMemo(() => {
-    return filterByActiveUnit(students, s => getItemUnitId(s));
-  }, [students, filterByActiveUnit]);
+    return filterByActiveUnit(students, s => studentUnitMap.get(s.id) || getItemUnitId(s));
+  }, [students, studentUnitMap, filterByActiveUnit]);
 
   const scopedClasses = useMemo(() => {
     return filterByActiveUnit(classes, c => getItemUnitId(c));
@@ -457,8 +472,8 @@ export function FinancialDashboard() {
         if (c.student_id !== student.id) return false;
         let y = Number(c.reference_year);
         if (!y && c.payment_date) {
-          const d = new Date(c.payment_date);
-          if (!isNaN(d.getTime())) y = d.getFullYear();
+          const d = parseSafeDateOrNull(c.payment_date);
+          if (d) y = d.getFullYear();
         }
         return y === targetYear;
       });
@@ -482,13 +497,16 @@ export function FinancialDashboard() {
       };
     });
 
-    // Contribuições no escopo da unidade e turma
+    // Contribuições no escopo da unidade e turma (com fallback para a unidade do aluno quando unit_id não estiver preenchido na contribuição)
     const relevantContributions = contributions.filter(c => {
-      if (selectedUnitId !== 'all' && !isItemInUnit(getItemUnitId(c), selectedUnitId, units)) return false;
+      if (selectedUnitId !== 'all') {
+        const contribUnit = (c as any).unit_id ? getItemUnitId(c) : (studentUnitMap.get(c.student_id) || getItemUnitId(c));
+        if (!isItemInUnit(contribUnit, selectedUnitId, units)) return false;
+      }
       let y = Number(c.reference_year);
       if (!y && c.payment_date) {
-        const d = new Date(c.payment_date);
-        if (!isNaN(d.getTime())) y = d.getFullYear();
+        const d = parseSafeDateOrNull(c.payment_date);
+        if (d) y = d.getFullYear();
       }
       if (y !== targetYear) return false;
 
@@ -530,8 +548,8 @@ export function FinancialDashboard() {
         let m = Number(c.reference_month);
         if (m === undefined || isNaN(m)) {
           if (c.payment_date) {
-            const d = new Date(c.payment_date);
-            if (!isNaN(d.getTime())) m = d.getMonth() + 1;
+            const d = parseSafeDateOrNull(c.payment_date);
+            if (d) m = d.getMonth() + 1;
           }
         }
         if (monthNum === 1) {
@@ -758,8 +776,8 @@ export function FinancialDashboard() {
       let m = Number(c.reference_month);
       if (m === undefined || isNaN(m)) {
         if (c.payment_date) {
-          const d = new Date(c.payment_date);
-          if (!isNaN(d.getTime())) m = d.getMonth() + 1;
+          const d = parseSafeDateOrNull(c.payment_date);
+          if (d) m = d.getMonth() + 1;
         }
       }
       const matchesMonth = targetMonthNum === 1 ? (m === 1 || m === 0) : m === targetMonthNum;

@@ -14,7 +14,7 @@ import {
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, fetchQuery, saveData as saveRecord, deleteData as deleteRecord } from '../lib/database';
 import { AcademicParameters, Assessment, Class, Subject, Teacher } from '../types';
-import { cn, formatSubjectDisplayName, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
+import { cn, formatSubjectDisplayName, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, parseSafeDateOrNull } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { getAvailablePeriodsForSubject } from '../lib/academicUtils';
 import { useAuth } from '../contexts/AuthContext';
@@ -41,8 +41,8 @@ const formatDateBR = (dateStr?: string): string => {
   if (parts.length === 3 && parts[0].length === 4) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
-  const parsed = new Date(dateStr);
-  return Number.isNaN(parsed.getTime()) ? '---' : parsed.toLocaleDateString('pt-BR');
+  const parsed = parseSafeDateOrNull(dateStr);
+  return !parsed ? '---' : parsed.toLocaleDateString('pt-BR');
 };
 
 export const Assessments: React.FC = () => {

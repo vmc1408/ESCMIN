@@ -95,7 +95,10 @@ export const PinLock: React.FC = () => {
           </div>
           <h2 className="text-white text-xl font-bold mb-1">Sistema Bloqueado</h2>
           <p className="text-slate-400 text-sm text-center">
-            Olá, <span className="text-amber-400 font-medium">{profile?.name || 'Usuário'}</span>. Digite seu PIN para acessar{profile?.pin ? '.' : ' (PIN padrão: 1234).'}
+            Olá, <span className="text-amber-400 font-medium">{profile?.name || 'Usuário'}</span>.{' '}
+            {profile?.pin
+              ? 'Digite seu PIN pessoal para acessar.'
+              : 'Nenhum PIN pessoal configurado — clique em "Sair da conta" para entrar novamente.'}
           </p>
         </div>
 

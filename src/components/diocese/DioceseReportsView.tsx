@@ -342,7 +342,7 @@ export function DioceseReportsView({
               ) : null}
               <div>
                 <h2 className="text-base sm:text-lg font-black uppercase tracking-wider text-slate-900 leading-tight">
-                  {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+                  {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
                 </h2>
                 <p className="text-xs sm:text-sm font-bold text-slate-600 uppercase tracking-widest">
                   DIOCESE DE GUARULHOS
@@ -788,7 +788,7 @@ export function DioceseReportsView({
           <div className="mt-10 pt-4 border-t-2 border-slate-300 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-500">
             <div>
               <p className="font-bold text-slate-800 uppercase">
-                {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIO'} • DIOCESE DE GUARULHOS
+                {institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIOS'} • DIOCESE DE GUARULHOS
               </p>
               <p className="text-[11px]">Documento oficial para consulta e fins administrativos</p>
             </div>

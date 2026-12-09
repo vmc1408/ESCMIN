@@ -91,7 +91,7 @@ import {
 import { fetchCount, fetchAll, fetchById, saveBatch, saveData, fetchQuery } from '../lib/database';
 import { supabase, isDbConnected, isSupabaseConfigured, lastLatency, testConnection } from '../lib/supabase';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, formatCurrency, filterStudentsForClass, isStudentActive, isEnrollmentActive } from '../lib/utils';
+import { cn, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, formatCurrency, filterStudentsForClass, isStudentActive, isEnrollmentActive, parseSafeDateOrNull } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { HabilitationModal } from '../components/HabilitationModal';
 import { Student, Class, Subject, Teacher, Contribution } from '../types';
@@ -199,10 +199,25 @@ export function Dashboard() {
     return getTeacherScope(profile, teachers, subjects, classes, undefined, selectedUnitId, units);
   }, [isTeacher, profile, teachers, subjects, classes, selectedUnitId, units]);
 
+  const studentUnitMap = useMemo(() => {
+    const map = new Map<string, string>();
+    students.forEach(s => {
+      const direct = (s as any).unit_id;
+      if (direct && direct !== 'all' && direct !== 'todas') {
+        map.set(s.id, getItemUnitId(s));
+      } else {
+        const clsId = s.class_id || (s as any).current_class_id;
+        const cls = classes.find(c => c.id === clsId);
+        map.set(s.id, cls ? getItemUnitId(cls) : getItemUnitId(s));
+      }
+    });
+    return map;
+  }, [students, classes]);
+
   // Itens escopados pela unidade ativa (ou unidade restrita do usuário)
   const scopedStudents = useMemo(() => {
-    return filterByActiveUnit(students, s => getItemUnitId(s));
-  }, [students, filterByActiveUnit]);
+    return filterByActiveUnit(students, s => studentUnitMap.get(s.id) || getItemUnitId(s));
+  }, [students, studentUnitMap, filterByActiveUnit]);
 
   const scopedClasses = useMemo(() => {
     return filterByActiveUnit(classes, c => getItemUnitId(c));
@@ -582,9 +597,12 @@ export function Dashboard() {
     }
   }, [showDisciplines, setShowDisciplines]);
 
+  const currentYearNum = useMemo(() => new Date().getFullYear(), []);
+  const currentAcademicYear = useMemo(() => String(currentYearNum), [currentYearNum]);
+
   // Helper to extract exact academic start year for a class
   const getClassStartYear = useCallback((c: any): number => {
-    if (!c || c.unallocated) return 2026;
+    if (!c || c.unallocated) return currentYearNum;
 
     const extractYear = (val: any): number | null => {
       if (!val) return null;
@@ -639,17 +657,15 @@ export function Dashboard() {
     const fromCreated = extractYear(c.created_at);
     if (fromCreated) return fromCreated;
 
-    return 2026;
-  }, []);
+    return currentYearNum;
+  }, [currentYearNum]);
 
   const getClassAcademicYear = useCallback((c: any): string => {
     if (c.unallocated) return 'S/T';
     return String(getClassStartYear(c));
   }, [getClassStartYear]);
 
-  const currentAcademicYear = useMemo(() => '2026', []);
-
-  // Persistent record of classes explicitly habilitated / promoted for future academic years (e.g. 2027)
+  // Persistent record of classes explicitly habilitated / promoted for future academic years (e.g. next year)
   const [habilitatedMap, setHabilitatedMap] = useState<Record<string, string[]>>(() => {
     try {
       const raw = localStorage.getItem('academic_habilitated_classes_v1');
@@ -659,7 +675,7 @@ export function Dashboard() {
   });
 
   const [showHabilitationModal, setShowHabilitationModal] = useState(false);
-  const [targetHabilitationYear, setTargetHabilitationYear] = useState('2027');
+  const [targetHabilitationYear, setTargetHabilitationYear] = useState(() => String(new Date().getFullYear() + 1));
 
   const toggleClassHabilitation = useCallback((targetYear: string, classId: string) => {
     setHabilitatedMap(prev => {
@@ -791,7 +807,7 @@ export function Dashboard() {
   useEffect(() => {
     const isFuture = selectedAcademicYear !== 'Todos' && 
                      selectedAcademicYear !== 'ATUAL' && 
-                     parseInt(selectedAcademicYear, 10) > 2026;
+                     parseInt(selectedAcademicYear, 10) > currentYearNum;
     if (isFuture && !dismissedNoticeYears.includes(selectedAcademicYear)) {
       setNoticeSecondsLeft(8);
       const interval = setInterval(() => {
@@ -989,10 +1005,10 @@ export function Dashboard() {
       if (name.includes('4º ano') || name.includes('4° ano') || name.includes('4 ano') || name.includes('4ºano') || name.includes('4°ano') || code.includes('4ano') || code.includes('4º')) return 4;
       if (name.includes('5º ano') || name.includes('5° ano') || name.includes('5 ano') || code.includes('5ano') || code.includes('5º')) return 5;
 
-      // Automatic progression calculation based on start year relative to 2026:
+      // Automatic progression calculation based on start year relative to selected/current year:
       const startYr = getClassStartYear(item);
       if (startYr && !isNaN(startYr)) {
-        const refYear = selectedAcademicYear === 'Todos' ? 2026 : (parseInt(selectedAcademicYear, 10) || 2026);
+        const refYear = selectedAcademicYear === 'Todos' ? currentYearNum : (parseInt(selectedAcademicYear, 10) || currentYearNum);
         const diff = refYear - startYr; // E.g., 2026 - 2026 = 0 (1º Ano), 2026 - 2025 = 1 (2º Ano), 2026 - 2024 = 2 (3º Ano), 2026 - 2023 = 3 (4º Ano)
         if (diff >= 0 && diff < 4) {
           return diff + 1;
@@ -1064,7 +1080,7 @@ export function Dashboard() {
       .filter(c => {
         if (c.unallocated) return false;
         const startYr = getClassStartYear(c);
-        return startYr <= 2026 && isClassActive(c);
+        return startYr <= currentYearNum && isClassActive(c);
       })
       .map(c => {
         const startYr = getClassStartYear(c);
@@ -1278,13 +1294,16 @@ export function Dashboard() {
   // Dados do gráfico de torres das contribuições mensais por turma
   const monthlyClassContributions = useMemo(() => {
     const filtered = contributions.filter(c => {
-      if (selectedUnitId !== 'all' && !isItemInUnit(getItemUnitId(c), selectedUnitId, units)) return false;
+      if (selectedUnitId !== 'all') {
+        const contribUnit = (c as any).unit_id ? getItemUnitId(c) : (studentUnitMap.get(c.student_id) || getItemUnitId(c));
+        if (!isItemInUnit(contribUnit, selectedUnitId, units)) return false;
+      }
       let m = Number(c.reference_month);
       let y = Number(c.reference_year);
       if (!m || !y) {
         if (c.payment_date) {
-          const d = new Date(c.payment_date);
-          if (!isNaN(d.getTime())) {
+          const d = parseSafeDateOrNull(c.payment_date);
+          if (d) {
             m = m || (d.getMonth() + 1);
             y = y || d.getFullYear();
           }
@@ -1369,13 +1388,16 @@ export function Dashboard() {
 
     // Contribuições do mês corrente para o escopo da unidade ativa
     const currentMonthContribs = contributions.filter(c => {
-      if (selectedUnitId !== 'all' && !isItemInUnit(getItemUnitId(c), selectedUnitId, units)) return false;
+      if (selectedUnitId !== 'all') {
+        const contribUnit = (c as any).unit_id ? getItemUnitId(c) : (studentUnitMap.get(c.student_id) || getItemUnitId(c));
+        if (!isItemInUnit(contribUnit, selectedUnitId, units)) return false;
+      }
       let m = Number(c.reference_month);
       let y = Number(c.reference_year);
       if (!m || !y) {
         if (c.payment_date) {
-          const d = new Date(c.payment_date);
-          if (!isNaN(d.getTime())) {
+          const d = parseSafeDateOrNull(c.payment_date);
+          if (d) {
             m = m || (d.getMonth() + 1);
             y = y || d.getFullYear();
           }
@@ -1687,7 +1709,7 @@ export function Dashboard() {
                   }
                 }}
                 title="Encerrar sessão e retornar à tela de login"
-                className="w-full py-2.5 bg-slate-850 hover:bg-slate-800 text-slate-300 hover:text-white font-bold text-[10px] rounded-xl transition-all uppercase tracking-widest border border-slate-700 cursor-pointer"
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white font-bold text-[10px] rounded-xl transition-all uppercase tracking-widest border border-slate-700 cursor-pointer"
               >
                 Sair / Fechar Sistema
               </button>
@@ -1793,7 +1815,7 @@ export function Dashboard() {
             </span>
           </div>
           <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-teal-100/85">
-            <span className="truncate">Ciclo Letivo 2026</span>
+            <span className="truncate">Ciclo Letivo {currentAcademicYear}</span>
           </div>
         </div>
 
@@ -1871,7 +1893,7 @@ export function Dashboard() {
                 <h3 className={cn("text-xs sm:text-sm font-bold", unitTheme.textDark)}>Ocupação Acadêmica & Indicadores Financeiros</h3>
               </div>
               <p className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider mt-0.5">
-                {studentsByClass.filter(c => !c.unallocated).length} Turmas {selectedAcademicYear === 'Todos' ? '(Todos os Anos)' : selectedAcademicYear === 'ATUAL' ? '(Ciclo Atual 2026)' : `(Ano Letivo ${selectedAcademicYear})`}
+                {studentsByClass.filter(c => !c.unallocated).length} Turmas {selectedAcademicYear === 'Todos' ? '(Todos os Anos)' : selectedAcademicYear === 'ATUAL' ? `(Ciclo Atual ${currentAcademicYear})` : `(Ano Letivo ${selectedAcademicYear})`}
               </p>
             </div>
           </div>
@@ -1881,7 +1903,7 @@ export function Dashboard() {
             {/* Atalho de Habilitações quando o banner foi dispensado temporariamente */}
             {selectedAcademicYear !== 'Todos' && 
              selectedAcademicYear !== 'ATUAL' && 
-             parseInt(selectedAcademicYear, 10) > 2026 && 
+             parseInt(selectedAcademicYear, 10) > currentYearNum && 
              dismissedNoticeYears.includes(selectedAcademicYear) && (
               <button
                 type="button"
@@ -1964,14 +1986,14 @@ export function Dashboard() {
               {/* Navegador de Ano Letivo com Popover Flutuante */}
               <div className="relative" ref={yearDropdownRef}>
                 {(() => {
-                  const activeYr = selectedAcademicYear === 'ATUAL' ? '2026' : selectedAcademicYear;
+                  const activeYr = selectedAcademicYear === 'ATUAL' ? currentAcademicYear : selectedAcademicYear;
                   const currentYrIdx = availableAcademicYears.indexOf(activeYr);
                   const isAtOldest = selectedAcademicYear !== 'Todos' && (currentYrIdx === availableAcademicYears.length - 1 || currentYrIdx === -1);
                   const isAtNewest = selectedAcademicYear !== 'Todos' && currentYrIdx === 0;
 
                   const handlePrevYear = () => {
                     if (selectedAcademicYear === 'Todos') {
-                      setSelectedAcademicYear('2026');
+                      setSelectedAcademicYear(currentAcademicYear);
                       return;
                     }
                     if (currentYrIdx !== -1 && currentYrIdx < availableAcademicYears.length - 1) {
@@ -1981,7 +2003,7 @@ export function Dashboard() {
 
                   const handleNextYear = () => {
                     if (selectedAcademicYear === 'Todos') {
-                      setSelectedAcademicYear('2026');
+                      setSelectedAcademicYear(currentAcademicYear);
                       return;
                     }
                     if (currentYrIdx > 0) {
@@ -2028,7 +2050,7 @@ export function Dashboard() {
                           {selectedAcademicYear === 'Todos' 
                             ? 'Todos os Anos' 
                             : selectedAcademicYear === 'ATUAL' 
-                            ? '2026' 
+                            ? currentAcademicYear 
                             : selectedAcademicYear}
                         </span>
                         <ChevronDown 
@@ -2077,37 +2099,37 @@ export function Dashboard() {
                         Ano Letivo
                       </div>
                       
-                      {/* Opção Ano Atual 2026 */}
+                      {/* Opção Ano Atual */}
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedAcademicYear('ATUAL');
                           setIsYearDropdownOpen(false);
                         }}
-                        title="Exibir turmas do ciclo letivo atual (2026)"
+                        title={`Exibir turmas do ciclo letivo atual (${currentAcademicYear})`}
                         className={cn(
                           "w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-left",
-                          selectedAcademicYear === 'ATUAL' || selectedAcademicYear === '2026'
+                          selectedAcademicYear === 'ATUAL' || selectedAcademicYear === currentAcademicYear
                             ? "bg-blue-50/80 text-blue-900"
                             : "text-slate-700 hover:bg-slate-50"
                         )}
                       >
                         <span className="flex items-center gap-2">
-                          <span>2026</span>
+                          <span>{currentAcademicYear}</span>
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800">
                             Atual
                           </span>
                         </span>
-                        {(selectedAcademicYear === 'ATUAL' || selectedAcademicYear === '2026') && (
+                        {(selectedAcademicYear === 'ATUAL' || selectedAcademicYear === currentAcademicYear) && (
                           <Check size={13} className="text-blue-600" />
                         )}
                       </button>
 
                       {/* Demais Anos Disponíveis */}
                       {availableAcademicYears
-                        .filter(yr => yr !== '2026')
+                        .filter(yr => yr !== currentAcademicYear)
                         .map(yr => {
-                          const isFuture = parseInt(yr, 10) > 2026;
+                          const isFuture = parseInt(yr, 10) > currentYearNum;
                           const isSelected = selectedAcademicYear === yr;
                           return (
                             <button
@@ -2170,7 +2192,7 @@ export function Dashboard() {
         <AnimatePresence>
           {selectedAcademicYear !== 'Todos' && 
            selectedAcademicYear !== 'ATUAL' && 
-           parseInt(selectedAcademicYear, 10) > 2026 && 
+           parseInt(selectedAcademicYear, 10) > currentYearNum && 
            !dismissedNoticeYears.includes(selectedAcademicYear) && (
             <motion.div
               initial={{ opacity: 0, height: 0, y: -6 }}
@@ -2196,7 +2218,7 @@ export function Dashboard() {
                         </span>
                       </div>
                       <p className="text-[11px] text-amber-800/90 leading-relaxed mt-1">
-                        No momento vigente (2026), turmas de ciclos anteriores não constam automaticamente até serem expressamente habilitadas para o ciclo de {selectedAcademicYear}.
+                        No momento vigente ({currentAcademicYear}), turmas de ciclos anteriores não constam automaticamente até serem expressamente habilitadas para o ciclo de {selectedAcademicYear}.
                       </p>
                     </div>
                   </div>
@@ -2750,12 +2772,12 @@ export function Dashboard() {
                       ? 'Nenhuma turma encontrada.' 
                       : selectedAcademicYear === 'ATUAL'
                         ? 'Nenhuma turma ativa encontrada para o ciclo atual.'
-                        : parseInt(selectedAcademicYear, 10) > 2026
+                        : parseInt(selectedAcademicYear, 10) > currentYearNum
                           ? `Nenhuma turma habilitada ou cadastrada para o ano de ${selectedAcademicYear}.`
                           : `Nenhuma turma cadastrada para o ano letivo de ${selectedAcademicYear}.`}
                   </p>
                   
-                  {selectedAcademicYear !== 'Todos' && parseInt(selectedAcademicYear, 10) > 2026 && (
+                  {selectedAcademicYear !== 'Todos' && parseInt(selectedAcademicYear, 10) > currentYearNum && (
                     <button
                       type="button"
                       onClick={() => {
@@ -2774,10 +2796,10 @@ export function Dashboard() {
                     <button
                       type="button"
                       onClick={() => setSelectedAcademicYear('ATUAL')}
-                      title="Voltar visualização para o ciclo letivo atual (2026)"
+                      title={`Voltar visualização para o ciclo letivo atual (${currentAcademicYear})`}
                       className="px-3 py-1.5 bg-blue-900 text-white text-[10px] font-extrabold uppercase tracking-widest hover:bg-blue-950 transition-colors cursor-pointer rounded"
                     >
-                      Retornar ao Ciclo Atual (2026)
+                      Retornar ao Ciclo Atual ({currentAcademicYear})
                     </button>
                   )}
                </div>

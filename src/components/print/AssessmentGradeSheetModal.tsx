@@ -14,7 +14,8 @@ import {
   getClassSubjects,
   doesSubjectYearMatchClass,
   isSubjectActive,
-  isInstitutionPhoneWhatsapp
+  isInstitutionPhoneWhatsapp,
+  parseSafeDateOrNull
 } from '../../lib/utils';
 import { SYS_BTN } from '../../lib/buttonStyles';
 import { DEFAULT_LOGO } from '../../lib/default-logo';
@@ -57,8 +58,8 @@ const formatDateBR = (dateStr?: string): string => {
   if (parts.length === 3 && parts[0].length === 4) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
-  const parsed = new Date(dateStr);
-  return Number.isNaN(parsed.getTime()) ? '---' : parsed.toLocaleDateString('pt-BR');
+  const parsed = parseSafeDateOrNull(dateStr);
+  return !parsed ? '---' : parsed.toLocaleDateString('pt-BR');
 };
 
 const formatGradeValue = (val: any): string => {
@@ -172,11 +173,11 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  const minApprovalGrade = academicParams?.approval_grade ?? 5.0;
+  const minApprovalGrade = academicParams?.approval_grade ?? 7.0;
   const minRecoveryGrade =
     academicParams?.recovery_grade !== undefined && academicParams?.recovery_grade !== null
       ? academicParams.recovery_grade
-      : 4.0;
+      : 5.0;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -556,7 +557,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
       const dioceseLabel = institution?.city_uf
         ? `DIOCESE DE ${String(institution.city_uf).split('/')[0].toUpperCase()}`
         : (institution?.diocese_name || 'DIOCESE DE GUARULHOS');
-      const schoolName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase();
+      const schoolName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
       const schoolSub = (institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO').toUpperCase();
 
       const totalPages = studentPages.length;
@@ -902,7 +903,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     const dioceseLabel = institution?.city_uf
       ? `DIOCESE DE ${String(institution.city_uf).split('/')[0].toUpperCase()}`
       : (institution?.diocese_name || 'DIOCESE DE GUARULHOS');
-    const schoolName = institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO';
+    const schoolName = institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS';
     const schoolSub = institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO';
     const address = institution?.address || 'Av. Venus, 195 - Itapegica';
     const cep = institution?.cep || '07044-170';

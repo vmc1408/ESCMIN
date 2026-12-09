@@ -87,6 +87,7 @@ export const schemaService = {
       col === 'duration_semesters' || 
       col === 'meetings_per_week' || 
       col === 'workload_hours' || 
+      col === 'workload' ||
       col === 'app_lock_timeout' || 
       col === 'app_inactivity_timeout' ||
       col === 'class_weekday' ||
@@ -102,21 +103,36 @@ export const schemaService = {
       return 'INTEGER';
     }
 
-    // Numerics
+    // Numerics com padrões acadêmicos e de avaliação
+    if (col === 'approval_grade') {
+      return 'NUMERIC(5,2) DEFAULT 7.0';
+    }
+    if (col === 'recovery_grade') {
+      return 'NUMERIC(5,2) DEFAULT 5.0';
+    }
+    if (col === 'failure_grade') {
+      return 'NUMERIC(5,2) DEFAULT 4.9';
+    }
+    if (col === 'absence_limit_percentage') {
+      return 'NUMERIC(5,2) DEFAULT 25.0';
+    }
+    if (col === 'weight' && tableName === 'assessments') {
+      return 'NUMERIC(5,2) DEFAULT 10.0';
+    }
     if (
       col.includes('amount') ||
       col.includes('price') ||
+      col === 'monthly_fee' ||
       col === 'weight' ||
       col === 'value' ||
-      col.includes('grade') ||
-      col === 'absence_limit_percentage'
+      col.includes('grade')
     ) {
       return 'NUMERIC(10,2)';
     }
 
-    // Uniques
+    // Identificadores com índice único parcial aplicado separadamente (evita conflito em strings vazias)
     if (col === 'registration_number' || col === 'transaction_id') {
-      return 'TEXT UNIQUE';
+      return 'TEXT';
     }
     if (col === 'code' && tableName !== 'units') {
       return 'TEXT';
@@ -329,13 +345,29 @@ export const schemaService = {
         sql += `-- Permissões e RLS para ${tableName}\n`;
         sql += `ALTER TABLE public.${tableName} ENABLE ROW LEVEL SECURITY;\n`;
         sql += `DROP POLICY IF EXISTS "Public Access ${tableName}" ON public.${tableName};\n`;
-        sql += `CREATE POLICY "Public Access ${tableName}" ON public.${tableName} FOR ALL USING (true) WITH CHECK (true);\n`;
-        sql += `GRANT ALL ON TABLE public.${tableName} TO anon, authenticated, service_role;\n\n`;
+        sql += `DROP POLICY IF EXISTS "Authenticated Access ${tableName}" ON public.${tableName};\n`;
+        sql += `CREATE POLICY "Authenticated Access ${tableName}" ON public.${tableName} FOR ALL TO authenticated USING (true) WITH CHECK (true);\n`;
+        sql += `REVOKE ALL ON TABLE public.${tableName} FROM anon;\n`;
+        sql += `GRANT ALL ON TABLE public.${tableName} TO authenticated, service_role;\n`;
+        if (['institution_settings', 'units'].includes(tableName)) {
+          sql += `DROP POLICY IF EXISTS "Anon Read ${tableName}" ON public.${tableName};\n`;
+          sql += `CREATE POLICY "Anon Read ${tableName}" ON public.${tableName} FOR SELECT TO anon USING (true);\n`;
+          sql += `GRANT SELECT ON TABLE public.${tableName} TO anon;\n`;
+        } else if (tableName === 'email_registry') {
+          sql += `DROP POLICY IF EXISTS "Anon Read email_registry" ON public.email_registry;\n`;
+        }
+        sql += `\n`;
 
-        if (tableName === 'units') {
-          sql += `-- Inserir Unidade Sede Padrão\n`;
+        if (tableName === 'students') {
+          sql += `ALTER TABLE IF EXISTS public.students DROP CONSTRAINT IF EXISTS students_registration_number_key;\n`;
+          sql += `CREATE UNIQUE INDEX IF NOT EXISTS idx_students_registration_number_unique ON public.students(registration_number) WHERE registration_number IS NOT NULL AND btrim(registration_number) <> '';\n\n`;
+        } else if (tableName === 'pix_reconciliations') {
+          sql += `ALTER TABLE IF EXISTS public.pix_reconciliations DROP CONSTRAINT IF EXISTS pix_reconciliations_transaction_id_key;\n`;
+          sql += `CREATE UNIQUE INDEX IF NOT EXISTS idx_pix_reconciliations_transaction_id_unique ON public.pix_reconciliations(transaction_id) WHERE transaction_id IS NOT NULL AND btrim(transaction_id) <> '';\n\n`;
+        } else if (tableName === 'units') {
+          sql += `-- Inserir Unidade Matriz Padrão\n`;
           sql += `INSERT INTO public.units (id, code, name, is_main, active)\n`;
-          sql += `VALUES ('matriz', 'MAT', 'Sede / Matriz', true, true)\n`;
+          sql += `VALUES ('matriz', 'MAT', 'Matriz - Itapegica', true, true)\n`;
           sql += `ON CONFLICT (id) DO NOTHING;\n\n`;
         } else if (tableName === 'financial_settings') {
           sql += `-- Inserir Configuração Financeira Padrão\n`;
@@ -351,16 +383,24 @@ export const schemaService = {
           const type = schemaService.getColumnType(col, tableName);
           sql += `ALTER TABLE public.${tableName} ADD COLUMN IF NOT EXISTS ${col} ${type};\n`;
         });
-        sql += `GRANT ALL ON TABLE public.${tableName} TO anon, authenticated, service_role;\n`;
+        sql += `GRANT ALL ON TABLE public.${tableName} TO authenticated, service_role;\n`;
 
         if (typedInfo.missing.includes('unit_id')) {
           sql += `ALTER TABLE IF EXISTS public.${tableName} DROP CONSTRAINT IF EXISTS ${tableName}_unit_id_fkey;\n`;
           sql += `CREATE INDEX IF NOT EXISTS idx_${tableName}_unit_id ON public.${tableName}(unit_id);\n`;
         }
 
+        if (tableName === 'students' && typedInfo.missing.includes('registration_number')) {
+          sql += `ALTER TABLE IF EXISTS public.students DROP CONSTRAINT IF EXISTS students_registration_number_key;\n`;
+          sql += `CREATE UNIQUE INDEX IF NOT EXISTS idx_students_registration_number_unique ON public.students(registration_number) WHERE registration_number IS NOT NULL AND btrim(registration_number) <> '';\n`;
+        } else if (tableName === 'pix_reconciliations' && typedInfo.missing.includes('transaction_id')) {
+          sql += `ALTER TABLE IF EXISTS public.pix_reconciliations DROP CONSTRAINT IF EXISTS pix_reconciliations_transaction_id_key;\n`;
+          sql += `CREATE UNIQUE INDEX IF NOT EXISTS idx_pix_reconciliations_transaction_id_unique ON public.pix_reconciliations(transaction_id) WHERE transaction_id IS NOT NULL AND btrim(transaction_id) <> '';\n`;
+        }
+
         if (tableName === 'units') {
           sql += `INSERT INTO public.units (id, code, name, is_main, active)\n`;
-          sql += `VALUES ('matriz', 'MAT', 'Sede / Matriz', true, true)\n`;
+          sql += `VALUES ('matriz', 'MAT', 'Matriz - Itapegica', true, true)\n`;
           sql += `ON CONFLICT (id) DO NOTHING;\n`;
         }
         sql += '\n';
@@ -422,15 +462,96 @@ export const schemaService = {
 
       sql += `ALTER TABLE public.${tableName} ENABLE ROW LEVEL SECURITY;\n`;
       sql += `DROP POLICY IF EXISTS "Public Access ${tableName}" ON public.${tableName};\n`;
-      sql += `CREATE POLICY "Public Access ${tableName}" ON public.${tableName} FOR ALL USING (true) WITH CHECK (true);\n`;
-      sql += `GRANT ALL ON TABLE public.${tableName} TO anon, authenticated, service_role;\n\n`;
+      sql += `DROP POLICY IF EXISTS "Authenticated Access ${tableName}" ON public.${tableName};\n`;
+      sql += `CREATE POLICY "Authenticated Access ${tableName}" ON public.${tableName} FOR ALL TO authenticated USING (true) WITH CHECK (true);\n`;
+      sql += `REVOKE ALL ON TABLE public.${tableName} FROM anon;\n`;
+      sql += `GRANT ALL ON TABLE public.${tableName} TO authenticated, service_role;\n`;
+      if (['institution_settings', 'units'].includes(tableName)) {
+        sql += `DROP POLICY IF EXISTS "Anon Read ${tableName}" ON public.${tableName};\n`;
+        sql += `CREATE POLICY "Anon Read ${tableName}" ON public.${tableName} FOR SELECT TO anon USING (true);\n`;
+        sql += `GRANT SELECT ON TABLE public.${tableName} TO anon;\n`;
+      } else if (tableName === 'email_registry') {
+        sql += `DROP POLICY IF EXISTS "Anon Read email_registry" ON public.email_registry;\n`;
+      }
+      sql += `\n`;
     }
+
+    sql += `-- ============================================================================\n`;
+    sql += `-- ÍNDICES ESTRATÉGICOS E RESTRIÇÕES ÚNICAS PARCIAIS\n`;
+    sql += `-- ============================================================================\n`;
+    sql += `ALTER TABLE IF EXISTS public.students DROP CONSTRAINT IF EXISTS students_registration_number_key;\n`;
+    sql += `ALTER TABLE IF EXISTS public.pix_reconciliations DROP CONSTRAINT IF EXISTS pix_reconciliations_transaction_id_key;\n`;
+    sql += `CREATE UNIQUE INDEX IF NOT EXISTS idx_students_registration_number_unique ON public.students(registration_number) WHERE registration_number IS NOT NULL AND btrim(registration_number) <> '';\n`;
+    sql += `CREATE UNIQUE INDEX IF NOT EXISTS idx_pix_reconciliations_transaction_id_unique ON public.pix_reconciliations(transaction_id) WHERE transaction_id IS NOT NULL AND btrim(transaction_id) <> '';\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_students_class_id ON public.students(class_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_students_status ON public.students(status);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_enrollments_student_id ON public.enrollments(student_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_enrollments_class_id ON public.enrollments(class_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_attendances_student_id ON public.attendances(student_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_attendances_class_id ON public.attendances(class_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_attendances_date ON public.attendances(date);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_grades_student_id ON public.grades(student_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_calendar_events_start_date ON public.calendar_events(start_date);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_calendar_versions_year_unit ON public.academic_calendar_versions(year, unit_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_contributions_student_id ON public.contributions(student_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_contributions_ref ON public.contributions(reference_year, reference_month);\n\n`;
+
+    sql += `-- ============================================================================\n`;
+    sql += `-- FUNÇÃO RPC SEGURA PARA VALIDAÇÃO DE PRIMEIRO ACESSO\n`;
+    sql += `-- ============================================================================\n`;
+    sql += `CREATE OR REPLACE FUNCTION public.verify_pre_registration(p_email TEXT)\n`;
+    sql += `RETURNS JSONB\n`;
+    sql += `LANGUAGE plpgsql\n`;
+    sql += `SECURITY DEFINER\n`;
+    sql += `SET search_path = public\n`;
+    sql += `AS $$\n`;
+    sql += `DECLARE\n`;
+    sql += `  v_email TEXT := lower(btrim(COALESCE(p_email, '')));\n`;
+    sql += `  v_is_empty BOOLEAN := false;\n`;
+    sql += `  v_reg RECORD;\n`;
+    sql += `  v_user RECORD;\n`;
+    sql += `  v_already_active BOOLEAN := false;\n`;
+    sql += `  v_has_reg BOOLEAN := false;\n`;
+    sql += `  v_has_user BOOLEAN := false;\n`;
+    sql += `BEGIN\n`;
+    sql += `  SELECT NOT EXISTS (\n`;
+    sql += `    SELECT 1 FROM public.email_registry WHERE id <> 'system_units_registry' AND COALESCE(role, '') <> 'system_units'\n`;
+    sql += `  ) AND NOT EXISTS (\n`;
+    sql += `    SELECT 1 FROM public.users WHERE COALESCE(is_pre_registered, false) = false\n`;
+    sql += `  ) INTO v_is_empty;\n`;
+    sql += `  IF v_email <> '' THEN\n`;
+    sql += `    SELECT id, email, role, status, unit_id, metadata INTO v_reg FROM public.email_registry\n`;
+    sql += `    WHERE id <> 'system_units_registry' AND COALESCE(role, '') <> 'system_units' AND lower(btrim(email)) = v_email LIMIT 1;\n`;
+    sql += `    v_has_reg := FOUND;\n`;
+    sql += `    SELECT id, name, full_name, role, unit_id, teacher_id, is_pre_registered INTO v_user FROM public.users\n`;
+    sql += `    WHERE lower(btrim(email)) = v_email LIMIT 1;\n`;
+    sql += `    v_has_user := FOUND;\n`;
+    sql += `    IF v_has_user THEN\n`;
+    sql += `      v_already_active := (COALESCE(v_user.is_pre_registered, false) = false)\n`;
+    sql += `        OR (v_user.id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND v_user.is_pre_registered IS DISTINCT FROM true);\n`;
+    sql += `    END IF;\n`;
+    sql += `  END IF;\n`;
+    sql += `  RETURN jsonb_build_object(\n`;
+    sql += `    'authorized', v_has_reg,\n`;
+    sql += `    'is_system_empty', v_is_empty,\n`;
+    sql += `    'already_active', v_already_active,\n`;
+    sql += `    'has_pre_reg_user', v_has_user,\n`;
+    sql += `    'pre_reg_user_id', CASE WHEN v_has_user AND NOT v_already_active THEN v_user.id ELSE NULL END,\n`;
+    sql += `    'name', COALESCE(CASE WHEN v_has_user THEN COALESCE(v_user.full_name, v_user.name) ELSE NULL END, CASE WHEN v_has_reg THEN v_reg.metadata->>'name' ELSE NULL END),\n`;
+    sql += `    'role', COALESCE(CASE WHEN v_has_user THEN v_user.role ELSE NULL END, CASE WHEN v_has_reg THEN v_reg.role ELSE NULL END),\n`;
+    sql += `    'unit_id', COALESCE(NULLIF(btrim(CASE WHEN v_has_user THEN v_user.unit_id ELSE NULL END), ''), NULLIF(btrim(CASE WHEN v_has_reg THEN v_reg.unit_id ELSE NULL END), ''), 'all'),\n`;
+    sql += `    'teacher_id', COALESCE(CASE WHEN v_has_user THEN v_user.teacher_id ELSE NULL END, CASE WHEN v_has_reg THEN v_reg.metadata->>'teacher_id' ELSE NULL END)\n`;
+    sql += `  );\n`;
+    sql += `END;\n`;
+    sql += `$$;\n`;
+    sql += `REVOKE ALL ON FUNCTION public.verify_pre_registration(TEXT) FROM PUBLIC;\n`;
+    sql += `GRANT EXECUTE ON FUNCTION public.verify_pre_registration(TEXT) TO anon, authenticated, service_role;\n\n`;
 
     sql += `-- ============================================================================\n`;
     sql += `-- SEEDS E CONFIGURAÇÕES PADRÃO\n`;
     sql += `-- ============================================================================\n`;
     sql += `INSERT INTO public.units (id, code, name, is_main, active)\n`;
-    sql += `VALUES ('matriz', 'MAT', 'Sede / Matriz', true, true)\n`;
+    sql += `VALUES ('matriz', 'MAT', 'Matriz - Itapegica', true, true)\n`;
     sql += `ON CONFLICT (id) DO NOTHING;\n\n`;
     sql += `INSERT INTO public.financial_settings (id, default_monthly_fee, due_day, late_fee_percentage, year_fees, course_fees, class_fees, subject_fees, period_fees, custom_rules)\n`;
     sql += `VALUES ('current', 100.00, 10, 0.00, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)\n`;
@@ -466,10 +587,12 @@ DO $$
 BEGIN
   -- Índices de Alunos
   IF to_regclass('public.students') IS NOT NULL THEN
+    ALTER TABLE public.students DROP CONSTRAINT IF EXISTS students_registration_number_key;
     CREATE INDEX IF NOT EXISTS idx_students_class_id ON public.students(class_id);
     CREATE INDEX IF NOT EXISTS idx_students_status ON public.students(status);
     CREATE INDEX IF NOT EXISTS idx_students_unit_id ON public.students(unit_id);
     CREATE INDEX IF NOT EXISTS idx_students_registration ON public.students(registration_number);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_students_registration_number_unique ON public.students(registration_number) WHERE registration_number IS NOT NULL AND btrim(registration_number) <> '';
   END IF;
 
   -- Índices de Turmas, Cursos e Disciplinas
@@ -531,8 +654,10 @@ BEGIN
     CREATE INDEX IF NOT EXISTS idx_contributions_unit_id ON public.contributions(unit_id);
   END IF;
   IF to_regclass('public.pix_reconciliations') IS NOT NULL THEN
+    ALTER TABLE public.pix_reconciliations DROP CONSTRAINT IF EXISTS pix_reconciliations_transaction_id_key;
     CREATE INDEX IF NOT EXISTS idx_pix_reconciliations_status ON public.pix_reconciliations(status);
     CREATE INDEX IF NOT EXISTS idx_pix_reconciliations_batch ON public.pix_reconciliations(batch_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_pix_reconciliations_transaction_id_unique ON public.pix_reconciliations(transaction_id) WHERE transaction_id IS NOT NULL AND btrim(transaction_id) <> '';
   END IF;
   IF to_regclass('public.receipts') IS NOT NULL THEN
     CREATE INDEX IF NOT EXISTS idx_receipts_unit_id ON public.receipts(unit_id);

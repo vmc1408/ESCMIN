@@ -42,7 +42,7 @@ import { Student, Class, Contribution, FinancialSettings } from '../types';
 import { useUnits } from '../contexts/UnitContext';
 import { useAuth } from '../contexts/AuthContext';
 import { isItemInUnit, getItemUnitId } from '../lib/unitService';
-import { formatCurrency, cn, parseSafeDate, matchesStudentSearch, formatDateForDisplay, normalizeClass, detectCourseFromClass, isStudentActive, isStudentInClass, filterStudentsForClass, formatRegistrationNumber, mergeClassStudentsWithHistory, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { formatCurrency, cn, parseSafeDate, parseSafeDateOrNull, matchesStudentSearch, formatDateForDisplay, normalizeClass, detectCourseFromClass, isStudentActive, isStudentInClass, filterStudentsForClass, formatRegistrationNumber, mergeClassStudentsWithHistory, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
@@ -463,11 +463,11 @@ export function FinancialReport() {
   }, [institution]);
 
   const schoolOfficialName = useMemo(() => {
-    return (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase();
+    return (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
   }, [institution]);
 
   const emissionDateFormatted = useMemo(() => {
-    return format(new Date(), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR });
+    return format(new Date(), "dd/MM/yyyy", { locale: ptBR });
   }, []);
 
 // Helper para verificar se um mês de um determinado ano já está vencido
@@ -670,7 +670,7 @@ const reportData = useMemo(() => {
       const isExpected = allExpectedInYear.includes(m);
       const amountPaid = paidByMonth.get(m) || 0;
       const monthContribs = contribsInPeriod.filter(c => Number(c.reference_month) === m);
-      const latestContrib = [...monthContribs].sort((a, b) => new Date(b.payment_date || 0).getTime() - new Date(a.payment_date || 0).getTime())[0];
+      const latestContrib = [...monthContribs].sort((a, b) => (parseSafeDateOrNull(b.payment_date)?.getTime() ?? 0) - (parseSafeDateOrNull(a.payment_date)?.getTime() ?? 0))[0];
       const isWaived = monthContribs.some(c => 
         c.is_waived === true || 
         c.payment_method === 'Abono' || 
@@ -898,7 +898,7 @@ const totals = useMemo(() => {
     doc.setFontSize(13);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(0, 23, 75); // #00174b
-    doc.text((institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase(), textStartX, 20);
+    doc.text((institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, 20);
 
     doc.setFontSize(8.5);
     doc.setFont('helvetica', 'normal');
@@ -1122,7 +1122,7 @@ const totals = useMemo(() => {
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(0, 23, 75);
           doc.text(
-            `${(institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase()} • RELATÓRIO FINANCEIRO (CONTINUAÇÃO)`,
+            `${(institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase()} • RELATÓRIO FINANCEIRO (CONTINUAÇÃO)`,
             margin,
             11
           );
@@ -1160,7 +1160,7 @@ const totals = useMemo(() => {
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(100, 116, 139);
       
-      const footerLeft = `SISTEMA ESCMIN • ${dioceseHeader} • ${(institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase()} • Documento Administrativo Oficial`;
+      const footerLeft = `SISTEMA ESCMIN • ${dioceseHeader} • ${(institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase()} • Documento Administrativo Oficial`;
       const footerRight = `Página ${i} de ${totalPages}`;
       
       doc.text(footerLeft, margin, pageHeight - 6);
@@ -1382,7 +1382,7 @@ return (
               {institution?.city_uf ? `DIOCESE DE ${institution.city_uf.split('/')[0].toUpperCase()}` : (institution?.diocese?.toUpperCase() || 'DIOCESE DE GUARULHOS')}
             </p>
             <h1 className="text-[13px] font-extrabold uppercase tracking-tight text-slate-900 leading-tight">
-              {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+              {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
             </h1>
             <p className="text-[9.5px] font-medium text-slate-600 uppercase mt-0.5 leading-tight">
               {institution?.subtitle || 'Pe. José Fernando de Brito'}

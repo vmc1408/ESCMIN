@@ -202,7 +202,7 @@ export function drawStandardReportHeader(
   doc.setFontSize(14.5);
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.text((inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase(), textStartX, 23.5, { maxWidth: textMaxW });
+  doc.text((inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, 23.5, { maxWidth: textMaxW });
 
   doc.setFontSize(9);
   doc.setTextColor(71, 85, 105);
@@ -226,7 +226,7 @@ export function drawStandardReportHeader(
   doc.line(pageWidth / 2 - (titleWidth / 2) - 6, 46, pageWidth / 2 + (titleWidth / 2) + 6, 46);
 
   // Context Metadata Line (Filter on left, timestamp on right, bounded to avoid collision)
-  const emissionText = `EMISSÃO: ${new Date().toLocaleString('pt-BR')}`;
+  const emissionText = `EMISSÃO: ${new Date().toLocaleDateString('pt-BR')}`;
   doc.setFontSize(7.2);
   doc.setTextColor(71, 85, 105);
   doc.setFont('helvetica', 'bold');

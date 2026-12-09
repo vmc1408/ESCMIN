@@ -43,7 +43,7 @@ import fuzzysort from 'fuzzysort';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
-import { cn, safeFormat, parseSafeDate, formatDate, formatDateForDisplay, formatRegistrationNumber, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank, isStudentActive, getInactiveStudentTag, formatStudentDisplayName, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
+import { cn, safeFormat, parseSafeDate, parseSafeDateOrNull, formatLocalYYYYMMDD, getTodayLocalYYYYMMDD, formatDate, formatDateForDisplay, formatRegistrationNumber, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank, isStudentActive, getInactiveStudentTag, formatStudentDisplayName, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { PageHeader } from '../components/PageHeader';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
@@ -55,9 +55,10 @@ import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { downloadContributionReceiptPdf } from '../lib/receiptPdf';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 export function PixConference() {
-  const { user: userAuth, profile } = useAuth();
+  const { user: userAuth, profile, canDelete } = useAuth();
   const { selectedUnitId, selectedUnit, activeUnits, getUnitName } = useUnits();
   const [file, setFile] = useState<File | null>(null);
   const [customFileName, setCustomFileName] = useState<string>('');
@@ -108,6 +109,15 @@ export function PixConference() {
   } | null>(null);
   const [enteredPin, setEnteredPin] = useState('');
   const [pinError, setPinError] = useState('');
+  const [duplicateSaveConfirm, setDuplicateSaveConfirm] = useState<{
+    message: string;
+    transactionsWithId: PixTransaction[];
+  } | null>(null);
+  const [receiptPromptData, setReceiptPromptData] = useState<{
+    count: number;
+    savedData: any[];
+    student: Student | undefined;
+  } | null>(null);
   
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectedHistoryIds, setSelectedHistoryIds] = useState<Set<string>>(new Set());
@@ -187,8 +197,7 @@ export function PixConference() {
   const [contribYear, setContribYear] = useState(new Date().getFullYear().toString());
   const [modalPaymentMethod, setModalPaymentMethod] = useState<'PIX' | 'Cartão' | 'Dinheiro'>('PIX');
   
-  // Simulation and Mapping States
-  const [isSimulationMode, setIsSimulationMode] = useState(false);
+  // Column Mapping State
   const [showMappingConfig, setShowMappingConfig] = useState(false);
   const [customMapping, setCustomMapping] = useState({
     date: '',
@@ -197,14 +206,6 @@ export function PixConference() {
     id: '',
     bank: ''
   });
-
-  const MOCK_STUDENTS: Student[] = [
-    { id: 'mock-1', name: 'EDILSON SANTANA SANTOS', registration_number: '2023001', status: 'Ativo' } as any,
-    { id: 'mock-2', name: 'MARIA APARECIDA DA SILVA', registration_number: '2023002', status: 'Ativo' } as any,
-    { id: 'mock-3', name: 'JOSE RICARDO OLIVEIRA', registration_number: '2023003', status: 'Ativo' } as any,
-    { id: 'mock-4', name: 'ANA PAULA FERREIRA', registration_number: '2023004', status: 'Ativo' } as any,
-    { id: 'mock-5', name: 'DIOCESANA MINISTÉRIOS', registration_number: 'INST-01', status: 'Ativo' } as any,
-  ];
 
   const BANK_PRESETS = {
     'ITAU': { date: 'Data', payer: 'Razão Social', amount: 'Valor (R$)', id: 'CPF/CNPJ', bank: '' },
@@ -398,6 +399,10 @@ export function PixConference() {
   };
 
   const handleBulkDeleteHistory = async () => {
+    if (!canDelete) {
+      setNotification({ type: 'error', message: 'Acesso restrito: seu perfil não possui permissão para excluir registros do histórico.' });
+      return;
+    }
     if (selectedHistoryIds.size === 0) return;
     
     setPinModalConfig({
@@ -459,6 +464,10 @@ export function PixConference() {
   };
 
   const handleResetDatabase = async () => {
+    if (!canDelete) {
+      setNotification({ type: 'error', message: 'Acesso restrito: seu perfil não possui permissão para limpar o histórico.' });
+      return;
+    }
     setPinModalConfig({
       title: 'Limpar Todo Histórico?',
       description: 'ATENÇÃO: Isso excluirá PERMANENTEMENTE todos os registros de conciliação do histórico em ambas as bases. As contribuições já lançadas no extrato dos alunos não serão afetadas. Deseja continuar?',
@@ -513,6 +522,10 @@ export function PixConference() {
   };
 
   const handleDeleteHistory = async (batchId: string) => {
+    if (!canDelete) {
+      setNotification({ type: 'error', message: 'Acesso restrito: seu perfil não possui permissão para excluir lotes do histórico.' });
+      return;
+    }
     setPinModalConfig({
       title: 'Excluir Lote de Histórico?',
       description: 'Deseja realmente remover este lote do histórico Pix? As contribuições já lançadas no extrato dos alunos serão preservadas.',
@@ -560,6 +573,10 @@ export function PixConference() {
   };
 
   const handleDeleteHistoryItem = async (reconciliationId: string) => {
+    if (!canDelete) {
+      setNotification({ type: 'error', message: 'Acesso restrito: seu perfil não possui permissão para excluir registros do histórico.' });
+      return;
+    }
     setPinModalConfig({
       title: 'Excluir Registro de Histórico?',
       description: 'Deseja realmente remover este registro do histórico Pix? Eventuais contribuições já lançadas no extrato do aluno serão preservadas.',
@@ -604,15 +621,20 @@ export function PixConference() {
       return;
     }
     
+    const normalizedPin = String(enteredPin || '').trim();
     let isPinValid = false;
-    if (profile?.pin && enteredPin === profile.pin) {
-      isPinValid = true;
-    } else if (enteredPin === '0000') {
+    const isProfileActive = !profile?.status || !['inactive', 'inativo', 'blocked', 'bloqueado'].includes(String(profile.status).toLowerCase());
+    const canAuthorizeOwnPin = isProfileActive && profile?.role !== 'assistente' && profile?.role !== 'professor' && profile?.role !== 'docente';
+
+    if (profile?.pin && String(profile.pin).trim() === normalizedPin && canAuthorizeOwnPin) {
       isPinValid = true;
     } else {
-      const adminUsers = await fetchQuery('users', [{ field: 'role', operator: '==', value: 'admin' }]);
+      const adminUsers = await fetchQuery('users', [{ field: 'role', operator: 'in', value: ['admin', 'diretor'] }]);
       if (adminUsers && adminUsers.length > 0) {
-        isPinValid = adminUsers.some((admin: any) => admin.pin && admin.pin === enteredPin);
+        isPinValid = adminUsers.some((u: any) => {
+          const isActiveUser = !u.status || !['inactive', 'inativo', 'blocked', 'bloqueado'].includes(String(u.status).toLowerCase());
+          return isActiveUser && u.pin && String(u.pin).trim() === normalizedPin;
+        });
       }
     }
 
@@ -721,8 +743,8 @@ export function PixConference() {
   };
 
   const processFile = (selectedFile: File) => {
-    if (!isSimulationMode && students.length === 0) {
-      alert("A base de alunos ainda está sendo carregada. Por favor, aguarde um momento e tente novamente.");
+    if (students.length === 0) {
+      setNotification({ type: 'error', message: 'A base de alunos ainda está sendo carregada. Por favor, aguarde um momento e tente novamente.' });
       return;
     }
 
@@ -739,10 +761,8 @@ export function PixConference() {
         
         console.log('Dados brutos do Excel:', jsonData);
 
-        // Use mock data if in simulation mode, otherwise match new uploads against active students only
-        const targetStudents = isSimulationMode
-          ? MOCK_STUDENTS
-          : scopedStudents.filter(s => isStudentActive(s));
+        // Concilia novos arquivos apenas contra alunos ativos do polo selecionado
+        const targetStudents = scopedStudents.filter(s => isStudentActive(s));
 
         // Prepare searchable students with normalized names for better matching
         const searchableStudents = targetStudents.map(s => ({
@@ -806,7 +826,7 @@ export function PixConference() {
           const document = findValue(['cpf', 'cnpj', 'documento', 'identificação', 'identificacao']);
 
           // Composite unique ID to ensure total uniqueness in the session.
-          const stableDate = parseSafeDate(date).toISOString().split('T')[0];
+          const stableDate = formatLocalYYYYMMDD(parseSafeDate(date));
           const cleanId = id ? String(id).trim() : `row${index}`;
           const finalId = `${cleanId}_idx${index}_d${stableDate}_v${amount}`.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 150);
 
@@ -899,13 +919,13 @@ export function PixConference() {
         setSelectedIds(new Set()); // Clear selection on new file
       } catch (err) {
         console.error('Erro ao processar arquivo:', err);
-        alert('Erro ao processar o arquivo Excel. Verifique se o formato está correto.');
+        setNotification({ type: 'error', message: 'Erro ao processar o arquivo Excel. Verifique se o formato está correto.' });
       } finally {
         setLoading(false);
       }
     };
     reader.onerror = () => {
-      alert('Erro ao ler o arquivo.');
+      setNotification({ type: 'error', message: 'Erro ao ler o arquivo.' });
       setLoading(false);
     };
     reader.readAsBinaryString(selectedFile);
@@ -1004,8 +1024,8 @@ export function PixConference() {
       }
     });
     return list.sort((a, b) => {
-      const dateA = new Date(a.date || a.created_at || 0).getTime();
-      const dateB = new Date(b.date || b.created_at || 0).getTime();
+      const dateA = (parseSafeDateOrNull(a.date) ?? parseSafeDateOrNull(a.created_at))?.getTime() ?? 0;
+      const dateB = (parseSafeDateOrNull(b.date) ?? parseSafeDateOrNull(b.created_at))?.getTime() ?? 0;
       return dateB - dateA;
     });
   }, [history, scopedStudents, students]);
@@ -1125,7 +1145,7 @@ export function PixConference() {
       const ws = XLSX.utils.json_to_sheet(dataToExport);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Extrato Pix Conciliado');
-      XLSX.writeFile(wb, `Extrato_Pix_Conciliado_${new Date().toISOString().split('T')[0]}.xlsx`);
+      XLSX.writeFile(wb, `Extrato_Pix_Conciliado_${getTodayLocalYYYYMMDD()}.xlsx`);
       setNotification({ type: 'success', message: 'Extrato Excel baixado com sucesso!' });
     } catch (e: any) {
       setNotification({ type: 'error', message: 'Erro ao exportar Excel: ' + e.message });
@@ -1165,7 +1185,7 @@ export function PixConference() {
       doc.setFont('helvetica', 'normal');
       doc.text(`Instituição: ${institution?.name || 'Escola Diocesana de Ministérios'}`, margin, 24);
       doc.text(`Endereço: ${institution?.address || 'Av. Venus, 195 - Guarulhos'}`, margin, 28);
-      doc.text(`Origem (Lote): ${batchLabel} | Data de Emissão: ${new Date().toLocaleString('pt-BR')}`, margin, 32);
+      doc.text(`Origem (Lote): ${batchLabel} | Data de Emissão: ${new Date().toLocaleDateString('pt-BR')}`, margin, 32);
 
       // Stats Box
       doc.setDrawColor(240);
@@ -1238,7 +1258,7 @@ export function PixConference() {
         }
       });
 
-      doc.save(`Extrato_Conferencia_Pix_${new Date().toISOString().split('T')[0]}.pdf`);
+      doc.save(`Extrato_Conferencia_Pix_${getTodayLocalYYYYMMDD()}.pdf`);
       setNotification({ type: 'success', message: 'PDF do Extrato (Conferência em Paisagem) gerado com sucesso!' });
     } catch (error: any) {
       setNotification({ type: 'error', message: 'Erro ao gerar PDF: ' + error.message });
@@ -1278,7 +1298,7 @@ export function PixConference() {
       doc.setFont('helvetica', 'normal');
       doc.text(`Instituição: ${institution?.name || 'Escola Diocesana de Ministérios'}`, margin, 24);
       doc.text(`Endereço: ${institution?.address || 'Av. Venus, 195 - Guarulhos'}`, margin, 28);
-      doc.text(`Origem (Lote): ${batchLabel} | Data de Emissão: ${new Date().toLocaleString('pt-BR')}`, margin, 32);
+      doc.text(`Origem (Lote): ${batchLabel} | Data de Emissão: ${new Date().toLocaleDateString('pt-BR')}`, margin, 32);
 
       // Stats Box
       doc.setDrawColor(240);
@@ -1417,11 +1437,29 @@ export function PixConference() {
 
       if (alreadyExisting.length > 0) {
         const confirmMsg = `${alreadyExisting.length} registro(s) já constam no sistema. Deseja atualizar estes registros?`;
-        if (!window.confirm(confirmMsg)) {
-          setIsSaving(false);
-          return;
-        }
+        setDuplicateSaveConfirm({
+          message: confirmMsg,
+          transactionsWithId
+        });
+        setIsSaving(false);
+        return;
       }
+
+      await executeSaveReconciliation(transactionsWithId);
+    } catch (error: any) {
+      console.error('Erro ao salvar:', error);
+      setNotification({
+        type: 'error',
+        message: 'Falha no salvamento: ' + (error.message || 'Erro desconhecido.')
+      });
+      setIsSaving(false);
+    }
+  };
+
+  const executeSaveReconciliation = async (transactionsWithId: PixTransaction[]) => {
+    setIsSaving(true);
+    setSaveProgress(0);
+    try {
 
       // Process in chunks for progress reporting and to avoid timeouts
       const sessionBatchId = crypto.randomUUID();
@@ -1468,7 +1506,7 @@ export function PixConference() {
           batch_id: t.batch_id || sessionBatchId,
           file_name: customFileName || file?.name || 'Importação Manual',
           transaction_id: t.transaction_id,
-          date: parseSafeDate(t.date).toISOString(),
+          date: `${formatLocalYYYYMMDD(parseSafeDate(t.date))}T12:00:00.000Z`,
           payer_name: t.payer_name,
           origin_bank: t.origin_bank,
           amount: Number(t.amount) || 0,
@@ -1535,7 +1573,7 @@ export function PixConference() {
       doc.setTextColor(120);
       doc.setFont('helvetica', 'normal');
       doc.text(`Arquivo: ${customFileName || file?.name || 'Importação Manual'}`, margin, 24);
-      doc.text(`Data: ${new Date().toLocaleString('pt-BR')}`, margin, 28);
+      doc.text(`Data: ${new Date().toLocaleDateString('pt-BR')}`, margin, 28);
 
       // Stats Summary Box
       doc.setDrawColor(240);
@@ -1659,7 +1697,7 @@ export function PixConference() {
     try {
       const studentClass = classes.find(c => c.id === student.class_id);
       const normalizedItems = (contributions || []).map((c: any) => {
-        const rawDate = c.payment_date || c.transaction_date || new Date().toISOString().split('T')[0];
+        const rawDate = c.payment_date || c.transaction_date || getTodayLocalYYYYMMDD();
         const parsedDate = parseSafeDate(rawDate);
         const fallbackMonth = !isNaN(parsedDate.getTime()) ? parsedDate.getMonth() + 1 : new Date().getMonth() + 1;
         const fallbackYear = !isNaN(parsedDate.getTime()) ? parsedDate.getFullYear() : new Date().getFullYear();
@@ -1771,11 +1809,13 @@ export function PixConference() {
 
       const student = registeringContribution.student || scopedStudents.find(s => s.id === studentId);
       setNotification({ type: 'success', message: 'Contribuições registradas com sucesso!' });
-      
-      if (confirm(`Deseja emitir o recibo para os ${selectedPeriods.length} períodos agora?`)) {
-        generateReceiptLocal(savedData as any, student);
-      }
-      
+
+      setReceiptPromptData({
+        count: selectedPeriods.length,
+        savedData: savedData as any[],
+        student
+      });
+
       setRegisteringContribution(null);
       setSelectedPeriods([{ month: new Date().getMonth() + 1, year: new Date().getFullYear() }]);
     } catch (error: any) {
@@ -1937,25 +1977,11 @@ export function PixConference() {
           </div>
           
           <div className="flex items-center gap-3">
-            <button 
-              title="Ativar ou desativar modo de simulação sem salvar alterações"
-              onClick={() => setIsSimulationMode(!isSimulationMode)}
-              className={cn(
-                "px-4 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-2 border",
-                isSimulationMode 
-                  ? "bg-amber-500 text-white border-amber-600 shadow-lg shadow-amber-100" 
-                  : "bg-slate-50 text-slate-400 border-slate-200"
-              )}
-            >
-              {isSimulationMode ? <Check size={14} /> : <Database size={14} />}
-              {isSimulationMode ? 'Simulação Ativa' : 'Modo Simulação'}
-            </button>
-
             {activeTab === 'new' && transactions.length > 0 && (
               <button 
                 title="Salvar conciliação Pix no banco de dados"
                 onClick={handleSave} 
-                disabled={isSaving || isSimulationMode} 
+                disabled={isSaving} 
                 className={cn(
                   "flex items-center gap-2 px-8 py-3 rounded-xl font-bold",
                   SYS_BTN.save
@@ -2473,13 +2499,13 @@ export function PixConference() {
                   </div>
                   
                   <div className="flex flex-wrap items-center gap-3">
-                    {selectedHistoryIds.size > 0 && (
+                    {canDelete && selectedHistoryIds.size > 0 && (
                       <div className="flex items-center gap-2 pr-3 border-r border-slate-200 animate-in slide-in-from-left-4">
                         <button 
                           title="Excluir lançamentos selecionados do histórico"
                           onClick={handleBulkDeleteHistory}
                           disabled={isDeleting}
-                          className="h-10 px-4 bg-red-650 hover:bg-red-700 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50 cursor-pointer"
+                          className="h-10 px-4 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm active:scale-95 disabled:opacity-50 cursor-pointer"
                         >
                           {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                           Excluir ({selectedHistoryIds.size})
@@ -2487,15 +2513,17 @@ export function PixConference() {
                       </div>
                     )}
 
-                    <button 
-                      title="Apagar todo o histórico de conciliações Pix"
-                      onClick={handleResetDatabase}
-                      disabled={isDeleting}
-                      className="h-10 px-4 bg-white border border-slate-200 text-slate-600 rounded-lg text-[10px] font-bold uppercase tracking-wider hover:text-red-600 hover:border-red-200 transition-all flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
-                    >
-                      <RotateCcw size={14} />
-                      Limpar Tudo
-                    </button>
+                    {canDelete && (
+                      <button 
+                        title="Apagar todo o histórico de conciliações Pix"
+                        onClick={handleResetDatabase}
+                        disabled={isDeleting}
+                        className="h-10 px-4 bg-white border border-slate-200 text-slate-600 rounded-lg text-[10px] font-bold uppercase tracking-wider hover:text-red-600 hover:border-red-200 transition-all flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                      >
+                        <RotateCcw size={14} />
+                        Limpar Tudo
+                      </button>
+                    )}
                     
                     <button 
                       title="Selecionar ou desmarcar todos os registros do histórico"
@@ -2504,7 +2532,7 @@ export function PixConference() {
                         "h-10 px-4 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border shadow-sm active:scale-95 cursor-pointer",
                         selectedHistoryIds.size > 0 && selectedHistoryIds.size === historyByMonth.flatMap(m => m.batches.flatMap((b: any) => b.transactions)).length
                           ? "bg-slate-900 text-white border-slate-900 hover:bg-slate-800"
-                          : "bg-white text-slate-600 border-slate-200 hover:border-slate-350 hover:text-slate-900"
+                          : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900"
                       )}
                     >
                       {selectedHistoryIds.size > 0 && selectedHistoryIds.size === historyByMonth.flatMap(m => m.batches.flatMap((b: any) => b.transactions)).length
@@ -2535,7 +2563,7 @@ export function PixConference() {
                       onClick={() => setHistoryFilter(f)}
                       className={cn(
                         "px-5 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer",
-                        historyFilter === f ? "bg-white text-slate-900 shadow-sm border border-slate-250/30" : "text-slate-500 hover:text-slate-700 font-medium"
+                        historyFilter === f ? "bg-white text-slate-900 shadow-sm border border-slate-200/60" : "text-slate-500 hover:text-slate-700 font-medium"
                       )}
                     >
                       {f === 'all' ? 'Ver Todos' : f === 'matched' ? 'Conciliados' : f === 'multiple' ? 'Conflitos' : 'Pendentes'}
@@ -2555,7 +2583,7 @@ export function PixConference() {
 
                     <div className="space-y-4">
                       {monthGroup.batches.map((batch: any) => (
-                        <div key={batch.batch_id} className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden transition-all hover:border-slate-350 group/batch">
+                        <div key={batch.batch_id} className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden transition-all hover:border-slate-300 group/batch">
                           <div 
                             onClick={() => toggleBatch(batch.batch_id)}
                             className="p-6 flex flex-col md:flex-row md:items-center justify-between cursor-pointer hover:bg-slate-50/30 transition-colors gap-6"
@@ -2620,43 +2648,45 @@ export function PixConference() {
                               </div>
                               
                               <div className="flex items-center gap-2">
-                                {deleteConfirmId === batch.batch_id ? (
-                                  <div className="flex items-center gap-2 bg-red-50 p-2 rounded-lg border border-red-200 animate-in fade-in slide-in-from-right-4">
-                                    <div className="flex items-center gap-1.5 px-2">
-                                      <AlertCircle size={14} className="text-red-500" />
-                                      <p className="text-[9px] font-bold text-red-600 uppercase">Confirmar?</p>
+                                {canDelete && (
+                                  deleteConfirmId === batch.batch_id ? (
+                                    <div className="flex items-center gap-2 bg-red-50 p-2 rounded-lg border border-red-200 animate-in fade-in slide-in-from-right-4">
+                                      <div className="flex items-center gap-1.5 px-2">
+                                        <AlertCircle size={14} className="text-red-500" />
+                                        <p className="text-[9px] font-bold text-red-600 uppercase">Confirmar?</p>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 font-sans">
+                                        {isDeleting ? (
+                                          <Loader2 size={14} className="animate-spin text-red-600 mx-4" />
+                                        ) : (
+                                          <>
+                                            <button 
+                                              title="Confirmar exclusão deste lote"
+                                              onClick={(e) => { e.stopPropagation(); handleDeleteHistory(batch.batch_id); }}
+                                              className="px-3 h-8 bg-red-600 text-white text-[9px] font-bold uppercase rounded-lg hover:bg-red-700 transition-all shadow-sm cursor-pointer"
+                                            >
+                                              Sim
+                                            </button>
+                                            <button 
+                                              title="Cancelar exclusão deste lote"
+                                              onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(null); }}
+                                              className="px-3 h-8 bg-white text-slate-500 border border-slate-200 text-[9px] font-bold uppercase rounded-lg hover:bg-slate-50 transition-all cursor-pointer"
+                                            >
+                                              Não
+                                            </button>
+                                          </>
+                                        )}
+                                      </div>
                                     </div>
-                                    <div className="flex items-center gap-1.5 font-sans">
-                                      {isDeleting ? (
-                                        <Loader2 size={14} className="animate-spin text-red-650 mx-4" />
-                                      ) : (
-                                        <>
-                                          <button 
-                                            title="Confirmar exclusão deste lote"
-                                            onClick={(e) => { e.stopPropagation(); handleDeleteHistory(batch.batch_id); }}
-                                            className="px-3 h-8 bg-red-650 text-white text-[9px] font-bold uppercase rounded-lg hover:bg-red-700 transition-all shadow-sm cursor-pointer"
-                                          >
-                                            Sim
-                                          </button>
-                                          <button 
-                                            title="Cancelar exclusão deste lote"
-                                            onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(null); }}
-                                            className="px-3 h-8 bg-white text-slate-500 border border-slate-200 text-[9px] font-bold uppercase rounded-lg hover:bg-slate-50 transition-all cursor-pointer"
-                                          >
-                                            Não
-                                          </button>
-                                        </>
-                                      )}
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <button 
-                                    onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(batch.batch_id); }}
-                                    className="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-lg transition-all outline-none cursor-pointer"
-                                    title="Remover este lote"
-                                  >
-                                    <Trash2 size={16} />
-                                  </button>
+                                  ) : (
+                                    <button 
+                                      onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(batch.batch_id); }}
+                                      className="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-lg transition-all outline-none cursor-pointer"
+                                      title="Remover este lote"
+                                    >
+                                      <Trash2 size={16} />
+                                    </button>
+                                  )
                                 )}
                                 <div className={cn(
                                   "w-10 h-10 rounded-lg flex items-center justify-center transition-all bg-slate-50 border border-slate-200 text-slate-400",
@@ -2781,7 +2811,7 @@ export function PixConference() {
                                                   "p-2 rounded-lg transition-all shadow-sm border relative group focus:ring-4 focus:ring-slate-500/10 outline-none cursor-pointer",
                                                   registeredPixIds.has(String(t.transaction_id))
                                                     ? "bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-700"
-                                                    : "bg-white border-slate-200 text-slate-500 hover:text-slate-800 hover:border-slate-350"
+                                                    : "bg-white border-slate-200 text-slate-500 hover:text-slate-800 hover:border-slate-300"
                                                 )}
                                               >
                                                 <DownloadCloud size={14} />
@@ -2790,17 +2820,15 @@ export function PixConference() {
                                                 </div>
                                               </button>
                                             )}
-                                            <button 
-                                              title="Excluir transação do histórico"
-                                              onClick={() => {
-                                                if (true) {
-                                                  handleDeleteHistoryItem(t.id);
-                                                }
-                                              }}
-                                              className={cn("p-2 rounded-lg", SYS_BTN.delete)}
-                                            >
-                                              <Trash2 size={14} />
-                                            </button>
+                                            {canDelete && (
+                                              <button 
+                                                title="Excluir transação do histórico"
+                                                onClick={() => handleDeleteHistoryItem(t.id)}
+                                                className={cn("p-2 rounded-lg", SYS_BTN.delete)}
+                                              >
+                                                <Trash2 size={14} />
+                                              </button>
+                                            )}
                                           </div>
                                         </td>
                                       </tr>
@@ -3400,7 +3428,7 @@ export function PixConference() {
                       </div>
                       <div className="space-y-1">
                         <p className="text-slate-600 font-bold text-sm uppercase tracking-wide">Arquivo: <span className="text-slate-400">{customFileName || file?.name || 'Importação Manual'}</span></p>
-                        <p className="text-slate-400 text-xs font-medium">Emissão: {new Date().toLocaleString('pt-BR')}</p>
+                        <p className="text-slate-400 text-xs font-medium">Emissão: {new Date().toLocaleDateString('pt-BR')}</p>
                       </div>
                     </div>
                     <div className="text-right space-y-3">
@@ -3557,7 +3585,7 @@ export function PixConference() {
                       }
                       const link = document.createElement('a');
                       link.href = extratoPdfBlobUrl;
-                      link.download = `Extrato_Conferencia_Pix_${new Date().toISOString().split('T')[0]}.pdf`;
+                      link.download = `Extrato_Conferencia_Pix_${getTodayLocalYYYYMMDD()}.pdf`;
                       link.click();
                       setNotification({ type: 'success', message: 'Extrato baixado em PDF para impressão.' });
                     }}
@@ -3571,7 +3599,7 @@ export function PixConference() {
                     onClick={() => {
                       const link = document.createElement('a');
                       link.href = extratoPdfBlobUrl;
-                      link.download = `Extrato_Conferencia_Pix_${new Date().toISOString().split('T')[0]}.pdf`;
+                      link.download = `Extrato_Conferencia_Pix_${getTodayLocalYYYYMMDD()}.pdf`;
                       link.click();
                     }}
                     className={cn("px-6 py-3.5 rounded-2xl font-black flex items-center gap-2 text-xs uppercase tracking-wider", SYS_BTN.doc)}
@@ -3829,6 +3857,39 @@ export function PixConference() {
           {institution?.footer_text || `Relatório gerado automaticamente pelo sistema ${institution?.name || 'ESCMIN'}. Página 1 de 1.`}
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(duplicateSaveConfirm)}
+        title="Registros Já Existentes"
+        message={duplicateSaveConfirm?.message || ''}
+        confirmLabel="Sim, Atualizar Registros"
+        variant="warning"
+        onConfirm={() => {
+          const list = duplicateSaveConfirm?.transactionsWithId;
+          setDuplicateSaveConfirm(null);
+          if (list) {
+            executeSaveReconciliation(list);
+          }
+        }}
+        onCancel={() => setDuplicateSaveConfirm(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(receiptPromptData)}
+        title="Emitir Recibo Agora"
+        message={receiptPromptData ? `Deseja emitir o recibo para os ${receiptPromptData.count} períodos agora?` : ''}
+        confirmLabel="Emitir Recibo"
+        cancelLabel="Agora Não"
+        variant="info"
+        onConfirm={() => {
+          const payload = receiptPromptData;
+          setReceiptPromptData(null);
+          if (payload) {
+            generateReceiptLocal(payload.savedData as any, payload.student);
+          }
+        }}
+        onCancel={() => setReceiptPromptData(null)}
+      />
     </>
   );
 }

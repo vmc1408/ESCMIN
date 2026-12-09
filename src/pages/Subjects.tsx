@@ -33,6 +33,7 @@ import { drawStandardReportHeader, drawStandardReportFooter } from '../lib/pdfRe
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { academicSecurityService, EntityHistorySafetyCheckResult } from '../services/academicSecurityService';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 interface Subject {
   id: string;
@@ -149,6 +150,11 @@ export function Subjects() {
   const [hoverShowList, setHoverShowList] = useState(false);
   const [formData, setFormData] = useState<Partial<Subject>>({});
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [toggleStatusConfirm, setToggleStatusConfirm] = useState<{
+    message: string;
+    isReactivate: boolean;
+    newStatus: 'Ativo' | 'Inativo';
+  } | null>(null);
   const [subjectDeleteSafety, setSubjectDeleteSafety] = useState<EntityHistorySafetyCheckResult | null>(null);
   const [checkingSubjectSafety, setCheckingSubjectSafety] = useState(false);
   const [notification, setNotification] = useState<{type: 'success' | 'error', message: string} | null>(null);
@@ -396,7 +402,7 @@ export function Subjects() {
       };
     } catch (error) {
       console.error('Error generating subject list PDF:', error);
-      alert('Erro ao gerar relatório de disciplinas');
+      setNotification({ type: 'error', message: 'Erro ao gerar relatório de disciplinas.' });
     }
   };
 
@@ -500,7 +506,17 @@ export function Subjects() {
       ? `Deseja reativar a disciplina "${selectedSubject.name}"?`
       : `Deseja inativar/desabilitar a disciplina "${selectedSubject.name}"? (O perfil de Assistente pode inativar ou desabilitar registros).`;
 
-    if (!window.confirm(confirmMsg)) return;
+    setToggleStatusConfirm({
+      message: confirmMsg,
+      isReactivate: isCurrentlyInactive,
+      newStatus
+    });
+  }, [selectedSubject, formData.status, canManipulateSubject]);
+
+  const executeToggleSubjectStatus = React.useCallback(async () => {
+    if (!selectedSubject?.id || !toggleStatusConfirm) return;
+    const { isReactivate: isCurrentlyInactive, newStatus } = toggleStatusConfirm;
+    setToggleStatusConfirm(null);
 
     try {
       setLoading(true);
@@ -523,7 +539,7 @@ export function Subjects() {
     } finally {
       setLoading(false);
     }
-  }, [selectedSubject, formData.status, canManipulateSubject, fetchSubjects]);
+  }, [selectedSubject, toggleStatusConfirm, fetchSubjects]);
 
   const handleOpenDeleteConfirm = React.useCallback(async () => {
     if (!selectedSubject?.id) return;
@@ -832,7 +848,7 @@ export function Subjects() {
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading ? (
             <div className="flex items-center justify-center h-32">
-              <Loader2 className="animate-spin text-slate-705" />
+              <Loader2 className="animate-spin text-slate-700" />
             </div>
           ) : filteredSubjects.map((subject, sIdx) => {
             const teacher = teachers.find(t => t.id === subject.teacher_id);
@@ -1646,6 +1662,15 @@ export function Subjects() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(toggleStatusConfirm)}
+        title={toggleStatusConfirm?.isReactivate ? 'Reativar Disciplina' : 'Inativar Disciplina'}
+        message={toggleStatusConfirm?.message || ''}
+        confirmLabel={toggleStatusConfirm?.isReactivate ? 'Sim, Reativar' : 'Sim, Inativar'}
+        variant={toggleStatusConfirm?.isReactivate ? 'info' : 'warning'}
+        onConfirm={executeToggleSubjectStatus}
+        onCancel={() => setToggleStatusConfirm(null)}
+      />
     </>
   );
 }

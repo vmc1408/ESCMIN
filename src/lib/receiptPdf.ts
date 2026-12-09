@@ -164,7 +164,7 @@ export function downloadContributionReceiptPdf({
   const margin = 15;
   const centerX = pageWidth / 2;
 
-  const instName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase();
+  const instName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
   const instSubtitle = (institution?.subtitle || '').toUpperCase();
   const dioceseLine = resolveReceiptDioceseLine(institution);
   const contactInfo = [

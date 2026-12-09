@@ -324,9 +324,7 @@ export const saveData = async (collectionName: string, id: string | undefined, d
   let payload = { ...data, id: finalId };
   if (collectionName === 'students' && payload.registration_number !== undefined && payload.registration_number !== null) {
     const normalizedReg = normalizeRegistrationNumber(payload.registration_number);
-    if (normalizedReg) {
-      payload.registration_number = normalizedReg;
-    }
+    payload.registration_number = normalizedReg || null;
   }
 
   if (!isSupabaseConfigured) {
@@ -449,7 +447,63 @@ export const saveBatch = async (collectionName: string, items: any[], timeoutMs 
     throw new Error(`[Supabase] Supabase não configurado. Impossível salvar lote em ${collectionName}.`);
   }
 
-  let payloads = items.map((item, idx) => {
+  const currentYear = new Date().getFullYear();
+  let nextStudentSeq = 0;
+  const usedRegNumbers = new Set<string>();
+
+  if (collectionName === 'students') {
+    const needsFallbackReg = items.some((item) => {
+      const regNum = item?.registration_number ? String(item.registration_number).trim() : '';
+      return !regNum || regNum === 'null' || regNum === 'undefined';
+    });
+
+    items.forEach((item) => {
+      const regNum = item?.registration_number ? String(item.registration_number).trim() : '';
+      if (regNum && regNum !== 'null' && regNum !== 'undefined') {
+        const normalized = normalizeRegistrationNumber(regNum);
+        usedRegNumbers.add(normalized);
+        const match = normalized.match(/^(\d+)\/(\d{4})$/);
+        if (match && Number(match[2]) === currentYear) {
+          const seq = parseInt(match[1], 10);
+          if (!isNaN(seq) && seq > nextStudentSeq) nextStudentSeq = seq;
+        }
+      }
+    });
+
+    if (needsFallbackReg) {
+      try {
+        const { data: existingRegs } = await fetchWithTimeout(
+          () => supabase.from('students').select('registration_number'),
+          timeoutMs
+        );
+        (existingRegs || []).forEach((row: any) => {
+          const raw = row?.registration_number ? String(row.registration_number).trim() : '';
+          if (!raw) return;
+          const normalized = normalizeRegistrationNumber(raw);
+          usedRegNumbers.add(normalized);
+          const match = normalized.match(/^(\d+)\/(\d{4})$/);
+          if (match && Number(match[2]) === currentYear) {
+            const seq = parseInt(match[1], 10);
+            if (!isNaN(seq) && seq > nextStudentSeq) nextStudentSeq = seq;
+          }
+        });
+      } catch (seqErr) {
+        console.warn('[Supabase] Falha ao consultar maior RA existente antes de saveBatch:', seqErr);
+      }
+    }
+  }
+
+  const nextAvailableReg = () => {
+    let candidate = '';
+    do {
+      nextStudentSeq += 1;
+      candidate = `${String(nextStudentSeq).padStart(6, '0')}/${currentYear}`;
+    } while (usedRegNumbers.has(candidate));
+    usedRegNumbers.add(candidate);
+    return candidate;
+  };
+
+  let payloads = items.map((item) => {
     const p = {
       ...item,
       id: item.id || crypto.randomUUID()
@@ -457,8 +511,7 @@ export const saveBatch = async (collectionName: string, items: any[], timeoutMs 
     if (collectionName === 'students') {
       const regNum = p.registration_number ? String(p.registration_number).trim() : '';
       if (!regNum || regNum === 'null' || regNum === 'undefined') {
-        const currentYear = new Date().getFullYear();
-        p.registration_number = `${String(idx + 1).padStart(6, '0')}/${currentYear}`;
+        p.registration_number = nextAvailableReg();
       } else {
         p.registration_number = normalizeRegistrationNumber(regNum);
       }
@@ -488,13 +541,12 @@ export const saveBatch = async (collectionName: string, items: any[], timeoutMs 
         // Fallback para constraint de registration_number em students
         if (collectionName === 'students' && errorMsgLower.includes('registration_number') && errorMsgLower.includes('not-null')) {
           console.warn(`[Supabase] Corrigindo registration_number ausente em lote de "${collectionName}".`);
-          const currentYear = new Date().getFullYear();
-          payloads = payloads.map((p: any, pIdx: number) => {
+          payloads = payloads.map((p: any) => {
             const reg = p.registration_number ? String(p.registration_number).trim() : '';
             return {
               ...p,
               registration_number: (!reg || reg === 'null' || reg === 'undefined')
-                ? `${String(pIdx + 1).padStart(6, '0')}/${currentYear}`
+                ? nextAvailableReg()
                 : normalizeRegistrationNumber(reg)
             };
           });
@@ -655,11 +707,16 @@ export const deleteData = async (collectionName: string, id: string) => {
         await supabase.from('classes').update({ subject_id_sem2: null }).eq('subject_id_sem2', id);
       } catch (e) {}
     } else if (collectionName === 'courses') {
+      let courseRefs = [id];
       try {
-        await supabase.from('classes').update({ course: null }).eq('course', id);
+        const { data: courseRow } = await supabase.from('courses').select('name').eq('id', id).maybeSingle();
+        if (courseRow?.name) courseRefs.push(courseRow.name);
       } catch (e) {}
       try {
-        await supabase.from('students').update({ course: null }).eq('course', id);
+        await supabase.from('classes').update({ course: null }).in('course', courseRefs);
+      } catch (e) {}
+      try {
+        await supabase.from('students').update({ course: null }).in('course', courseRefs);
       } catch (e) {}
     } else if (collectionName === 'foraries') {
       try {
@@ -748,11 +805,20 @@ export const deleteBatch = async (collectionName: string, ids: string[]) => {
       await supabase.from('classes').update({ subject_id_sem2: null }).in('subject_id_sem2', ids);
     } catch (e) {}
   } else if (collectionName === 'courses') {
+    const courseRefs = [...ids];
     try {
-      await supabase.from('classes').update({ course: null }).in('course', ids);
+      const { data: courseRows } = await supabase.from('courses').select('name').in('id', ids);
+      if (Array.isArray(courseRows)) {
+        courseRows.forEach((r: any) => {
+          if (r?.name) courseRefs.push(r.name);
+        });
+      }
     } catch (e) {}
     try {
-      await supabase.from('students').update({ course: null }).in('course', ids);
+      await supabase.from('classes').update({ course: null }).in('course', courseRefs);
+    } catch (e) {}
+    try {
+      await supabase.from('students').update({ course: null }).in('course', courseRefs);
     } catch (e) {}
   } else if (collectionName === 'foraries') {
     try {
@@ -850,7 +916,7 @@ export const autoIdentifyAllStudentsCourses = async (): Promise<{ totalStudents:
     const classesMap = new Map<string, any>((allClasses || []).map((c: any) => [c.id, c]));
 
     let updatedCount = 0;
-    const updatesToSave: Array<{ id: string; course: string; class_id?: string; start_date?: string }> = [];
+    const updatesToSave: Array<{ id: string; course: string; class_id?: string; start_date?: string; registration_number?: string }> = [];
 
     for (const student of allStudents || []) {
       if (student.status === 'Inativo') continue;
@@ -903,8 +969,30 @@ export const autoIdentifyAllStudentsCourses = async (): Promise<{ totalStudents:
         }
         const regStr = payload.registration_number ? String(payload.registration_number).trim() : '';
         if (!regStr || regStr === 'null' || regStr === 'undefined') {
-          const yearStr = String(new Date().getFullYear());
-          payload.registration_number = `${String(updatesToSave.length + 1).padStart(6, '0')}/${yearStr}`;
+          const currentYearStr = String(new Date().getFullYear());
+          const usedRegs = new Set<string>(
+            (allStudents || [])
+              .map((s: any) => (s?.registration_number ? normalizeRegistrationNumber(String(s.registration_number).trim()) : ''))
+              .filter(Boolean)
+          );
+          let maxSeq = 0;
+          usedRegs.forEach((norm) => {
+            const m = norm.match(/^(\d+)\/(\d{4})$/);
+            if (m && m[2] === currentYearStr) {
+              const seq = parseInt(m[1], 10);
+              if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+            }
+          });
+          updatesToSave.forEach((u) => {
+            if (u.registration_number) usedRegs.add(u.registration_number);
+          });
+          let candidate = '';
+          let seqCursor = maxSeq + updatesToSave.length;
+          do {
+            seqCursor += 1;
+            candidate = `${String(seqCursor).padStart(6, '0')}/${currentYearStr}`;
+          } while (usedRegs.has(candidate));
+          payload.registration_number = candidate;
         }
         updatesToSave.push(payload);
       }

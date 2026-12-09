@@ -141,21 +141,33 @@ export function safeFormat(date: string | Date | null | undefined, formatStr: st
   }
 }
 
-export function parseSafeDate(dateValue: any): Date {
-  if (!dateValue) return new Date();
-  
+export function formatLocalYYYYMMDD(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayLocalYYYYMMDD(): string {
+  return formatLocalYYYYMMDD(new Date());
+}
+
+export function parseSafeDateOrNull(dateValue: any): Date | null {
+  if (!dateValue) return null;
+
   if (dateValue instanceof Date) {
     if (isNaN(dateValue.getTime()) || dateValue.getFullYear() < 1500 || dateValue.getFullYear() > 2100) {
-      return new Date();
+      return null;
     }
     return dateValue;
   }
-  
+
   const dateStr = String(dateValue).trim();
-  
+  if (!dateStr) return null;
+
   // Reject >4-digit years explicitly
   if (/^\d{5,}-/.test(dateStr)) {
-    return new Date();
+    return null;
   }
 
   // Try YYYY-MM-DD pure date first to avoid UTC shifts
@@ -170,9 +182,9 @@ export function parseSafeDate(dateValue: any): Date {
         return d;
       }
     }
-    return new Date();
+    return null;
   }
-  
+
   // Try DD/MM/YYYY
   if (dateStr.includes('/')) {
     const parts = dateStr.split('/');
@@ -190,23 +202,32 @@ export function parseSafeDate(dateValue: any): Date {
         }
       }
     }
-    return new Date();
+    return null;
   }
 
   // Try ISO string or standard Date format with strict year bounds
-  let d = new Date(dateStr);
+  const d = new Date(dateStr);
   if (!isNaN(d.getTime()) && d.getFullYear() >= 1500 && d.getFullYear() <= 2100) return d;
 
   // Excel numeric date
   const num = Number(dateValue);
   if (!isNaN(num) && num > 30000 && num < 110000) {
-    const excelDate = new Date(Math.round((num - 25569) * 86400 * 1000));
-    if (!isNaN(excelDate.getTime()) && excelDate.getFullYear() >= 1500 && excelDate.getFullYear() <= 2100) {
-      return excelDate;
+    const utcDate = new Date(Math.round((num - 25569) * 86400 * 1000));
+    if (!isNaN(utcDate.getTime())) {
+      const y = utcDate.getUTCFullYear();
+      const m = utcDate.getUTCMonth();
+      const d = utcDate.getUTCDate();
+      if (y >= 1500 && y <= 2100) {
+        return new Date(y, m, d, 12, 0, 0);
+      }
     }
   }
-  
-  return new Date();
+
+  return null;
+}
+
+export function parseSafeDate(dateValue: any): Date {
+  return parseSafeDateOrNull(dateValue) || new Date();
 }
 
 export function maskCEP(value: string) {

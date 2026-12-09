@@ -27,12 +27,14 @@ import {
   GraduationCap
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { cn, detectCourseFromClass, normalizeRegistrationNumber } from '../lib/utils';
+import { cn, detectCourseFromClass, normalizeRegistrationNumber, parseSafeDateOrNull, formatLocalYYYYMMDD } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, saveBatch, deleteBatch } from '../lib/database';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useImport, ImportType } from '../contexts/ImportContext';
+import { useUnits } from '../contexts/UnitContext';
+import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { ImportBatchRecord, Course, Class } from '../types';
 
 type ImportStep = 'type' | 'upload' | 'mapping' | 'processing' | 'review';
@@ -167,6 +169,8 @@ export function Import() {
     finishImport, 
     resetImport: resetGlobalImport 
   } = useImport();
+  const { selectedUnitId, activeUnits } = useUnits();
+  const activeImportUnitId = selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz';
 
   const [activeTab, setActiveTab] = useState<'import' | 'history'>('import');
   const [importType, setImportType] = useState<ImportType | null>(null);
@@ -323,10 +327,10 @@ export function Import() {
             setData(jsonData);
             setStep('mapping');
           } else {
-            alert('A planilha selecionada está vazia ou não contém linhas de dados válidas.');
+            setNotification({ type: 'error', message: 'A planilha selecionada está vazia ou não contém linhas de dados válidas.' });
           }
         } catch (err: any) {
-          alert('Erro ao ler a planilha: ' + (err.message || 'Formato incompatível.'));
+          setNotification({ type: 'error', message: 'Erro ao ler a planilha: ' + (err.message || 'Formato incompatível.') });
         }
       };
       reader.readAsBinaryString(selectedFile);
@@ -413,8 +417,7 @@ export function Import() {
         const row = chunk[j];
         const recordIndex = i + j;
         const entity: any = {
-          created_at: new Date().toISOString(),
-          _import_batch_id: batchId
+          created_at: new Date().toISOString()
         };
 
         // Map column values
@@ -424,6 +427,23 @@ export function Import() {
             entity[dbField] = typeof row[colName] === 'string' ? row[colName].trim() : row[colName];
           }
         });
+
+        // Normalize date fields across entities (handles Excel serial numbers and DD/MM/YYYY)
+        if (entity.birth_date !== undefined && entity.birth_date !== null && String(entity.birth_date).trim() !== '') {
+          const parsedBirth = parseSafeDateOrNull(entity.birth_date);
+          if (parsedBirth) entity.birth_date = formatLocalYYYYMMDD(parsedBirth);
+        }
+        if (entity.start_date !== undefined && entity.start_date !== null && String(entity.start_date).trim() !== '') {
+          const parsedStart = parseSafeDateOrNull(entity.start_date);
+          if (parsedStart) entity.start_date = formatLocalYYYYMMDD(parsedStart);
+        }
+
+        // Assign unit_id for multi-polo entities
+        if (['classes', 'students', 'teachers', 'subjects', 'courses'].includes(importType)) {
+          if (!entity.unit_id) {
+            entity.unit_id = activeImportUnitId;
+          }
+        }
 
         // 1. SPECIFIC RULES FOR CLASSES
         if (importType === 'classes') {
@@ -522,11 +542,23 @@ export function Import() {
           }
           entity.registration_number = rawId;
 
-          // Auto-detect course for imported student if empty
-          if (!entity.course && entity.class_id) {
-            const matchedCls = classesList?.find(c => c.id === entity.class_id || c.code === entity.class_id || c.name === entity.class_id);
+          // Resolve class_id from code or name to canonical class.id, inherit unit_id, and detect course
+          if (entity.class_id) {
+            const rawClassRef = String(entity.class_id).trim();
+            const rawClassLower = rawClassRef.toLowerCase();
+            const matchFn = (c: Class) =>
+              c.id === rawClassRef ||
+              (c.code && c.code.trim().toLowerCase() === rawClassLower) ||
+              (c.name && c.name.trim().toLowerCase() === rawClassLower);
+            const matchedCls =
+              classesList?.find(c => matchFn(c) && isItemInUnit(getItemUnitId(c), activeImportUnitId, activeUnits)) ||
+              classesList?.find(matchFn);
             if (matchedCls) {
-              entity.course = detectCourseFromClass(matchedCls, coursesList);
+              entity.class_id = matchedCls.id;
+              entity.unit_id = getItemUnitId(matchedCls) || activeImportUnitId;
+              if (!entity.course) {
+                entity.course = detectCourseFromClass(matchedCls, coursesList);
+              }
             }
           }
         }
@@ -631,7 +663,7 @@ export function Import() {
   // Revert / Rollback Batch Engine
   const executeRevertBatch = async (batch: ImportBatchRecord) => {
     if (!batch || !batch.inserted_ids || batch.inserted_ids.length === 0) {
-      alert('Nenhum identificador gravado neste lote para remoção.');
+      setNotification({ type: 'error', message: 'Nenhum identificador gravado neste lote para remoção.' });
       return;
     }
 
@@ -666,7 +698,7 @@ export function Import() {
 
     } catch (err: any) {
       console.error('Error reverting batch:', err);
-      alert('Erro ao reverter lote: ' + (err.message || 'Falha na exclusão.'));
+      setNotification({ type: 'error', message: 'Erro ao reverter lote: ' + (err.message || 'Falha na exclusão.') });
     } finally {
       setRevertingBatchId(null);
     }
@@ -677,7 +709,7 @@ export function Import() {
       {/* Toast Notification */}
       {notification && (
         <div className={cn(
-          "p-4 border shadow-md flex items-center justify-between gap-3 animate-in fade-in duration-200",
+          "p-4 border rounded-lg shadow-md flex items-center justify-between gap-3 animate-in fade-in duration-200",
           notification.type === 'success' ? "bg-emerald-50 border-emerald-200 text-emerald-800" :
           notification.type === 'error' ? "bg-red-50 border-red-200 text-red-800" :
           "bg-blue-50 border-blue-200 text-blue-800"
@@ -686,7 +718,7 @@ export function Import() {
             {notification.type === 'success' ? <CheckCircle2 size={18} className="text-emerald-600" /> : <AlertCircle size={18} />}
             <p className="text-xs font-bold uppercase tracking-wide">{notification.message}</p>
           </div>
-          <button onClick={() => setNotification(null)} title="Fechar aviso" className="p-1 hover:bg-black/5 text-slate-500">
+          <button onClick={() => setNotification(null)} title="Fechar aviso" className="p-1 rounded-md hover:bg-black/5 text-slate-500">
             <X size={16} />
           </button>
         </div>
@@ -698,12 +730,12 @@ export function Import() {
         description="Importe planilhas Excel/CSV com acompanhamento em tempo real e opção de reversão segura."
         icon={FileSpreadsheet}
       >
-        <div className="flex items-center border border-slate-200 bg-slate-100 p-1">
+        <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-1">
           <button
             onClick={() => setActiveTab('import')}
             title="Iniciar nova importação de planilha"
             className={cn(
-              "px-4 py-2 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2",
+              "px-4 py-2 rounded-md text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2",
               activeTab === 'import' ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-900"
             )}
           >
@@ -717,14 +749,14 @@ export function Import() {
             }}
             title="Consultar histórico de lotes importados e reverter dados"
             className={cn(
-              "px-4 py-2 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2",
+              "px-4 py-2 rounded-md text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2",
               activeTab === 'history' ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-900"
             )}
           >
             <History size={14} />
             <span>Histórico & Reversões</span>
             {batches.length > 0 && (
-              <span className="px-1.5 py-0.2 bg-blue-900 text-white text-[10px] font-bold">
+              <span className="px-1.5 py-0.2 rounded bg-blue-900 text-white text-[10px] font-bold">
                 {batches.length}
               </span>
             )}
@@ -736,7 +768,7 @@ export function Import() {
       {activeTab === 'import' && (
         <div className="space-y-6">
           {/* Step Breadcrumbs */}
-          <div className="bg-white border border-slate-200 p-3 shadow-xs">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
             <div className="grid grid-cols-5 gap-2 text-center">
               {[
                 { id: 'type', label: '1. Seleção de Tipo' },
@@ -752,7 +784,7 @@ export function Import() {
                   <div
                     key={s.id}
                     className={cn(
-                      "py-2 px-3 border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2",
+                      "py-2 px-3 rounded-lg border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2",
                       isActive ? "bg-slate-900 text-white border-slate-900 shadow-xs" :
                       isPast ? "bg-emerald-50 text-emerald-800 border-emerald-200" :
                       "bg-slate-50 text-slate-400 border-slate-200"
@@ -783,10 +815,10 @@ export function Import() {
                       key={key}
                       onClick={() => handleTypeSelect(key)}
                       title={`Selecionar importação de ${config.label}`}
-                      className="bg-white p-6 border border-slate-200 hover:border-slate-800 hover:shadow-md transition-all text-left flex flex-col justify-between group space-y-4 cursor-pointer"
+                      className="bg-white p-6 rounded-xl border border-slate-200 hover:border-slate-800 hover:shadow-md transition-all text-left flex flex-col justify-between group space-y-4 cursor-pointer"
                     >
                       <div className="flex items-center justify-between">
-                        <div className={cn("w-12 h-12 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform", config.color)}>
+                        <div className={cn("w-12 h-12 rounded-xl flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform", config.color)}>
                           <Icon size={24} />
                         </div>
                         <ChevronRight size={18} className="text-slate-300 group-hover:text-slate-800 transition-colors" />
@@ -813,7 +845,7 @@ export function Import() {
               <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-extrabold text-slate-400 uppercase">Módulo Selecionado:</span>
-                  <span className="px-2 py-0.5 bg-slate-900 text-white text-xs font-black uppercase">
+                  <span className="px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-xs font-black uppercase">
                     {ENTITY_CONFIG[importType].label}
                   </span>
                 </div>
@@ -831,11 +863,11 @@ export function Import() {
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={(e) => { e.preventDefault(); setIsDragging(false); handleFileUpload(e); }}
                 className={cn(
-                  "bg-white border-2 border-dashed p-12 text-center transition-all flex flex-col items-center justify-center space-y-4",
+                  "bg-white rounded-2xl border-2 border-dashed p-12 text-center transition-all flex flex-col items-center justify-center space-y-4",
                   isDragging ? "border-blue-600 bg-blue-50/50" : "border-slate-300 hover:border-slate-800"
                 )}
               >
-                <div className="w-16 h-16 bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
+                <div className="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600">
                   <CloudUpload size={32} />
                 </div>
                 <div className="max-w-md">
@@ -847,7 +879,7 @@ export function Import() {
                   </p>
                 </div>
 
-                <label title="Selecionar arquivo Excel ou CSV no computador" className="px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer shadow-xs transition-colors">
+                <label title="Selecionar arquivo Excel ou CSV no computador" className={cn(SYS_BTN.save, "px-6 py-3 rounded-lg text-xs font-extrabold uppercase tracking-wider cursor-pointer shadow-xs transition-colors")}>
                   <span>Procurar no Computador</span>
                   <input type="file" title="Selecionar planilha Excel ou CSV" className="hidden" accept=".xlsx,.xls,.csv" onChange={handleFileUpload} />
                 </label>
@@ -857,7 +889,7 @@ export function Import() {
 
           {/* STEP 3: MAPPING */}
           {step === 'mapping' && importType && (
-            <div className="bg-white border border-slate-200 p-6 shadow-xs space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 pb-4">
                 <div>
                   <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">
@@ -867,7 +899,7 @@ export function Import() {
                     Arquivo: <strong>{file?.name}</strong> • <strong>{data.length}</strong> linhas encontradas
                   </p>
                 </div>
-                <span className="px-3 py-1 bg-blue-50 border border-blue-200 text-blue-900 text-xs font-black uppercase self-start">
+                <span className="px-3 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-xs font-black uppercase self-start">
                   {data.length} Registros Prontos
                 </span>
               </div>
@@ -879,7 +911,7 @@ export function Import() {
                     <div 
                       key={field.key} 
                       className={cn(
-                        "grid grid-cols-1 sm:grid-cols-2 gap-3 items-center p-3 border text-xs transition-colors",
+                        "grid grid-cols-1 sm:grid-cols-2 gap-3 items-center p-3 rounded-lg border text-xs transition-colors",
                         isMapped ? "bg-white border-slate-200" : "bg-slate-50/70 border-dashed border-slate-200"
                       )}
                     >
@@ -891,7 +923,7 @@ export function Import() {
                         title={`Mapear coluna da planilha para ${field.label}`}
                         value={mappings[field.key] || ''}
                         onChange={(e) => setMappings({ ...mappings, [field.key]: e.target.value })}
-                        className="bg-white border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-slate-900 uppercase"
+                        className="bg-white rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-slate-900 uppercase"
                       >
                         <option value="">-- Ignorar este campo --</option>
                         {Object.keys(data[0] || {}).map(col => (
@@ -925,9 +957,9 @@ export function Import() {
 
           {/* STEP 4: REAL-TIME PROCESSING */}
           {step === 'processing' && (
-            <div className="bg-white border border-slate-200 p-8 shadow-xs space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs space-y-6">
               <div className="text-center space-y-2">
-                <div className="inline-flex p-3 bg-blue-50 border border-blue-200 text-blue-900">
+                <div className="inline-flex p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900">
                   <Loader2 size={32} className="animate-spin" />
                 </div>
                 <h3 className="text-lg font-black text-slate-900 uppercase tracking-tight">
@@ -949,7 +981,7 @@ export function Import() {
                   <span>Progresso: {processedCount} de {totalCount}</span>
                   <span>{currentProgress}%</span>
                 </div>
-                <div className="w-full h-4 bg-slate-100 border border-slate-300 overflow-hidden">
+                <div className="w-full h-4 rounded-full bg-slate-100 border border-slate-300 overflow-hidden">
                   <div 
                     className="h-full bg-blue-900 transition-all duration-300 ease-out"
                     style={{ width: `${currentProgress}%` }}
@@ -958,7 +990,7 @@ export function Import() {
               </div>
 
               {/* Real-time Activity Terminal Log */}
-              <div className="border border-slate-800 bg-slate-950 text-slate-100 font-mono text-[11px] p-4 max-w-3xl mx-auto shadow-inner">
+              <div className="rounded-xl border border-slate-800 bg-slate-950 text-slate-100 font-mono text-[11px] p-4 max-w-3xl mx-auto shadow-inner">
                 <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2 text-slate-400 text-[10px] uppercase font-bold tracking-wider">
                   <div className="flex items-center gap-1.5">
                     <Terminal size={12} className="text-emerald-400" />
@@ -988,9 +1020,9 @@ export function Import() {
 
           {/* STEP 5: REVIEW & ROLLBACK OPTION */}
           {step === 'review' && importType && (
-            <div className="bg-white border border-slate-200 p-8 shadow-xs space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs space-y-6">
               <div className="text-center space-y-2">
-                <div className="inline-flex p-3 bg-emerald-50 border border-emerald-200 text-emerald-700">
+                <div className="inline-flex p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700">
                   <CheckCircle2 size={40} />
                 </div>
                 <h3 className="text-xl font-black text-slate-900 uppercase tracking-tight">
@@ -1003,15 +1035,15 @@ export function Import() {
 
               {/* Stats Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto">
-                <div className="border border-slate-200 bg-slate-50 p-4 text-center">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-center">
                   <p className="text-2xl font-black text-slate-900">{importStats.total}</p>
                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">Total na Planilha</p>
                 </div>
-                <div className="border border-emerald-200 bg-emerald-50 p-4 text-center">
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-center">
                   <p className="text-2xl font-black text-emerald-800">{importStats.imported}</p>
                   <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider mt-0.5">Gravados no Banco</p>
                 </div>
-                <div className="border border-slate-200 bg-slate-50 p-4 text-center">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-center">
                   <p className="text-xs font-mono font-bold text-slate-700 truncate">{importStats.batchId.slice(-8)}</p>
                   <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">Identificador do Lote</p>
                 </div>
@@ -1019,11 +1051,11 @@ export function Import() {
 
               {/* List of created records */}
               {lastInsertedItems.length > 0 && (
-                <div className="max-w-2xl mx-auto border border-slate-200 p-4 space-y-2">
+                <div className="max-w-2xl mx-auto rounded-lg border border-slate-200 p-4 space-y-2">
                   <p className="text-xs font-bold text-slate-800 uppercase tracking-wide">
                     Registros Criados Neste Lote ({lastInsertedItems.length}):
                   </p>
-                  <div className="max-h-36 overflow-y-auto border border-slate-100 bg-slate-50 p-2 divide-y divide-slate-200 text-xs font-medium text-slate-700">
+                  <div className="max-h-36 overflow-y-auto rounded-md border border-slate-100 bg-slate-50 p-2 divide-y divide-slate-200 text-xs font-medium text-slate-700">
                     {lastInsertedItems.map((item, idx) => (
                       <div key={item.id || idx} className="py-1 flex items-center justify-between">
                         <span className="font-bold text-slate-900 truncate">{item.name}</span>
@@ -1090,7 +1122,7 @@ export function Import() {
 
       {/* TAB 2: HISTORY & ROLLBACK */}
       {activeTab === 'history' && (
-        <div className="bg-white border border-slate-200 p-6 shadow-xs space-y-6">
+        <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h3 className="text-base font-black text-slate-900 uppercase tracking-tight">
@@ -1117,13 +1149,13 @@ export function Import() {
               <p className="text-xs font-bold uppercase">Carregando histórico de lotes...</p>
             </div>
           ) : batches.length === 0 ? (
-            <div className="py-16 text-center text-slate-400 space-y-2 border border-dashed border-slate-200">
+            <div className="py-16 text-center text-slate-400 space-y-2 rounded-xl border border-dashed border-slate-200">
               <History size={36} className="mx-auto text-slate-300" />
               <p className="text-xs font-bold uppercase text-slate-600">Nenhum lote importado registrado até o momento</p>
               <p className="text-[11px] text-slate-400">As novas importações que você realizar aparecerão nesta lista com opção de reversão.</p>
             </div>
           ) : (
-            <div className="border border-slate-200 overflow-x-auto divide-y divide-slate-200">
+            <div className="rounded-lg border border-slate-200 overflow-x-auto divide-y divide-slate-200">
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-900 text-white uppercase text-[10px] font-black tracking-wider">
                   <tr>
@@ -1146,7 +1178,7 @@ export function Import() {
                           {new Date(batch.created_at).toLocaleString('pt-BR')}
                         </td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 bg-slate-100 text-slate-900 text-[10px] font-extrabold uppercase border border-slate-200">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-900 text-[10px] font-extrabold uppercase border border-slate-200">
                             {config.label}
                           </span>
                         </td>
@@ -1158,11 +1190,11 @@ export function Import() {
                         </td>
                         <td className="p-3 text-center">
                           {isReverted ? (
-                            <span className="px-2 py-0.5 bg-rose-50 text-rose-700 text-[10px] font-black uppercase border border-rose-200">
+                            <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 text-[10px] font-black uppercase border border-rose-200">
                               Revertido
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 text-[10px] font-black uppercase border border-emerald-200">
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-black uppercase border border-emerald-200">
                               Ativo no Banco
                             </span>
                           )}
@@ -1207,9 +1239,9 @@ export function Import() {
       {/* MODAL: CONFIRM REVERSAL / ROLLBACK */}
       {showRevertModal && batchToRevert && (
         <div className="fixed inset-0 z-[300] bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white border-2 border-rose-400 shadow-2xl max-w-lg w-full p-6 space-y-4">
+          <div className="bg-white rounded-xl border-2 border-rose-400 shadow-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <div className="p-3 bg-rose-100 text-rose-700 shrink-0">
+              <div className="p-3 rounded-lg bg-rose-100 text-rose-700 shrink-0">
                 <AlertTriangle size={24} />
               </div>
               <div className="space-y-1">
@@ -1222,7 +1254,7 @@ export function Import() {
               </div>
             </div>
 
-            <div className="border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
               <p className="font-bold text-slate-800 uppercase">Resumo do Lote:</p>
               <p className="text-slate-600">• Lote: <strong className="font-mono">{batchToRevert.id}</strong></p>
               <p className="text-slate-600">• Arquivo: <strong>{batchToRevert.filename}</strong></p>
@@ -1277,7 +1309,7 @@ export function Import() {
       {/* MODAL: BATCH DETAILS */}
       {showBatchDetailsModal && selectedBatchDetails && (
         <div className="fixed inset-0 z-[300] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white border border-slate-300 shadow-2xl max-w-xl w-full flex flex-col max-h-[85vh] overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-300 shadow-2xl max-w-xl w-full flex flex-col max-h-[85vh] overflow-hidden">
             <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileText size={18} />
@@ -1291,7 +1323,7 @@ export function Import() {
             </div>
 
             <div className="p-5 space-y-4 overflow-y-auto flex-1 text-xs">
-              <div className="grid grid-cols-2 gap-3 border border-slate-200 bg-slate-50 p-3">
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <div>
                   <span className="text-[10px] text-slate-500 uppercase font-bold">Tipo:</span>
                   <p className="font-bold text-slate-900 uppercase">{ENTITY_CONFIG[selectedBatchDetails.type]?.label || selectedBatchDetails.type}</p>
@@ -1314,7 +1346,7 @@ export function Import() {
                 <p className="font-extrabold text-slate-800 uppercase mb-1.5">
                   Lista de Nomes e Identificadores ({selectedBatchDetails.details?.names?.length || selectedBatchDetails.inserted_ids.length}):
                 </p>
-                <div className="border border-slate-200 bg-white max-h-48 overflow-y-auto divide-y divide-slate-100 p-2">
+                <div className="rounded-lg border border-slate-200 bg-white max-h-48 overflow-y-auto divide-y divide-slate-100 p-2">
                   {(selectedBatchDetails.details?.names || selectedBatchDetails.inserted_ids).map((name, i) => (
                     <div key={i} className="py-1 text-[11px] font-medium text-slate-700 flex items-center justify-between">
                       <span>{name}</span>
@@ -1333,7 +1365,7 @@ export function Import() {
               <button
                 onClick={() => setShowBatchDetailsModal(false)}
                 title="Fechar detalhes do lote"
-                className="px-4 py-2 bg-slate-900 text-white text-xs font-bold uppercase tracking-wider"
+                className={cn(SYS_BTN.cancel, "px-4 py-2 text-xs font-bold uppercase tracking-wider")}
               >
                 Fechar
               </button>

@@ -65,6 +65,7 @@ import { schemaService } from '../services/schemaService';
 import { useAuth } from '../contexts/AuthContext';
 import { useLocation } from 'react-router-dom';
 import { fetchAddressByCEP } from '../lib/cepUtils';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 
 
@@ -159,6 +160,7 @@ export function Settings() {
   const [savingPin, setSavingPin] = useState(false);
   const [lockTimeoutMinutes, setLockTimeoutMinutes] = useState(5);
   const [localLockEnabled, setLocalLockEnabled] = useState(true);
+  const [showRemovePinConfirm, setShowRemovePinConfirm] = useState(false);
 
   // Institution State
   const [institution, setInstitution] = useState<InstitutionSettings>({
@@ -1876,17 +1878,7 @@ export function Settings() {
                 <div className="p-4 bg-rose-50/50 border border-rose-100 rounded-md">
                    <button 
                     title="Desativar e remover a proteção por código PIN desta conta"
-                    onClick={async () => {
-                      if (window.confirm('Tem certeza que deseja remover a proteção por PIN da sua conta?')) {
-                        try {
-                          await saveData('users', profile.id, { ...profile, pin: null });
-                          await refreshProfile();
-                          setNotification({ type: 'success', message: 'Proteção por PIN removida.' });
-                        } catch (e: any) {
-                          setNotification({ type: 'error', message: 'Erro ao remover: ' + e.message });
-                        }
-                      }
-                    }}
+                    onClick={() => setShowRemovePinConfirm(true)}
                     className={cn(SYS_BTN.delete, "w-full py-2 rounded-md text-[9px] font-bold uppercase tracking-widest")}
                   >
                     Remover Proteção por PIN
@@ -2368,6 +2360,26 @@ export function Settings() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={showRemovePinConfirm}
+        title="Remover Proteção por PIN"
+        message="Tem certeza que deseja remover a proteção por PIN da sua conta?"
+        confirmLabel="Sim, Remover PIN"
+        variant="warning"
+        onConfirm={async () => {
+          setShowRemovePinConfirm(false);
+          if (!profile?.id) return;
+          try {
+            await saveData('users', profile.id, { ...profile, pin: null });
+            await refreshProfile();
+            setNotification({ type: 'success', message: 'Proteção por PIN removida.' });
+          } catch (e: any) {
+            setNotification({ type: 'error', message: 'Erro ao remover: ' + e.message });
+          }
+        }}
+        onCancel={() => setShowRemovePinConfirm(false)}
+      />
     </div>
   );
 }

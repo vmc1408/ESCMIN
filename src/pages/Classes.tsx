@@ -50,7 +50,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { cn, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isInstitutionPhoneWhatsapp, formatRegistrationNumber } from '../lib/utils';
+import { cn, maskDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isInstitutionPhoneWhatsapp, formatRegistrationNumber } from '../lib/utils';
 import { detectSubjectSemester, getClassStartDateFromSchedule, computeAvailableAcademicYears } from '../lib/academicUtils';
 import { fetchAll, saveData, deleteData } from '../lib/database';
 import { supabase } from '../lib/supabase';
@@ -203,7 +203,7 @@ const ClassItem = React.memo(({
               "px-1.5 py-0.5 text-[8.5px] font-extrabold uppercase rounded-lg leading-none tracking-normal border flex-shrink-0",
               isSelected 
                 ? "bg-amber-500/20 text-amber-200 border-amber-500/35" 
-                : "bg-amber-55 text-amber-600 border-amber-200"
+                : "bg-amber-50 text-amber-600 border-amber-200"
             )}>
               Especial
             </span>
@@ -324,9 +324,12 @@ export function Classes() {
   }, []);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
 
+  const currentYearNum = React.useMemo(() => new Date().getFullYear(), []);
+  const currentAcademicYear = React.useMemo(() => String(currentYearNum), [currentYearNum]);
+
   // Helper to extract exact academic start year for a class
   const getClassStartYear = React.useCallback((c: any): number => {
-    if (!c || c.unallocated) return 2026;
+    if (!c || c.unallocated) return currentYearNum;
 
     const extractYear = (val: any): number | null => {
       if (!val) return null;
@@ -381,15 +384,13 @@ export function Classes() {
     const fromCreated = extractYear(c.created_at);
     if (fromCreated) return fromCreated;
 
-    return 2026;
-  }, []);
+    return currentYearNum;
+  }, [currentYearNum]);
 
   const getClassAcademicYear = React.useCallback((c: any): string => {
     if (c.unallocated) return 'S/T';
     return String(getClassStartYear(c));
   }, [getClassStartYear]);
-
-  const currentAcademicYear = React.useMemo(() => '2026', []);
 
   // Persistent record of classes explicitly habilitated / promoted for future academic years (e.g. 2027)
   const [habilitatedMap, setHabilitatedMap] = useState<Record<string, string[]>>(() => {
@@ -1154,7 +1155,7 @@ export function Classes() {
     doc.setFontSize(14.5);
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
-    doc.text((inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO').toUpperCase(), textStartX, 23.5);
+    doc.text((inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, 23.5);
 
     doc.setFontSize(9);
     doc.setTextColor(71, 85, 105);
@@ -1186,7 +1187,7 @@ export function Classes() {
 
     const rightMetaParts = [`TOTAL: ${modalStudents.length} ALUNO(S)`];
     if (includeEmissionDate) {
-      rightMetaParts.push(`EMISSÃO: ${new Date().toLocaleString('pt-BR')}`);
+      rightMetaParts.push(`EMISSÃO: ${new Date().toLocaleDateString('pt-BR')}`);
     }
     doc.text(rightMetaParts.join('  •  '), pageWidth - margin, 52.5, { align: 'right' });
 
@@ -1441,7 +1442,7 @@ export function Classes() {
       };
     } catch (error) {
       console.error('Error generating class list PDF:', error);
-      alert('Erro ao gerar relatório de turmas');
+      setNotification({ type: 'error', message: 'Erro ao gerar relatório de turmas.' });
     }
   };
 
@@ -1502,18 +1503,18 @@ export function Classes() {
 
     // Validate Mandatory Fields 1, 2, and 3
     if (!formData.course) {
-      alert('Atenção: O Campo 1 (Curso Escolhido) é obrigatório!');
+      setNotification({ type: 'error', message: 'Atenção: O Campo 1 (Curso Escolhido) é obrigatório!' });
       return;
     }
 
     const startYrNum = parseInt(String(formData.start_year || ''), 10);
     if (!formData.start_year || isNaN(startYrNum) || startYrNum < 1999 || startYrNum > 2100) {
-      alert('Atenção: O Campo 2 (Ano Letivo) é obrigatório e deve conter um ano válido entre 1999 e 2100!');
+      setNotification({ type: 'error', message: 'Atenção: O Campo 2 (Ano Letivo) é obrigatório e deve conter um ano válido entre 1999 e 2100!' });
       return;
     }
 
     if (!formData.year) {
-      alert('Atenção: O Campo 3 (Ano Acadêmico) é obrigatório!');
+      setNotification({ type: 'error', message: 'Atenção: O Campo 3 (Ano Acadêmico) é obrigatório!' });
       return;
     }
 
@@ -1524,12 +1525,12 @@ export function Classes() {
     }
 
     if (!formData.name) {
-      alert('Atenção: O Nome / Identificador da Turma é obrigatório!');
+      setNotification({ type: 'error', message: 'Atenção: O Nome / Identificador da Turma é obrigatório!' });
       return;
     }
 
     if (formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)) {
-      alert('Atenção: A Data de Início informada é inválida! Utilize uma data real no formato DD/MM/AAAA com ano entre 1900 e 2100.');
+      setNotification({ type: 'error', message: 'Atenção: A Data de Início informada é inválida! Utilize uma data real no formato DD/MM/AAAA com ano entre 1900 e 2100.' });
       return;
     }
 
@@ -1648,7 +1649,7 @@ export function Classes() {
       setNotification({ type: 'success', message: 'Turma salva com sucesso!' });
     } catch (error: any) {
       console.error('Error saving class:', error);
-      alert('Erro ao salvar turma: ' + error.message);
+      setNotification({ type: 'error', message: 'Erro ao salvar turma: ' + error.message });
     } finally {
       setLoading(false);
     }
@@ -1986,7 +1987,7 @@ export function Classes() {
       });
     } catch (err: any) {
       console.error(err);
-      alert('Erro ao encerrar turma: ' + err.message);
+      setNotification({ type: 'error', message: 'Erro ao encerrar turma: ' + err.message });
     } finally {
       setIsImporting(false);
     }
@@ -2020,7 +2021,7 @@ export function Classes() {
 
   const handleExecuteImport = async () => {
     if (!importSourceClassId || !importNewName) {
-      alert('Por favor, selecione a turma de origem e informe o nome da nova turma.');
+      setNotification({ type: 'error', message: 'Por favor, selecione a turma de origem e informe o nome da nova turma.' });
       return;
     }
 
@@ -2111,9 +2112,10 @@ export function Classes() {
           const enrId = await saveData('enrollments', undefined, {
             student_id: studentId,
             class_id: newClassId,
+            unit_id: (currentStudent as any)?.unit_id || newClassData.unit_id || 'matriz',
             academic_year: targetAcademicYr,
             status: 'Ativo',
-            enrollment_date: new Date().toISOString().split('T')[0],
+            enrollment_date: getTodayLocalYYYYMMDD(),
             created_at: new Date().toISOString()
           });
           if (enrId) createdEnrollmentIds.push(enrId);
@@ -2176,7 +2178,7 @@ export function Classes() {
 
     } catch (error: any) {
       console.error('Error importing class:', error);
-      alert('Erro ao importar turma: ' + error.message);
+      setNotification({ type: 'error', message: 'Erro ao importar turma: ' + error.message });
     } finally {
       setIsImporting(false);
       setImportProgress(0);
@@ -2304,7 +2306,7 @@ export function Classes() {
     try {
       const targetClass = classes.find(c => c.id === targetClassForUnallocated);
       const detectedCourse = targetClass ? detectCourseFromClass(targetClass) : '';
-      const now = new Date().toISOString().split('T')[0];
+      const now = getTodayLocalYYYYMMDD();
       const cronoStartDate = targetClass ? getClassStartDateFromSchedule(targetClass, acadSettings ? [acadSettings] : []) : '';
       const effectiveStartDate = cronoStartDate || targetClass?.start_date || now;
 
@@ -2324,6 +2326,7 @@ export function Classes() {
         await saveData('enrollments', undefined, {
           student_id: studentId,
           class_id: targetClassForUnallocated,
+          unit_id: (student as any)?.unit_id || targetClass?.unit_id || (globalUnitId && globalUnitId !== 'all' ? globalUnitId : 'matriz'),
           status: 'Ativo',
           enrollment_date: effectiveStartDate
         });
@@ -2406,7 +2409,7 @@ export function Classes() {
               <div>
                 <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
                   <span>Turmas</span>
-                  <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-black border border-slate-200">
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-black border border-slate-200">
                     {filteredClasses.length}
                   </span>
                 </h2>
@@ -2757,17 +2760,6 @@ export function Classes() {
       >
         {selectedClass || isEditing ? (
           <>
-            {notification && (
-              <div className={cn(
-                "fixed top-8 left-1/2 -translate-x-1/2 z-[100] px-8 py-4 rounded-lg shadow-2xl animate-in fade-in slide-in-from-top-12 duration-500 flex items-center gap-4 border",
-                notification.type === 'success' ? "bg-emerald-600 text-white border-emerald-500" : "bg-red-600 text-white border-red-500"
-              )}>
-                <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
-                  {notification.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
-                </div>
-                <p className="text-xs font-bold uppercase tracking-[0.1em]">{notification.message}</p>
-              </div>
-            )}
             <div className="px-8 py-6 border-b border-slate-100 bg-slate-50/20">
               <button
                 type="button"
@@ -3080,7 +3072,7 @@ export function Classes() {
                                   e.preventDefault();
                                   const yrNum = parseInt(formData.start_year || '', 10);
                                   if (formData.start_year && (isNaN(yrNum) || yrNum < 1999 || yrNum > 2100)) {
-                                    alert('Ano inválido! O ano deve estar entre 1999 e 2100.');
+                                    setNotification({ type: 'error', message: 'Ano inválido! O ano deve estar entre 1999 e 2100.' });
                                     return;
                                   }
                                   document.getElementById('period-select')?.focus();
@@ -4213,7 +4205,7 @@ export function Classes() {
                       >
                         {Array.from(new Set([
                           importTargetAcademicYear,
-                          '2029', '2028', '2027', '2026', '2025', '2024'
+                          ...[3, 2, 1, 0, -1, -2].map(offset => String(currentYearNum + offset))
                         ].filter(Boolean))).sort((a, b) => Number(b) - Number(a)).map(yr => (
                           <option key={yr} value={yr}>Ano {yr}</option>
                         ))}
@@ -5240,6 +5232,18 @@ export function Classes() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {notification && (
+        <div className={cn(
+          "print:hidden fixed top-8 left-1/2 -translate-x-1/2 z-[300] px-8 py-4 rounded-lg shadow-2xl animate-in fade-in slide-in-from-top-12 duration-500 flex items-center gap-4 border",
+          notification.type === 'success' ? "bg-emerald-600 text-white border-emerald-500" : "bg-red-600 text-white border-red-500"
+        )}>
+          <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
+            {notification.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
+          </div>
+          <p className="text-xs font-bold uppercase tracking-[0.1em]">{notification.message}</p>
         </div>
       )}
     </>

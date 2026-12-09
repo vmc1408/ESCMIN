@@ -21,14 +21,16 @@ import {
   Award
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn, formatDateForDisplay, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, formatCurrency, detectCourseFromClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, calculateStudentSearchRank, matchesSearchText, calculateAge, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { cn, formatDateForDisplay, parseSafeDateOrNull, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, formatCurrency, detectCourseFromClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, matchesStudentSearch, calculateStudentSearchRank, matchesSearchText, calculateAge, isInstitutionPhoneWhatsapp } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
 import { CertificateSheet, getCertificateTypeLabel, isDiplomaCertificateType } from '../components/CertificateSheet';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { getClassSchoolDays, getScheduledDaysByMonth, getSubjectTotalClassDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { Student, Class, Subject, Assessment, Grade, Certificate, FinancialSettings } from '../types';
+import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
@@ -44,6 +46,7 @@ const MONTHS = [
 
 export function StudentFicha() {
   const location = useLocation();
+  const { canDelete } = useAuth();
   const { selectedUnitId, selectedUnit, activeUnits, getUnitName } = useUnits();
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
@@ -108,7 +111,7 @@ export function StudentFicha() {
   const [viewingCertificate, setViewingCertificate] = useState<Certificate | null>(null);
   const [certFormData, setCertFormData] = useState({
     type: 'conclusão' as Certificate['type'],
-    issuance_date: new Date().toISOString().split('T')[0],
+    issuance_date: getTodayLocalYYYYMMDD(),
     course: ''
   });
 
@@ -727,7 +730,7 @@ export function StudentFicha() {
           startYearStr = activeStudent.start_date.split('-')[0] || '';
         }
         const startYear = parseInt(startYearStr, 10);
-        const issuanceYear = new Date(certFormData.issuance_date).getFullYear();
+        const issuanceYear = (parseSafeDateOrNull(certFormData.issuance_date) ?? new Date()).getFullYear();
         if (!isNaN(startYear) && !isNaN(issuanceYear)) {
           yearsCompleted = issuanceYear - startYear;
         }
@@ -758,13 +761,14 @@ export function StudentFicha() {
     setIsSavingCert(true);
     const verificationCode = `REG-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    const newCert: Omit<Certificate, 'id'> = {
+    const newCert: Omit<Certificate, 'id'> & { unit_id?: string } = {
       student_id: activeStudent.id,
       student_name: activeStudent.name,
       type: certFormData.type,
       course: certFormData.course || activeStudentMetrics.cls?.name || 'Curso Diaconal/Teologia',
       issuance_date: certFormData.issuance_date,
       verification_code: verificationCode,
+      unit_id: (activeStudent as any).unit_id || activeStudentMetrics.cls?.unit_id || (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz'),
       created_at: new Date().toISOString()
     };
 
@@ -785,14 +789,26 @@ export function StudentFicha() {
     if (!activeStudent || !activeStudentMetrics) return;
     setCertFormData({
       type: 'conclusão',
-      issuance_date: new Date().toISOString().split('T')[0],
+      issuance_date: getTodayLocalYYYYMMDD(),
       course: activeStudentMetrics.cls?.name || ''
     });
     setIsIssuing(true);
   };
 
-  const handleDeleteCertificate = async (id: string) => {
-    if (!window.confirm("Deseja realmente excluir este certificado do histórico? Esta ação é irreversível.")) return;
+  const [confirmDeleteCertId, setConfirmDeleteCertId] = useState<string | null>(null);
+
+  const handleDeleteCertificate = (id: string) => {
+    if (!canDelete) {
+      showToast('error', 'Acesso restrito: seu perfil não possui permissão para excluir certificados.');
+      return;
+    }
+    setConfirmDeleteCertId(id);
+  };
+
+  const executeDeleteCertificate = async () => {
+    if (!canDelete || !confirmDeleteCertId) return;
+    const id = confirmDeleteCertId;
+    setConfirmDeleteCertId(null);
     try {
       await deleteData('certificates', id);
       showToast('success', 'Certificado excluído com sucesso.');
@@ -913,7 +929,7 @@ export function StudentFicha() {
               </div>
 
               {/* Students Selection List */}
-              <div className="max-h-[560px] overflow-y-auto divide-y divide-slate-100 border border-slate-150 rounded-lg bg-white">
+              <div className="max-h-[560px] overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg bg-white">
                 {!searchTerm.trim() ? (
                   <div className="p-8 text-center space-y-2">
                     <div className="w-10 h-10 rounded-full bg-slate-50 border border-slate-200 text-slate-400 flex items-center justify-center mx-auto">
@@ -951,7 +967,7 @@ export function StudentFicha() {
                         <div className="flex items-start justify-between gap-2">
                           <p className={cn(
                             "text-xs font-black uppercase truncate tracking-tight",
-                            isSelected ? "text-white" : "text-slate-850 group-hover:text-slate-950"
+                            isSelected ? "text-white" : "text-slate-900 group-hover:text-slate-950"
                           )}>
                             {stu.name}
                           </p>
@@ -996,7 +1012,7 @@ export function StudentFicha() {
           <div className={cn("lg:col-span-8 space-y-6", !activeStudent ? "hidden lg:block" : "block")}>
             {!activeStudent ? (
               <div className="bg-white border border-slate-200 py-24 text-center space-y-4">
-                <div className="w-16 h-16 bg-slate-50 text-slate-350 border border-slate-100 rounded-lg flex items-center justify-center mx-auto">
+                <div className="w-16 h-16 bg-slate-50 text-slate-300 border border-slate-100 rounded-lg flex items-center justify-center mx-auto">
                   <User size={28} />
                 </div>
                 <div>
@@ -1052,10 +1068,10 @@ export function StudentFicha() {
                           <span className={cn(
                             "px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider border",
                             (!activeStudent.status || activeStudent.status.toLowerCase() === 'ativo')
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-250"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                               : activeStudent.status === 'Concluído'
-                                ? "bg-indigo-50 text-indigo-700 border-indigo-250"
-                                : "bg-rose-50 text-rose-700 border-rose-250"
+                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                : "bg-rose-50 text-rose-700 border-rose-200"
                           )}>
                             {activeStudent.status || 'Ativo'}
                           </span>
@@ -1130,7 +1146,7 @@ export function StudentFicha() {
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400 font-semibold uppercase text-[9.5px]">Data de Ingresso:</span>
-                          <span className="font-semibold text-slate-750">{activeStudent.start_date ? formatDateForDisplay(activeStudent.start_date) : 'Não informado'}</span>
+                          <span className="font-semibold text-slate-800">{activeStudent.start_date ? formatDateForDisplay(activeStudent.start_date) : 'Não informado'}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400 font-semibold uppercase text-[9.5px]">CPF:</span>
@@ -1142,7 +1158,7 @@ export function StudentFicha() {
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400 font-semibold uppercase text-[9.5px]">Nascimento:</span>
-                          <span className="font-semibold text-slate-750">
+                          <span className="font-semibold text-slate-800">
                             {activeStudent.birth_date ? (
                               <>
                                 {formatDateForDisplay(activeStudent.birth_date)}
@@ -1263,7 +1279,7 @@ export function StudentFicha() {
                         />
                       </div>
 
-                      <div className="flex items-center gap-1.5 pt-0.5 text-[8.5px] text-slate-450 uppercase tracking-wide">
+                      <div className="flex items-center gap-1.5 pt-0.5 text-[8.5px] text-slate-500 uppercase tracking-wide">
                         <Calendar size={11} />
                         Limite Diocesano: máx {academicParams.absence_limit_percentage}% de faltas.
                       </div>
@@ -1297,11 +1313,11 @@ export function StudentFicha() {
                                 "font-mono font-black text-[10.5px] px-1.5 py-0.2 border",
                                 rec.grade !== null 
                                   ? rec.grade >= academicParams.approval_grade
-                                    ? "text-emerald-700 bg-emerald-50 border-emerald-250" 
-                                    : rec.grade >= (academicParams.recovery_grade ?? 4.9)
+                                    ? "text-emerald-700 bg-emerald-50 border-emerald-200" 
+                                    : rec.grade >= (academicParams.recovery_grade ?? 5.0)
                                       ? "text-amber-700 bg-amber-50 border-amber-200"
                                       : "text-rose-700 bg-rose-50 border-rose-200"
-                                  : "text-slate-400 bg-slate-50 border-slate-150"
+                                  : "text-slate-400 bg-slate-50 border-slate-200"
                               )}>
                                 {rec.grade !== null ? rec.grade.toFixed(1).replace('.', ',') : 'N/D'}
                               </span>
@@ -1309,7 +1325,7 @@ export function StudentFicha() {
                                 {rec.grade !== null 
                                   ? rec.grade >= academicParams.approval_grade 
                                     ? 'Aprovado' 
-                                    : rec.grade >= (academicParams.recovery_grade ?? 4.9)
+                                    : rec.grade >= (academicParams.recovery_grade ?? 5.0)
                                       ? 'Em Rec.' 
                                       : 'Reprovado'
                                   : 'Pendente'}
@@ -1359,7 +1375,7 @@ export function StudentFicha() {
                               <span className="text-xs font-bold text-slate-800 uppercase">{doc.course}</span>
                             </div>
                             <p className="text-[9px] font-semibold text-slate-500 font-mono uppercase">
-                              Cód: {doc.verification_code} | Data: {new Date(doc.issuance_date + 'T00:00:00').toLocaleDateString('pt-BR')}
+                              Cód: {doc.verification_code} | Data: {formatDateForDisplay(doc.issuance_date)}
                             </p>
                           </div>
 
@@ -1371,13 +1387,15 @@ export function StudentFicha() {
                             >
                               <Printer size={10} /> Visualizar
                             </button>
-                            <button 
-                              onClick={() => handleDeleteCertificate(doc.id)}
-                              className={cn(SYS_BTN.delete, "p-1 rounded flex items-center justify-center")}
-                              title="Excluir"
-                            >
-                              <Trash2 size={11} />
-                            </button>
+                            {canDelete && (
+                              <button 
+                                onClick={() => handleDeleteCertificate(doc.id)}
+                                className={cn(SYS_BTN.delete, "p-1 rounded flex items-center justify-center")}
+                                title="Excluir"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
                           </div>
                         </div>
                       ))
@@ -1401,7 +1419,7 @@ export function StudentFicha() {
             className="w-full max-w-md bg-white border border-slate-200 p-6 shadow-2xl relative"
           >
             <div className="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
-              <h3 className="text-xs font-black text-slate-850 uppercase tracking-widest">Emitir Novo Certificado</h3>
+              <h3 className="text-xs font-black text-slate-900 uppercase tracking-widest">Emitir Novo Certificado</h3>
               <button onClick={() => setIsIssuing(false)} title="Fechar janela de emissão de certificado" className="text-slate-400 hover:text-slate-600 text-xs uppercase font-extrabold tracking-widest">Fechar</button>
             </div>
 
@@ -1423,7 +1441,7 @@ export function StudentFicha() {
                     startYearStr = activeStudent.start_date.split('-')[0] || '';
                   }
                   const startYear = parseInt(startYearStr, 10);
-                  const issuanceYear = new Date(certFormData.issuance_date).getFullYear();
+                  const issuanceYear = (parseSafeDateOrNull(certFormData.issuance_date) ?? new Date()).getFullYear();
                   if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                     yearsCompleted = issuanceYear - startYear;
                   }
@@ -1445,7 +1463,7 @@ export function StudentFicha() {
                 if (fStatus !== 'Aprovado') {
                   return (
                     <div className="bg-rose-50 border border-rose-300 p-4 rounded-lg space-y-1.5 text-rose-800 text-[10.5px] font-medium leading-normal">
-                      <h5 className="font-bold text-rose-850 text-xs font-sans uppercase flex items-center gap-1">
+                      <h5 className="font-bold text-rose-800 text-xs font-sans uppercase flex items-center gap-1">
                         <AlertCircle size={14} /> IMPEDIMENTO ACADÊMICO
                       </h5>
                       <p>Este estudante está com o status de <strong>"{fStatus}"</strong> no boletim final.</p>
@@ -1457,7 +1475,7 @@ export function StudentFicha() {
                 if (isDiplomaCertificateType(certFormData.type) && !diplomaRequirementsMet) {
                   return (
                     <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-2 text-amber-800 text-[10.5px] font-medium leading-normal">
-                      <h5 className="font-bold text-amber-855 text-xs font-sans uppercase flex items-center gap-1">
+                      <h5 className="font-bold text-amber-900 text-xs font-sans uppercase flex items-center gap-1">
                         <AlertCircle size={14} /> CRITÉRIOS DE DIPLOMA PENDENTES
                       </h5>
                       {isSpecialClass ? (
@@ -1494,7 +1512,7 @@ export function StudentFicha() {
                 >
                   <option value="conclusão">Certificado de Conclusão de Curso</option>
                   <option value="participação">Certificado de Participação</option>
-                  <option value="honra">Diploma</option>
+                  <option value="diploma">Diploma</option>
                 </select>
               </div>
 
@@ -1560,7 +1578,7 @@ export function StudentFicha() {
                           startYearStr = activeStudent.start_date.split('-')[0] || '';
                         }
                         const startYear = parseInt(startYearStr, 10);
-                        const issuanceYear = new Date(certFormData.issuance_date).getFullYear();
+                        const issuanceYear = (parseSafeDateOrNull(certFormData.issuance_date) ?? new Date()).getFullYear();
                         if (!isNaN(startYear) && !isNaN(issuanceYear)) {
                           yearsCompleted = issuanceYear - startYear;
                         }
@@ -1961,7 +1979,7 @@ export function StudentFicha() {
                         if (rec.grade >= academicParams.approval_grade) {
                           situation = 'Aprovado';
                           situationClass = 'text-slate-900 font-black';
-                        } else if (rec.grade >= (academicParams.recovery_grade ?? 4.9)) {
+                        } else if (rec.grade >= (academicParams.recovery_grade ?? 5.0)) {
                           situation = 'Recuperação';
                           situationClass = 'text-amber-700 font-bold';
                         } else {
@@ -2017,6 +2035,15 @@ export function StudentFicha() {
         </div>
       )}
 
+      <ConfirmDialog
+        isOpen={Boolean(confirmDeleteCertId)}
+        title="Excluir Certificado"
+        message="Deseja realmente excluir este certificado do histórico? Esta ação é irreversível."
+        confirmLabel="Excluir"
+        variant="danger"
+        onConfirm={executeDeleteCertificate}
+        onCancel={() => setConfirmDeleteCertId(null)}
+      />
     </div>
   );
 }

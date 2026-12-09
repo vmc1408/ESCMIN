@@ -10,7 +10,8 @@ import {
   Trash2
 } from 'lucide-react';
 import { Student, Class, Subject, AcademicParameters, Assessment, Teacher } from '../types';
-import { cn, formatSubjectDisplayName, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag } from '../lib/utils';
+import { cn, formatSubjectDisplayName, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, parseSafeDateOrNull } from '../lib/utils';
+import { getClassSchoolDays, getScheduledDaysByMonth, getSubjectTotalClassDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, deleteData, fetchQuery, saveBatch } from '../lib/database';
@@ -31,8 +32,8 @@ const formatDateBR = (dateStr?: string): string => {
   if (parts.length === 3 && parts[0].length === 4) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
-  const parsed = new Date(dateStr);
-  return Number.isNaN(parsed.getTime()) ? '---' : parsed.toLocaleDateString('pt-BR');
+  const parsed = parseSafeDateOrNull(dateStr);
+  return !parsed ? '---' : parsed.toLocaleDateString('pt-BR');
 };
 
 interface GradeRecord {
@@ -59,12 +60,13 @@ export function Grades() {
   const [dbGrades, setDbGrades] = useState<any[]>([]);
   const [institution, setInstitution] = useState<any>(null);
   const [academicParams, setAcademicParams] = useState<AcademicParameters>({
-    approval_grade: 5.0,
+    approval_grade: 7.0,
     recovery_grade: 5.0,
     failure_grade: 4.9,
-    absence_limit_percentage: 40,
+    absence_limit_percentage: 25,
     updated_at: ''
   });
+  const [academicSettingsList, setAcademicSettingsList] = useState<any[]>([]);
   
   const [selectedClass, setSelectedClass] = useState<string>('');
   const [selectedSubject, setSelectedSubject] = useState<string>('');
@@ -137,17 +139,27 @@ export function Grades() {
   }, [notification]);
 
   const fetchData = React.useCallback(async () => {
-    const [params, classesData, subjectsData, instSettings, teachersData] = await Promise.all([
+    const [params, classesData, subjectsData, instSettings, teachersData, academicSettingsData] = await Promise.all([
       fetchAll('academic_parameters', '*', ''),
       fetchAll('classes', '*', 'name'),
       fetchAll('subjects', 'id,name,code,year,semester,status,program_content,teacher_id'),
       financialService.getInstitutionSettings(),
-      fetchAll('teachers', '*', 'name')
+      fetchAll('teachers', '*', 'name'),
+      fetchAll('academic_settings', '*', '').catch(() => [])
     ]);
 
     if (params && params.length > 0) {
       setAcademicParams(params[0] as AcademicParameters);
+    } else if (instSettings) {
+      setAcademicParams({
+        approval_grade: instSettings.approval_grade || 7.0,
+        recovery_grade: 5.0,
+        failure_grade: 4.9,
+        absence_limit_percentage: instSettings.absence_limit_percentage || 25,
+        updated_at: ''
+      });
     }
+    setAcademicSettingsList(academicSettingsData || []);
 
     if (instSettings) {
       setInstitution(instSettings);
@@ -467,10 +479,10 @@ export function Grades() {
     // Calculate status only if it's a valid number
     let status: GradeRecord['status'] = 'Pendente';
     if (value !== '' && !isNaN(numValue)) {
-      const minApp = academicParams.approval_grade || 5.0;
+      const minApp = academicParams.approval_grade || 7.0;
       const minRec = academicParams.recovery_grade !== undefined && academicParams.recovery_grade !== null
         ? academicParams.recovery_grade
-        : 4.0;
+        : 5.0;
       
       if (numValue >= minApp) {
         status = 'Aprovado';
@@ -520,66 +532,82 @@ export function Grades() {
       
       const newGradesMap = { ...grades };
       
-      // Filter calendar events for THIS class and unit specifically
+      // Filter calendar events for THIS class and unit using weekday & semester schedule
       const currentClassObj = classes.find(c => c.id === selectedClass);
-      const currentClassUnit = (currentClassObj?.unit_id || (currentClassObj as any)?.polo || 'matriz').toLowerCase();
-      const classSpecificEvents = (calendarEvents || []).filter(e => {
-        if (e.class_id) return e.class_id === selectedClass;
-        const evUnit = (e.unit_id || 'matriz').toLowerCase();
-        return evUnit === 'all' || evUnit === 'todas' || evUnit === currentClassUnit;
-      });
-      const totalSchoolDays = (classSpecificEvents.length || 0); // Total intended class days
-      
-      // Total effective days (Total - Excused)
-      // Note: If a day is excused, it's not a class day anymore.
-      const totalEffectiveDays = totalSchoolDays; 
-      
-      const numAssessments = assessmentsList?.length || 0;
-      
-      const assessmentTitles = (assessmentsList || []).map(a => a.title);
-      const assessmentIds = (assessmentsList || []).map(a => a.id);
-      
+      const currentSubjectObj = subjects.find(s => s.id === selectedSubject);
+      const targetUnit = currentClassObj ? getItemUnitId(currentClassObj) : (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz');
+      const { settings: resolvedAcademicSettings } = resolveAcademicSettingsForUnit(targetUnit, academicSettingsList);
+
+      const classSchoolDays = currentClassObj
+        ? getClassSchoolDays(currentClassObj, calendarEvents || [], resolvedAcademicSettings, attendances || [])
+        : [];
+      const scheduledDaysByMonth = getScheduledDaysByMonth(classSchoolDays);
+      const subjectDetails = currentSubjectObj
+        ? getSubjectClassDetails(currentSubjectObj, currentClassObj)
+        : { semester: 'Geral' as const };
+      const subSemester: '1º Semestre' | '2º Semestre' | 'Geral' =
+        subjectDetails.semester === '1º Semestre' ? '1º Semestre' :
+        subjectDetails.semester === '2º Semestre' ? '2º Semestre' : 'Geral';
+
+      const markedSubjectDatesCount = new Set((attendances || []).map((a: any) => a.date).filter(Boolean)).size;
+      const fallbackTotalClassDays = classSchoolDays.length > 0
+        ? classSchoolDays.length
+        : (markedSubjectDatesCount > 0 ? markedSubjectDatesCount : 33);
+      const totalEffectiveDays = getSubjectTotalClassDays(subSemester, scheduledDaysByMonth, fallbackTotalClassDays);
+
+      const orderedAssessments = assessmentsList || [];
+      const numAssessments = orderedAssessments.length;
+      const totalWeight = orderedAssessments.reduce((acc, a) => acc + (Number(a.weight) > 0 ? Number(a.weight) : 1), 0);
+      const absenceLimit = academicParams.absence_limit_percentage || 25;
+      const minApp = academicParams.approval_grade || 7.0;
+      const minRec = academicParams.recovery_grade !== undefined && academicParams.recovery_grade !== null
+        ? academicParams.recovery_grade
+        : 5.0;
+
       students.forEach(student => {
-        // Filter grades specifically for assessments (title or ID matching)
-        const studentGrades = (allGrades || []).filter(g => 
-          g.student_id === student.id && 
-          (assessmentTitles.includes(g.period) || assessmentIds.includes(g.period)) &&
+        const studentAllGrades = (allGrades || []).filter(g =>
+          g.student_id === student.id &&
           g.value !== null && g.value !== undefined && g.value !== ''
         );
-        
-        // Final Grade Calculation: Average of registered assessments
-        let avg: number | null = null;
-        let hasGrades = false;
-        
-        if (numAssessments > 0 && studentGrades.length > 0) {
-          hasGrades = true;
-          const sum = studentGrades.reduce((acc, curr) => {
-            const v = typeof curr.value === 'string' ? parseFloat(curr.value.replace(',', '.')) : curr.value;
-            return acc + (v || 0);
-          }, 0);
-          avg = sum / numAssessments;
-        }
 
-        // Attendance Calculation: Present days based on school days
+        // Deduplicate per assessment (ID takes precedence over legacy Title)
+        let weightedSum = 0;
+        let launchedCount = 0;
+        orderedAssessments.forEach(a => {
+          const matchById = studentAllGrades.find(g => g.period === a.id);
+          const matchByTitle = !matchById ? studentAllGrades.find(g => g.period === a.title) : undefined;
+          const rec = matchById || matchByTitle;
+          if (rec) {
+            const v = typeof rec.value === 'string' ? parseFloat(rec.value.replace(',', '.')) : Number(rec.value);
+            if (!isNaN(v)) {
+              const weight = Number(a.weight) > 0 ? Number(a.weight) : 1;
+              weightedSum += v * weight;
+              launchedCount++;
+            }
+          }
+        });
+
+        const avg: number | null = numAssessments > 0 && launchedCount > 0 && totalWeight > 0
+          ? weightedSum / totalWeight
+          : null;
+
+        // Attendance Calculation aligned with Bulletin
         const absences = (attendances || []).filter(a => a.student_id === student.id && a.status === 'F').length;
         const presences = (attendances || []).filter(a => a.student_id === student.id && a.status === 'P').length;
-        const presencePercentage = totalEffectiveDays > 0 ? (presences / totalEffectiveDays) * 100 : 0;
-        const maxAbsencesAllowed = Math.floor(totalEffectiveDays * ((academicParams.absence_limit_percentage || 25) / 100));
-        const isAttendanceApproved = absences <= maxAbsencesAllowed;
-        
+        const attMetrics = calculateAttendanceMetrics({
+          presences,
+          absences,
+          subjectTotalClassDays: totalEffectiveDays,
+          absenceLimitPercentage: absenceLimit
+        });
+        const presencePercentage = attMetrics.presencePercentage;
+        const isAttendanceApproved = attMetrics.isAttendanceApproved;
+
         // Status Determination
         let status: GradeRecord['status'] = 'Pendente';
-        
-        // Only determine final status if ALL assessments are launched and there's at least one assessment
-        const hasAssessments = numAssessments > 0;
-        const allGradesLaunched = hasAssessments && studentGrades.length === numAssessments;
+        const allGradesLaunched = numAssessments > 0 && launchedCount === numAssessments;
 
         if (allGradesLaunched && avg !== null) {
-          const minApp = academicParams.approval_grade || 5.0;
-          const minRec = academicParams.recovery_grade !== undefined && academicParams.recovery_grade !== null
-            ? academicParams.recovery_grade
-            : 4.0;
-
           if (!isAttendanceApproved) {
             status = 'Reprovado';
           } else if (avg >= minApp) {
@@ -1105,9 +1133,9 @@ export function Grades() {
                 ) : null}
               </div>
               <div className="text-[11px] text-slate-400">
-                Média mínima {(academicParams.approval_grade || 5.0).toFixed(2).replace('.', ',')}
+                Média mínima {(academicParams.approval_grade || 7.0).toFixed(2).replace('.', ',')}
                 <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
-                Frequência mínima {100 - (academicParams.absence_limit_percentage || 40)}%
+                Frequência mínima {100 - (academicParams.absence_limit_percentage || 25)}%
               </div>
             </div>
 

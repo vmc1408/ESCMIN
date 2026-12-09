@@ -5,7 +5,7 @@ import { financialService } from '../services/financialService';
 import { financialConfigService } from '../services/financialConfigService';
 import { fetchAll, saveData, deleteData, fetchQuery, fetchById } from '../lib/database';
 import { Student, Contribution, Class, FinancialSettings } from '../types';
-import { formatCurrency, cn, safeFormat, parseSafeDate, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, detectCourseFromClass, isInstitutionPhoneWhatsapp, isStudentActive, isStudentInClass, getInactiveStudentTag, formatStudentDisplayName, formatRegistrationNumber, registrationNumbersMatch } from '../lib/utils';
+import { formatCurrency, cn, safeFormat, parseSafeDate, parseSafeDateOrNull, formatLocalYYYYMMDD, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, detectCourseFromClass, isInstitutionPhoneWhatsapp, isStudentActive, isStudentInClass, getInactiveStudentTag, formatStudentDisplayName, formatRegistrationNumber, registrationNumbersMatch } from '../lib/utils';
 import { drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
@@ -663,7 +663,7 @@ export function Contributions() {
   const fetchRecentContributions = async (loadedClasses?: Class[]) => {
     const fifteenDaysAgo = new Date();
     fifteenDaysAgo.setDate(fifteenDaysAgo.getDate() - 15);
-    const fifteenDaysAgoStr = fifteenDaysAgo.toISOString().split('T')[0];
+    const fifteenDaysAgoStr = formatLocalYYYYMMDD(fifteenDaysAgo);
 
     try {
       const data = await fetchQuery('contributions', [
@@ -845,10 +845,18 @@ export function Contributions() {
       
       const filters = [];
       if (dbStart) {
-        filters.push({ field: dateField, operator: '>=', value: dbStart });
+        filters.push({
+          field: dateField,
+          operator: '>=',
+          value: dateField === 'created_at' ? new Date(`${dbStart}T00:00:00.000`).toISOString() : dbStart
+        });
       }
       if (dbEnd) {
-        filters.push({ field: dateField, operator: '<=', value: dbEnd + (dateField === 'created_at' ? 'T23:59:59Z' : 'z') });
+        filters.push({
+          field: dateField,
+          operator: '<=',
+          value: dateField === 'created_at' ? new Date(`${dbEnd}T23:59:59.999`).toISOString() : dbEnd + 'z'
+        });
       }
       
       const docsData = await fetchQuery('contributions', filters);
@@ -1813,7 +1821,7 @@ export function Contributions() {
 
     setIsSavingManual(true);
     try {
-      const finalDate = parseSafeDate(selectedPaymentDate).toISOString();
+      const finalDate = `${formatLocalYYYYMMDD(parseSafeDate(selectedPaymentDate))}T12:00:00.000Z`;
 
       // Verificar se já existe contribuição registrada
       if (editingContributionId) {
@@ -2070,19 +2078,22 @@ export function Contributions() {
 
     setIsDeleting(deleteConfirmationFor.id);
     try {
+      const normalizedPin = String(enteredPin || '').trim();
       let isPinValid = false;
 
-      // 1. Check logged-in user PIN
-      if (profile?.pin && enteredPin === profile.pin) {
-        isPinValid = true;
-      } else if (enteredPin === '0000') {
-        // Fallback or backup master PIN
+      // 1. Verifica PIN pessoal do usuário logado (se ativo e autorizado a excluir)
+      const isProfileActive = !profile?.status || !['inactive', 'inativo', 'blocked', 'bloqueado'].includes(String(profile.status).toLowerCase());
+      if (profile?.pin && String(profile.pin).trim() === normalizedPin && isProfileActive && canDelete) {
         isPinValid = true;
       } else {
-        // 2. Fetch administrator users and check if the entered PIN matches any admin
-        const adminUsers = await fetchQuery('users', [{ field: 'role', operator: '==', value: 'admin' }]);
-        if (adminUsers && adminUsers.length > 0) {
-          isPinValid = adminUsers.some((admin: any) => admin.pin && admin.pin === enteredPin);
+        // 2. Verifica PIN pessoal de algum Administrador ou Diretor ativo
+        const allUsers = await fetchAll('users');
+        if (allUsers && allUsers.length > 0) {
+          isPinValid = allUsers.some((u: any) => {
+            const isActiveUser = !u.status || !['inactive', 'inativo', 'blocked', 'bloqueado'].includes(String(u.status).toLowerCase());
+            const isPriv = u.role === 'admin' || u.role === 'diretor';
+            return isActiveUser && isPriv && u.pin && String(u.pin).trim() === normalizedPin;
+          });
         }
       }
 
@@ -2202,7 +2213,7 @@ export function Contributions() {
 
     setIsSavingManual(true);
     try {
-      const finalDate = parseSafeDate(manualDate).toISOString();
+      const finalDate = `${formatLocalYYYYMMDD(parseSafeDate(manualDate))}T12:00:00.000Z`;
 
       // Check for existing contributions
       const existingContribs = await fetchQuery('contributions', [
@@ -2306,7 +2317,7 @@ export function Contributions() {
 
     setAbonoModal(prev => prev ? { ...prev, isSubmitting: true } : null);
     try {
-      const finalDate = parseSafeDate(abonoModal.date || format(new Date(), 'yyyy-MM-dd')).toISOString();
+      const finalDate = `${formatLocalYYYYMMDD(parseSafeDate(abonoModal.date || formatLocalYYYYMMDD(new Date())))}T12:00:00.000Z`;
 
       // Verificar duplicidades existentes
       const existingContribs = await fetchQuery('contributions', [
@@ -2443,7 +2454,7 @@ export function Contributions() {
 
       doc.setFontSize(18);
       doc.setFont('helvetica', 'bold');
-      doc.text(institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIO', textStartX, y + 13);
+      doc.text(institution?.name?.toUpperCase() || 'ESCOLA DIOCESANA DE MINISTÉRIOS', textStartX, y + 13);
       
       doc.setFontSize(10);
       doc.setFont('helvetica', 'bold');
@@ -2662,7 +2673,8 @@ export function Contributions() {
       doc.save(`Extrato_${selectedStudent.name.replace(/\s+/g, '_')}_${selectedYear}.pdf`);
     } catch (error) {
       console.error('Error generating statement:', error);
-      alert('Erro ao gerar extrato anual');
+      setNotification({ type: 'error', message: 'Erro ao gerar extrato anual.' });
+      setTimeout(() => setNotification(null), 5000);
     }
   };
 
@@ -3589,7 +3601,7 @@ export function Contributions() {
                                         return (
                                           <span 
                                             key={m} 
-                                            className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-150 rounded-md text-[8.5px] font-black uppercase tracking-wider flex items-center gap-0.5 shadow-sm shadow-emerald-500/5"
+                                            className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-[8.5px] font-black uppercase tracking-wider flex items-center gap-0.5 shadow-sm shadow-emerald-500/5"
                                             title="Mensalidade Paga / Liquidada"
                                           >
                                             {monthName} ✓
@@ -4837,8 +4849,8 @@ export function Contributions() {
                         // Se a data de pagamento for a mesma (ou na ausência de datas distintas), mantém estritamente a ordem cronológica mensal (ano e mês de referência: Jan -> Dez)
                         groupList.forEach(group => {
                           group.contributions.sort((a, b) => {
-                            const da = a.payment_date ? new Date(a.payment_date).getTime() : 0;
-                            const db = b.payment_date ? new Date(b.payment_date).getTime() : 0;
+                            const da = parseSafeDateOrNull(a.payment_date)?.getTime() ?? 0;
+                            const db = parseSafeDateOrNull(b.payment_date)?.getTime() ?? 0;
                             if (da !== db) {
                               return periodSortDirection === 'asc' ? da - db : db - da;
                             }
@@ -4861,8 +4873,8 @@ export function Contributions() {
                             return periodSortDirection === 'asc' ? diff : -diff;
                           } else {
                             // date (mais recente para o mais antigo por padrão)
-                            const da = a.latestDate ? new Date(a.latestDate).getTime() : 0;
-                            const db = b.latestDate ? new Date(b.latestDate).getTime() : 0;
+                            const da = parseSafeDateOrNull(a.latestDate)?.getTime() ?? 0;
+                            const db = parseSafeDateOrNull(b.latestDate)?.getTime() ?? 0;
                             const diff = da - db;
                             if (diff !== 0) return periodSortDirection === 'asc' ? diff : -diff;
                             return (a.student?.name || '').localeCompare(b.student?.name || '', 'pt-BR', { sensitivity: 'base' });
@@ -5105,9 +5117,9 @@ export function Contributions() {
         {/* Modais de Confirmação Customizados */}
         {((deleteConfirmationFor && canDelete) || unlinkConfirmationFor) && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white w-full max-w-sm rounded-[32px] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 p-8 space-y-6">
+            <div className="bg-white w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 p-8 space-y-6">
               <div className={cn(
-                "w-16 h-16 rounded-3xl flex items-center justify-center mx-auto shadow-lg",
+                "w-16 h-16 rounded-2xl flex items-center justify-center mx-auto shadow-lg",
                 deleteConfirmationFor ? "bg-red-50 text-red-600" : "bg-blue-50 text-blue-600"
               )}>
                 {deleteConfirmationFor ? <Trash2 size={32} /> : <Link2Off size={32} />}

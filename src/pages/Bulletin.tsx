@@ -9,7 +9,7 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { Student, Class, Subject, AcademicParameters } from '../types';
-import { cn, filterStudentsForClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, matchesStudentSearch, calculateStudentSearchRank, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName } from '../lib/utils';
+import { cn, filterStudentsForClass, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, matchesStudentSearch, calculateStudentSearchRank, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, formatStudentDisplayName, getTodayLocalYYYYMMDD } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { fetchAll, fetchQuery } from '../lib/database';
 import { supabase, fetchWithTimeout, isSupabaseConfigured } from '../lib/supabase';
@@ -441,7 +441,7 @@ export function Bulletin() {
       ? academicParams.recovery_grade
       : 5.0;
     const absenceLimit = academicParams.absence_limit_percentage || 25;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayLocalYYYYMMDD();
     const hasFutureClasses = classSchoolDays.some(d => d.start_date > todayStr);
 
     // Precompute per-subject metadata (semester, class days, sorted assessments)
@@ -536,12 +536,26 @@ export function Bulletin() {
         if (finalGradeRecord && finalGradeRecord.value !== null && finalGradeRecord.value !== undefined && finalGradeRecord.value !== '') {
           finalGradeValue = parseNum(finalGradeRecord.value);
         } else if (subAssessments.length > 0 && studentSubGrades.length > 0) {
-          let sum = 0;
-          for (let sIdx = 0; sIdx < studentSubGrades.length; sIdx++) {
-            sum += parseNum(studentSubGrades[sIdx].value) || 0;
+          let weightedSum = 0;
+          let totalWeight = 0;
+          let hasAnyAssessmentGrade = false;
+          for (let aIdx = 0; aIdx < subAssessments.length; aIdx++) {
+            const a = subAssessments[aIdx];
+            const weight = Number(a.weight) > 0 ? Number(a.weight) : 1;
+            totalWeight += weight;
+            const rec = gradeByPeriod.get(a.id) || gradeByPeriod.get(a.title);
+            if (rec && rec.value !== null && rec.value !== undefined && rec.value !== '') {
+              const val = parseNum(rec.value);
+              if (!isNaN(val)) {
+                weightedSum += val * weight;
+                hasAnyAssessmentGrade = true;
+              }
+            }
           }
-          finalGradeValue = sum / subAssessments.length;
-          isCalculated = true;
+          if (hasAnyAssessmentGrade && totalWeight > 0) {
+            finalGradeValue = weightedSum / totalWeight;
+            isCalculated = true;
+          }
         }
 
         let grade1: number | null = (g1Record && g1Record.value !== null && g1Record.value !== '') ? parseNum(g1Record.value) : null;
@@ -658,7 +672,7 @@ export function Bulletin() {
         finalStatus = 'Informativo';
       } else {
         const hasPending = subjectsPerformance.some(sp => sp.status === 'Pendente');
-        const minApproval = academicParams.approval_grade || 5.0;
+        const minApproval = academicParams.approval_grade || 7.0;
         const isAttendanceApprovedClass = subjectsPerformance.every(sp => sp.isAttendanceApproved);
 
         if (!isAttendanceApprovedClass) {
@@ -800,7 +814,7 @@ export function Bulletin() {
 
   const getReportJustificationText = (report: any, params: any) => {
     if (!report) return "";
-    const minGrade = params.approval_grade || 5.0;
+    const minGrade = params.approval_grade || 7.0;
     const maxAbsencePct = params.absence_limit_percentage || 25;
     const attendanceThreshold = 100 - maxAbsencePct;
     const isAttendanceApproved = report.averageFrequency !== null ? report.averageFrequency >= attendanceThreshold : true;
@@ -1945,7 +1959,7 @@ export function Bulletin() {
                               {classSubjects.map((sub, sIdx) => {
                                 const perf = res.subjectsPerformance.find(sp => sp.subjectId === sub.id);
                                 const gradeValue = perf ? perf.finalGrade : null;
-                                const isApproved = gradeValue !== null && gradeValue >= (academicParams.approval_grade || 5.0);
+                                const isApproved = gradeValue !== null && gradeValue >= (academicParams.approval_grade || 7.0);
 
                                 return (
                                   <td key={`blt-cls-td-${res.student.id || rIdx}-${sub.id || sIdx}-${sIdx}`} className="px-6 py-3.5 text-center">
@@ -1957,7 +1971,7 @@ export function Bulletin() {
                                         {formatGrade(gradeValue).replace('.', ',')}
                                       </span>
                                     ) : (
-                                      <span className="text-xs font-bold text-slate-350 uppercase">-</span>
+                                      <span className="text-xs font-bold text-slate-300 uppercase">-</span>
                                     )}
                                   </td>
                                 );
@@ -1979,12 +1993,12 @@ export function Bulletin() {
                               </td>
                               <td className="px-6 py-3.5 text-center">
                                 <span className={cn(
-                                  "px-3 py-1 text-[9px] font-bold uppercase tracking-widest border shadow-sm inline-block w-28 text-center",
-                                  showFailed ? "bg-rose-50 text-rose-650 border-rose-200" :
-                                  showRecup ? "bg-amber-50 text-amber-650 border-amber-200" :
+                                  "px-3 py-1 rounded-lg text-[9px] font-bold uppercase tracking-widest border shadow-sm inline-block w-28 text-center",
+                                  showFailed ? "bg-rose-50 text-rose-700 border-rose-200" :
+                                  showRecup ? "bg-amber-50 text-amber-700 border-amber-200" :
                                   showPending ? "bg-slate-50 text-slate-500 border-slate-200" :
-                                  showInformativo ? "bg-blue-50 text-blue-650 border-blue-200" :
-                                  "bg-emerald-50 text-emerald-650 border-emerald-200"
+                                  showInformativo ? "bg-blue-50 text-blue-700 border-blue-200" :
+                                  "bg-emerald-50 text-emerald-700 border-emerald-200"
                                 )}>
                                   {res.finalStatus}
                                 </span>

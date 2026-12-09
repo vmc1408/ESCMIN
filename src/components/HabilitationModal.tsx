@@ -17,11 +17,13 @@ interface HabilitationModalProps {
 export function HabilitationModal({
   isOpen,
   onClose,
-  initialTargetYear = '2027',
+  initialTargetYear = String(new Date().getFullYear() + 1),
   onUpdated,
   classes: propClasses,
   students: propStudents
 }: HabilitationModalProps) {
+  const currentYearNum = new Date().getFullYear();
+  const currentYearStr = String(currentYearNum);
   const [targetYear, setTargetYear] = useState<string>(initialTargetYear);
   const [internalClasses, setInternalClasses] = useState<any[]>([]);
   const [internalStudents, setInternalStudents] = useState<any[]>([]);
@@ -69,7 +71,7 @@ export function HabilitationModal({
 
   // Helper to extract start year for a class
   const getClassStartYear = useCallback((c: any): number => {
-    if (!c || c.unallocated) return 2026;
+    if (!c || c.unallocated) return currentYearNum;
 
     const extractYear = (val: any): number | null => {
       if (!val) return null;
@@ -111,8 +113,8 @@ export function HabilitationModal({
     const fromCreated = extractYear(c.created_at);
     if (fromCreated) return fromCreated;
 
-    return 2026;
-  }, []);
+    return currentYearNum;
+  }, [currentYearNum]);
 
   const toggleClassHabilitation = useCallback((year: string, classId: string) => {
     setHabilitatedMap(prev => {
@@ -159,7 +161,7 @@ export function HabilitationModal({
       .filter(c => {
         if (c.unallocated) return false;
         const startYr = getClassStartYear(c);
-        return startYr <= 2026 && isClassActive(c);
+        return startYr <= currentYearNum && isClassActive(c);
       })
       .map(c => {
         const startYr = getClassStartYear(c);
@@ -215,7 +217,7 @@ export function HabilitationModal({
                 Habilitação de Turmas para o Ano Letivo {targetYear}
               </h3>
               <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mt-0.5">
-                Ciclo Vigente: 2026 • Gestão de Continuidade e Progressão de Coortes
+                Ciclo Vigente: {currentYearStr} • Gestão de Continuidade e Progressão de Coortes
               </p>
             </div>
           </div>
@@ -235,8 +237,8 @@ export function HabilitationModal({
           <div className="p-3.5 bg-blue-50/70 border border-blue-100 rounded-lg flex items-start gap-3">
             <Info size={18} className="text-blue-700 shrink-0 mt-0.5" />
             <p className="text-xs text-blue-900 leading-relaxed">
-              No momento vigente (<strong>2026</strong>), as turmas ativas de anos anteriores (<strong>2026, 2025, 2024 e 2023</strong>) 
-              permanecem alocadas no ciclo de 2026. Para que constem em <strong>{targetYear}</strong>, você deve habilitá-las abaixo.
+              No momento vigente (<strong>{currentYearStr}</strong>), as turmas ativas de ciclos até {currentYearStr} 
+              permanecem alocadas no ciclo de {currentYearStr}. Para que constem em <strong>{targetYear}</strong>, você deve habilitá-las abaixo.
             </p>
           </div>
 
@@ -250,10 +252,14 @@ export function HabilitationModal({
                 title="Selecionar ano letivo de destino para habilitar turmas"
                 className="text-xs font-bold text-slate-800 bg-slate-100 border border-slate-200 rounded px-2.5 py-1 outline-none cursor-pointer hover:bg-slate-200/70 transition-all"
               >
-                <option value="2027">2027 (Próximo Ciclo)</option>
-                <option value="2028">2028</option>
-                <option value="2029">2029</option>
-                <option value="2030">2030</option>
+                {[1, 2, 3, 4].map(offset => {
+                  const yr = String(currentYearNum + offset);
+                  return (
+                    <option key={yr} value={yr}>
+                      {offset === 1 ? `${yr} (Próximo Ciclo)` : yr}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 

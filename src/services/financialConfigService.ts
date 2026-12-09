@@ -187,25 +187,36 @@ CREATE TABLE IF NOT EXISTS public.financial_settings (
     course_fees JSONB DEFAULT '[]'::jsonb,
     class_fees JSONB DEFAULT '[]'::jsonb,
     subject_fees JSONB DEFAULT '[]'::jsonb,
+    period_fees JSONB DEFAULT '[]'::jsonb,
+    custom_rules JSONB DEFAULT '[]'::jsonb,
     unit_id TEXT DEFAULT 'matriz',
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- Garantir que as colunas class_fees e subject_fees existam caso a tabela já tenha sido criada
+-- Garantir que as colunas existam caso a tabela já tenha sido criada
 ALTER TABLE public.financial_settings ADD COLUMN IF NOT EXISTS class_fees JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE public.financial_settings ADD COLUMN IF NOT EXISTS subject_fees JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE public.financial_settings ADD COLUMN IF NOT EXISTS period_fees JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE public.financial_settings ADD COLUMN IF NOT EXISTS custom_rules JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE public.financial_settings ADD COLUMN IF NOT EXISTS unit_id TEXT DEFAULT 'matriz';
+ALTER TABLE public.financial_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now());
 
--- Habilitar RLS e criar política de acesso total para a aplicação
+-- Habilitar RLS e restringir acesso a usuários autenticados
 ALTER TABLE public.financial_settings ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public Access financial_settings" ON public.financial_settings;
-CREATE POLICY "Public Access financial_settings" ON public.financial_settings FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Authenticated Access financial_settings" ON public.financial_settings;
+CREATE POLICY "Authenticated Access financial_settings" ON public.financial_settings FOR ALL TO authenticated USING (true) WITH CHECK (true);
+REVOKE ALL ON TABLE public.financial_settings FROM anon;
+GRANT ALL ON TABLE public.financial_settings TO authenticated, service_role;
 
 -- Inserir configuração inicial padrão se ainda não existir
-INSERT INTO public.financial_settings (id, default_monthly_fee, due_day, year_fees, course_fees, class_fees, subject_fees)
+INSERT INTO public.financial_settings (id, default_monthly_fee, due_day, year_fees, course_fees, class_fees, subject_fees, period_fees, custom_rules)
 VALUES (
     'current',
     100.00,
     10,
+    '[]'::jsonb,
+    '[]'::jsonb,
     '[]'::jsonb,
     '[]'::jsonb,
     '[]'::jsonb,
@@ -357,7 +368,7 @@ ON CONFLICT (id) DO NOTHING;`;
     } catch {}
 
     if (isSupabaseConfigured) {
-      // 1. Tentar persistir na tabela financial_settings apenas as colunas suportadas no schema real
+      // 1. Persistir diretamente na tabela financial_settings (saveData faz poda segura se alguma coluna opcional não existir)
       try {
         const dbPayload: any = {
           id: 'current',
@@ -367,6 +378,9 @@ ON CONFLICT (id) DO NOTHING;`;
           year_fees: Array.isArray(toSave.year_fees) ? toSave.year_fees : [],
           course_fees: Array.isArray(toSave.course_fees) ? toSave.course_fees : [],
           class_fees: Array.isArray(toSave.class_fees) ? toSave.class_fees : [],
+          subject_fees: Array.isArray(toSave.subject_fees) ? toSave.subject_fees : [],
+          period_fees: Array.isArray(toSave.period_fees) ? toSave.period_fees : [],
+          custom_rules: Array.isArray(toSave.custom_rules) ? toSave.custom_rules : [],
           unit_id: toSave.unit_id || 'matriz',
           updated_at: toSave.updated_at
         };

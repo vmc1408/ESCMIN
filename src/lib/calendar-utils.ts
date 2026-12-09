@@ -1,4 +1,5 @@
 import { CalendarEvent } from '../types';
+import { parseSafeDateOrNull } from './utils';
 
 export const getTypeStyle = (type: CalendarEvent['type'], startDate?: string, title?: string) => {
   const titleLower = (title || '').toLowerCase();
@@ -21,8 +22,8 @@ export const getTypeStyle = (type: CalendarEvent['type'], startDate?: string, ti
       return 'bg-slate-900 text-white border-slate-950 font-semibold shadow-sm';
     case 'class_day': {
       if (startDate) {
-        const date = new Date(startDate + 'T00:00:00');
-        const weekday = date.getDay();
+        const date = parseSafeDateOrNull(startDate);
+        const weekday = date ? date.getDay() : -1;
         if (weekday === 1) return 'bg-slate-100 text-slate-800 border-slate-300 shadow-xs font-black text-[9.5px] uppercase tracking-wider';
         if (weekday === 2) return 'bg-cyan-50 text-cyan-800 border-cyan-200 shadow-xs font-black text-[9.5px] uppercase tracking-wider';
         if (weekday === 3) return 'bg-sky-50 text-sky-800 border-sky-200 shadow-xs font-black text-[9.5px] uppercase tracking-wider';
@@ -67,8 +68,8 @@ export const getTypeColor = (type: CalendarEvent['type'], startDate?: string) =>
     case 'end_term': return 'bg-slate-800';
     case 'class_day': {
       if (startDate) {
-        const date = new Date(startDate + 'T00:00:00');
-        const weekday = date.getDay();
+        const date = parseSafeDateOrNull(startDate);
+        const weekday = date ? date.getDay() : -1;
         if (weekday === 3) return 'bg-sky-600';
         if (weekday === 4) return 'bg-amber-500';
       }

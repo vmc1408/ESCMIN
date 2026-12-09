@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, GraduationCap, DollarSign, Plus, CheckCircle2, AlertCircle, Info, BookOpen } from 'lucide-react';
-import { formatCurrency, parseDateToDB, cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
+import { formatCurrency, parseDateToDB, getTodayLocalYYYYMMDD, cn, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { Student, Class } from '../types';
 
@@ -33,7 +33,7 @@ export const EnrollClassWithFeeModal: React.FC<EnrollClassWithFeeModalProps> = (
   const [amount, setAmount] = useState<number>(suggestedFee || 100);
   const [amountStr, setAmountStr] = useState<string>((suggestedFee || 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const [paymentMethod, setPaymentMethod] = useState<string>('Dinheiro');
-  const [paymentDate, setPaymentDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [paymentDate, setPaymentDate] = useState<string>(() => getTodayLocalYYYYMMDD());
   const [observations, setObservations] = useState<string>('');
   const [exemptionReason, setExemptionReason] = useState<string>('Segunda turma / Curso adicional em paralelo');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -102,7 +102,7 @@ export const EnrollClassWithFeeModal: React.FC<EnrollClassWithFeeModalProps> = (
         setErrorMessage('Data de pagamento incompatível: informe uma data real com ano entre 1900 e 2100.');
         return;
       }
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getTodayLocalYYYYMMDD();
       if (paymentDate > todayStr) {
         setErrorMessage('Data de pagamento incompatível: a data de pagamento não pode ser uma data futura.');
         return;

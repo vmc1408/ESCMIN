@@ -2192,7 +2192,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
           )}
 
           {!initialMode && (
-            <div className="flex bg-slate-150 p-1 rounded-lg border border-slate-200/60 shadow-inner">
+            <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200/60 shadow-inner">
               {[
                 { id: 'marking', label: 'Chamada' },
                 { id: 'monthly', label: 'Mensal' }
@@ -2392,7 +2392,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
               <div className="flex items-center gap-3.5 flex-wrap">
                 {activeTab === 'marking' && selectedSubject && dailyDisplayStudents.length > 0 && (
                   <div className="flex items-center gap-1 sm:gap-1.5 text-[9px] font-bold uppercase tracking-wider">
-                    <div className="flex items-center gap-1 px-2 py-0.5 bg-slate-800 text-white border border-slate-750">
+                    <div className="flex items-center gap-1 px-2 py-0.5 bg-slate-800 text-white border border-slate-700">
                       <span>MATR:</span>
                       <span>{attendanceStats.total}</span>
                     </div>
@@ -2404,7 +2404,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                       <span className="text-rose-500">FALTA:</span>
                       <span className="text-rose-900">{attendanceStats.absent}</span>
                     </div>
-                    <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-205 text-amber-800">
+                    <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-800">
                       <span className="text-amber-500">ABON:</span>
                       <span className="text-amber-900">{attendanceStats.justified}</span>
                     </div>
@@ -2440,7 +2440,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                     type="button"
                     onClick={() => setIsFiltersCollapsed(true)}
                     title="Recolher barra de filtros para ampliar área da chamada"
-                    className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-800 text-[9px] font-bold uppercase tracking-widest border border-slate-250 transition-all shadow-sm"
+                    className="flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-800 text-[9px] font-bold uppercase tracking-widest border border-slate-300 transition-all shadow-sm"
                   >
                     <ChevronUp size={13} />
                     <span>Recolher Filtros</span>
@@ -2452,7 +2452,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                 <div className="space-y-2">
                   <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest ml-1">Turma</label>
                   <div className="relative group">
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-205">
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-200">
                       <School size={16} />
                     </div>
                     <select
@@ -2488,7 +2488,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                   <div className="space-y-2">
                     <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-widest ml-1">Disciplina</label>
                     <div className="relative group">
-                      <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-205">
+                      <div className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 bg-white rounded-lg flex items-center justify-center text-slate-400 border border-slate-200">
                         <BookOpen size={16} />
                       </div>
                       <select
@@ -2523,7 +2523,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           value={selectedMonth}
                           onChange={e => setSelectedMonth(parseInt(e.target.value))}
                           title="Selecionar mês de referência do relatório"
-                          className="w-full px-4 py-3 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-slate-805 appearance-none outline-none"
+                          className="w-full px-4 py-3 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-slate-800 appearance-none outline-none"
                         >
                           {['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'].map((m, i) => (
                             <option key={i} value={i}>{m.toUpperCase()}</option>
@@ -2536,7 +2536,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           value={selectedYear}
                           onChange={e => setSelectedYear(parseInt(e.target.value))}
                           title="Selecionar ano letivo do relatório mensal"
-                          className="w-full px-4 py-3 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-slate-805 appearance-none outline-none text-center"
+                          className="w-full px-4 py-3 bg-white border border-slate-200 rounded-lg text-[12px] font-semibold text-slate-800 appearance-none outline-none text-center"
                         >
                           {availableYears.map(y => (
                             <option key={y} value={y}>{y}</option>
@@ -2604,7 +2604,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           "absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center border transition-colors",
                           isDateLockedByRule ? "bg-amber-50 border-amber-200 text-amber-700" :
                           isDateUnlockedByPin ? "bg-indigo-50 border-indigo-200 text-indigo-600" :
-                          "bg-white border-slate-205 text-slate-400"
+                          "bg-white border-slate-200 text-slate-400"
                         )}>
                           {isDateLockedByRule ? (
                             <Lock size={15} className="text-amber-700" />
@@ -2787,7 +2787,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                         {attendanceStats.justified}
                       </div>
                       <div className="pl-3 text-left truncate">
-                        <p className="text-[9px] font-bold text-amber-805 uppercase tracking-wider leading-none truncate">Abonados</p>
+                        <p className="text-[9px] font-bold text-amber-800 uppercase tracking-wider leading-none truncate">Abonados</p>
                         <p className="text-[8px] font-semibold text-amber-600 uppercase tracking-widest mt-0.5">Lançados J</p>
                       </div>
                     </div>
@@ -2851,7 +2851,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
               >
                 <div className="relative w-12 h-12">
                    <div className="absolute inset-0 border-[4px] border-slate-100 rounded-full" />
-                   <div className="absolute inset-0 border-[4px] border-slate-650 rounded-full animate-spin border-t-transparent" />
+                   <div className="absolute inset-0 border-[4px] border-slate-600 rounded-full animate-spin border-t-transparent" />
                 </div>
                 <div className="text-center space-y-1">
                   <p className="text-xs font-bold text-slate-700 uppercase tracking-widest animate-pulse">Sincronizando</p>
@@ -2892,13 +2892,13 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                 {activeTab === 'marking' ? (
                   <div className="space-y-4">
                     {!selectedSubject && (
-                      <div className="bg-slate-50 border border-slate-205 p-5 rounded-lg flex items-center gap-4 text-slate-700 shadow-sm transition-all duration-500">
+                      <div className="bg-slate-50 border border-slate-200 p-5 rounded-lg flex items-center gap-4 text-slate-700 shadow-sm transition-all duration-500">
                         <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-500 flex-shrink-0 shadow-sm">
                           <Info size={18} />
                         </div>
                         <div className="space-y-0.5">
                            <p className="text-xs font-bold uppercase tracking-wider text-slate-900">Etapa Pendente</p>
-                           <p className="text-[11px] font-medium text-slate-505 uppercase tracking-widest leading-relaxed">Selecione a disciplina correspondente no menu superior para carregar a grade de frequência.</p>
+                           <p className="text-[11px] font-medium text-slate-500 uppercase tracking-widest leading-relaxed">Selecione a disciplina correspondente no menu superior para carregar a grade de frequência.</p>
                         </div>
                       </div>
                     )}
@@ -2915,7 +2915,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                                 ? `Semana Posterior Bloqueada para Lançamentos (${selectedDate})`
                                 : `Semana Anterior Bloqueada para Alterações (${selectedDate})`}
                             </p>
-                            <p className="text-[11px] text-amber-850 mt-0.5">
+                            <p className="text-[11px] text-amber-800 mt-0.5">
                               {isFutureDate
                                 ? 'Por segurança acadêmica, apenas as datas da semana atual ficam liberadas automaticamente. Datas de semanas posteriores exigem desbloqueio com o PIN de um Administrador, Diretor ou Secretário.'
                                 : 'Por segurança acadêmica, apenas as datas da semana atual ficam liberadas automaticamente. Datas de semanas anteriores exigem desbloqueio com o PIN de um Administrador, Diretor ou Secretário.'}
@@ -3003,7 +3003,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                               attendance[student.id]?.status === 'P' ? "bg-slate-800 text-white" :
                               attendance[student.id]?.status === 'F' ? "bg-rose-700 text-white" :
                               attendance[student.id]?.status === 'J' ? "bg-amber-600 text-white" :
-                              "bg-slate-200 text-slate-705 animate-none"
+                              "bg-slate-200 text-slate-700 animate-none"
                             )}>
                               {String(idx + 1).padStart(2, '0')}
                             </div>
@@ -3060,7 +3060,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                                     }}
                                     className={cn(
                                       "flex items-center gap-1.5 transition-all text-left",
-                                      !isClosed && "hover:bg-amber-100 hover:border-amber-300 cursor-pointer text-amber-850 bg-amber-50 border border-amber-205 px-2 py-0.5 shadow-sm"
+                                      !isClosed && "hover:bg-amber-100 hover:border-amber-300 cursor-pointer text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 shadow-sm"
                                     )}
                                   >
                                     <span className="text-[9px] font-extrabold uppercase tracking-widest flex items-center gap-1 text-amber-800">
@@ -3187,13 +3187,13 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                 ) : (
                   <div className="space-y-6">
                     {!selectedSubject ? (
-                      <div className="bg-slate-50 border border-slate-205 p-5 rounded-lg flex items-center gap-4 text-slate-700 shadow-sm transition-all duration-500">
+                      <div className="bg-slate-50 border border-slate-200 p-5 rounded-lg flex items-center gap-4 text-slate-700 shadow-sm transition-all duration-500">
                         <div className="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-500 flex-shrink-0 shadow-sm">
                           <Info size={18} />
                         </div>
                         <div className="space-y-0.5">
                            <p className="text-xs font-bold uppercase tracking-wider text-slate-900">Etapa Pendente</p>
-                           <p className="text-[11px] font-medium text-slate-505 uppercase tracking-widest leading-relaxed">Selecione a disciplina correspondente no menu superior para carregar os relatórios de frequência.</p>
+                           <p className="text-[11px] font-medium text-slate-500 uppercase tracking-widest leading-relaxed">Selecione a disciplina correspondente no menu superior para carregar os relatórios de frequência.</p>
                         </div>
                       </div>
                     ) : (
@@ -3293,12 +3293,12 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           {/* Card 1: Relatório de Lançamentos */}
                           <div className="bg-white border border-slate-200 p-6 rounded-lg flex flex-col justify-between hover:border-slate-400 group transition-all duration-300 shadow-none relative overflow-hidden">
                             <div className="relative z-10">
-                              <div className="w-12 h-12 bg-slate-50 rounded-lg flex items-center justify-center text-slate-705 mb-4 border border-slate-200">
+                              <div className="w-12 h-12 bg-slate-50 rounded-lg flex items-center justify-center text-slate-700 mb-4 border border-slate-200">
                                 <FileText size={24} />
                               </div>
                               <h4 className="text-sm font-bold text-slate-900 uppercase tracking-tight">Frequência Consolidada</h4>
                               <p className="text-[10px] font-semibold text-slate-400 uppercase mt-1 tracking-widest">Lançamentos do Mês</p>
-                              <p className="text-xs font-medium text-slate-550 mt-3 leading-relaxed max-w-sm">
+                              <p className="text-xs font-medium text-slate-500 mt-3 leading-relaxed max-w-sm">
                                 Documento que consolida todas as presenças, faltas e justificativas já registradas no sistema ao longo de todo o mês para fins de avaliação de presença.
                               </p>
                             </div>
@@ -3327,12 +3327,12 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                           {/* Card 2: Lista Chamada em Branco (Gabarito) */}
                           <div className="bg-white border border-slate-200 p-6 rounded-lg flex flex-col justify-between hover:border-slate-400 group transition-all duration-300 shadow-none relative overflow-hidden">
                             <div className="relative z-10">
-                              <div className="w-12 h-12 bg-slate-50 rounded-lg flex items-center justify-center text-slate-705 mb-4 border border-slate-200">
+                              <div className="w-12 h-12 bg-slate-50 rounded-lg flex items-center justify-center text-slate-700 mb-4 border border-slate-200">
                                 <ClipboardCheck size={24} />
                               </div>
                               <h4 className="text-sm font-bold text-slate-900 uppercase tracking-tight">Ficha para Visto Manual</h4>
                               <p className="text-[10px] font-semibold text-slate-400 uppercase mt-1 tracking-widest">Cédula em Branco</p>
-                              <p className="text-xs font-medium text-slate-550 mt-3 leading-relaxed max-w-sm">
+                              <p className="text-xs font-medium text-slate-500 mt-3 leading-relaxed max-w-sm">
                                 Imprime a folha de presença mestre em branco, contendo a lista completa de alunos e o calendário de datas, ideal para preenchimento manual em sala.
                               </p>
                             </div>
@@ -3529,7 +3529,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                       "flex items-center gap-2.5 p-3 border text-[10px] font-bold uppercase tracking-widest transition-all duration-200 rounded-lg w-full text-left",
                       abonoModal.type === opt.id
                         ? "bg-slate-800 text-white border-slate-800 shadow-sm"
-                        : "bg-slate-50 border-slate-205 text-slate-600 hover:bg-slate-100/80"
+                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100/80"
                     )}
                   >
                     <opt.icon size={14} className="flex-shrink-0" />
@@ -3557,7 +3557,7 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
                 maxLength={120}
                 title="Descrever observações ou justificativa detalhada do abono"
                 placeholder="Exemplo: Apresentou atestado de saúde ou justificativa oficial de trabalho..."
-                className="w-full h-24 p-3 bg-slate-50 border border-slate-205 rounded-lg text-xs text-slate-850 focus:bg-white focus:border-slate-400 outline-none resize-none transition-all placeholder:text-slate-400"
+                className="w-full h-24 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:bg-white focus:border-slate-400 outline-none resize-none transition-all placeholder:text-slate-400"
               />
             </div>
 

@@ -46,7 +46,7 @@ export function StandardReportHeader({
             {inst?.city_uf ? `DIOCESE DE ${inst.city_uf.split('/')[0].toUpperCase()}` : (inst?.diocese_name || 'DIOCESE DE GUARULHOS')}
           </p>
           <h1 className="text-[14.5pt] font-black uppercase tracking-tight text-slate-950 leading-tight">
-            {inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIO'}
+            {inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
           </h1>
           <p className="text-[9pt] font-bold text-slate-600 tracking-wider uppercase mt-1">
             {inst?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO'}
@@ -66,7 +66,7 @@ export function StandardReportHeader({
         <div className="flex justify-between items-center text-[7pt] font-bold text-slate-600 mb-2.5 uppercase">
           <span className="truncate max-w-[75%]">{filterText}</span>
           {!hideEmission && (
-            <span className="shrink-0">EMISSÃO: {new Date().toLocaleString('pt-BR')}</span>
+            <span className="shrink-0">EMISSÃO: {new Date().toLocaleDateString('pt-BR')}</span>
           )}
         </div>
       )}

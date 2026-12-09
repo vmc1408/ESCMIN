@@ -227,11 +227,6 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
     }
   };
 
-  // Abrir Supabase SQL Editor
-  const handleOpenSupabase = () => {
-    window.open('https://supabase.com/dashboard', '_blank', 'noopener,noreferrer');
-  };
-
   // Filtragem de tabelas do relatório
   const filteredReportEntries = useMemo(() => {
     if (!schemaReport) return [];
@@ -668,15 +663,16 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
               </div>
             </div>
 
-            <button
-              type="button"
+            <a
+              href="https://supabase.com/dashboard"
+              target="_blank"
+              rel="noopener noreferrer"
               title="Abrir o painel do Supabase em uma nova aba"
-              onClick={handleOpenSupabase}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-xs active:scale-95 shrink-0 cursor-pointer"
             >
               <span>Abrir Supabase SQL Editor</span>
               <ExternalLink size={13} />
-            </button>
+            </a>
           </div>
         </div>
       </div>
