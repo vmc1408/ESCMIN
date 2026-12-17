@@ -2280,7 +2280,7 @@ export function AnnualCalendarManager({
 
       {/* MODAL DE AJUSTE MANUAL DE DATA */}
       {overrideModalDate && calendarDays && calendarDays[overrideModalDate] && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
@@ -2424,7 +2424,7 @@ export function AnnualCalendarManager({
 
       {/* DIÁLOGO DE CONFIRMAÇÃO DE PUBLICAÇÃO OFICIAL */}
       {showConfirmPublish && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4">
             <div className="w-12 h-12 bg-blue-50 text-blue-900 rounded-xl flex items-center justify-center mx-auto border border-blue-100">
               <CheckCircle2 size={24} />
@@ -2470,7 +2470,7 @@ export function AnnualCalendarManager({
 
       {/* MODAL DE ADIÇÃO OU EDIÇÃO COMPLETA DE FERIADO */}
       {editingHoliday && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
@@ -2692,7 +2692,7 @@ export function AnnualCalendarManager({
 
       {/* MODAL DE CONFIRMAÇÃO DE REGENERAÇÃO SELETIVA (MÊS OU PERÍODO) */}
       {selectiveRegenModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
+        <div className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-3">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 bg-blue-50 text-blue-900 rounded-xl flex items-center justify-center shrink-0">

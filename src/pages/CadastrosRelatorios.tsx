@@ -26,8 +26,10 @@ import { PageHeader } from '../components/PageHeader';
 import { Student, Teacher, Course, Class, Subject, Enrollment } from '../types';
 import { useUnits } from '../contexts/UnitContext';
 import { getItemUnitId, isItemInUnit, isTeacherAssignedToUnit } from '../lib/unitService';
+import { normalizeClassStatus } from '../lib/classFiltering';
 
 type ReportTab = 'alunos' | 'professores' | 'cursos' | 'turmas' | 'disciplinas';
+type ReportStatusFilter = 'Todos' | 'Ativo' | 'Inativo' | 'Encerrada';
 type StudentSortBy = 'alphabetical' | 'numeric';
 
 interface StudentRowItem {
@@ -166,10 +168,11 @@ export function CadastrosRelatorios() {
     return null;
   };
 
-  const parseStatus = (params: URLSearchParams): 'Todos' | 'Ativo' | 'Inativo' => {
+  const parseStatus = (params: URLSearchParams): ReportStatusFilter => {
     const s = params.get('status')?.toLowerCase();
     if (s === 'todos') return 'Todos';
     if (s === 'inativo') return 'Inativo';
+    if (s === 'encerrada' || s === 'concluída' || s === 'concluida') return 'Encerrada';
     if (s === 'ativo') return 'Ativo';
     return 'Ativo';
   };
@@ -212,7 +215,7 @@ export function CadastrosRelatorios() {
 
   // State initialized directly from searchParams
   const [activeTab, setActiveTab] = useState<ReportTab | null>(() => parseTab(searchParams));
-  const [statusFilter, setStatusFilter] = useState<'Todos' | 'Ativo' | 'Inativo'>(() => parseStatus(searchParams));
+  const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>(() => parseStatus(searchParams));
   const [selectedClassId, setSelectedClassId] = useState<string>(() => parseClassId(searchParams));
   const [selectedCourseId, setSelectedCourseId] = useState<string>(() => parseCourseId(searchParams));
   const [selectedSemester, setSelectedSemester] = useState<string>(() => parseSemester(searchParams));
@@ -334,7 +337,7 @@ export function CadastrosRelatorios() {
     setSearchParams({ tab, status: statusFilter });
   };
 
-  const handleStatusFilterChange = (st: 'Todos' | 'Ativo' | 'Inativo') => {
+  const handleStatusFilterChange = (st: ReportStatusFilter) => {
     setStatusFilter(st);
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
@@ -417,6 +420,9 @@ export function CadastrosRelatorios() {
   // Helper: Case-insensitive robust status matching
   const matchesStatus = (itemStatus?: string, filter?: string) => {
     if (!filter || filter === 'Todos') return true;
+    if (filter === 'Encerrada') {
+      return normalizeClassStatus(itemStatus) === 'Encerrada';
+    }
     const s = (itemStatus || 'Ativo').trim().toLowerCase();
     return s === filter.trim().toLowerCase();
   };
@@ -1101,7 +1107,10 @@ export function CadastrosRelatorios() {
           {/* Status Buttons */}
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
             <span className="text-[10px] font-bold text-slate-400 uppercase px-2">Status:</span>
-            {(['Todos', 'Ativo', 'Inativo'] as const).map(st => (
+            {((activeTab === 'turmas' || statusFilter === 'Encerrada')
+              ? (['Todos', 'Ativo', 'Encerrada', 'Inativo'] as const)
+              : (['Todos', 'Ativo', 'Inativo'] as const)
+            ).map(st => (
               <button
                 key={st}
                 onClick={() => handleStatusFilterChange(st)}
@@ -1676,7 +1685,7 @@ export function CadastrosRelatorios() {
       )}
 
       {notification && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-4 rounded-lg shadow-2xl flex items-center gap-3 z-[300] bg-red-600 text-white print:hidden">
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-4 rounded-lg shadow-2xl flex items-center gap-3 z-[10000] bg-red-600 text-white print:hidden">
           <AlertCircle size={20} />
           <span className="font-bold text-sm tracking-wide">{notification.message}</span>
           <button

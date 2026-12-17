@@ -45,7 +45,7 @@ import Webcam from 'react-webcam';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
-import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, maskPhone, detectCourseFromClass, formatRegistrationNumber, normalizeRegistrationNumber, getRegistrationYear, registrationNumbersMatch, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { formatCurrency, cn, maskDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, maskPhone, detectCourseFromClass, formatRegistrationNumber, normalizeRegistrationNumber, getRegistrationYear, registrationNumbersMatch, matchesStudentSearch, calculateStudentSearchRank, normalizeSearchString, safeFormat, numberToPortugueseWords, calculateAge, formatAge, isBirthdayToday, isValidCPF, isInstitutionPhoneWhatsapp, isStudentActive, isEnrollmentActive, filterStudentsForClass } from '../lib/utils';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { getClassStartDateFromSchedule } from '../lib/academicUtils';
 import { uploadImage, fetchAll, saveData, deleteData, saveBatch, deleteBatch, fetchQuery, getInstitutionSettings, cleanOrphanEnrollments, autoIdentifyAllStudentsCourses, standardizeStudentRegistrationNumbers } from '../lib/database';
@@ -65,6 +65,14 @@ import { LiquidateEnrollmentFeeModal } from '../components/LiquidateEnrollmentFe
 import { EnrollClassWithFeeModal } from '../components/EnrollClassWithFeeModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { normalizeClassStatus } from '../lib/classFiltering';
+import {
+  doesStudentMatchClassFilter,
+  doesStudentMatchEnrollment,
+  extractInactivationDateFromObservations,
+  stampInactivationObservations,
+  stripInactivationObservations
+} from '../lib/studentRestoration';
 
 // Memoized List Item to prevent lag
 const StudentItem = React.memo(({ 
@@ -86,7 +94,7 @@ const StudentItem = React.memo(({
   isSearchHighlight?: boolean,
   className?: string
 }) => {
-  const isActive = !student.status || student.status.toLowerCase() === 'ativo';
+  const isActive = isStudentActive(student);
 
   return (
     <button
@@ -736,7 +744,7 @@ export function Students() {
       const normalizedStudents = (data || []).map((s: Student) => {
         const hasValidDirectClass = s.class_id && validClassIds.has(s.class_id);
         const effectiveClassId = hasValidDirectClass ? s.class_id : (
-          currentAllEnrs.find((e: any) => e.student_id === s.id && (e.status || 'Ativo') === 'Ativo')?.class_id || ''
+          currentAllEnrs.find((e: any) => doesStudentMatchEnrollment(s, e) && isEnrollmentActive(e))?.class_id || ''
         );
         const targetClass = effectiveClassId ? classesMap.get(effectiveClassId) : null;
         
@@ -750,6 +758,7 @@ export function Students() {
 
         let resolvedUnitId = s.unit_id;
         let parsedInactivationReason = s.inactivation_reason || '';
+        const parsedInactivationDate = s.inactivation_date || extractInactivationDateFromObservations(s.observations) || '';
         if (s.observations) {
           const match = s.observations.match(/\[UNIT_ID:([^\]]+)\]/);
           if (match && match[1]) {
@@ -775,6 +784,7 @@ export function Students() {
           class_id: effectiveClassId,
           course: effectiveCourse,
           start_date: startDate,
+          inactivation_date: parsedInactivationDate,
           inactivation_reason: parsedInactivationReason
         };
       });
@@ -890,7 +900,7 @@ export function Students() {
 
     // 2. If not, check if student has an active enrollment in allEnrollments for a valid class
     if (!effectiveClassId) {
-      const activeEnr = allEnrollments.find(e => e.student_id === student.id && (e.status || 'Ativo') === 'Ativo' && validClassIds.has(e.class_id));
+      const activeEnr = allEnrollments.find(e => doesStudentMatchEnrollment(student, e) && isEnrollmentActive(e) && validClassIds.has(e.class_id));
       if (activeEnr) {
         effectiveClassId = activeEnr.class_id;
       }
@@ -1050,29 +1060,44 @@ export function Students() {
     closeWebcam();
   }, [returnOrigin, navigate, closeWebcam]);
 
+  const handledStudentNavRef = useRef<string | null>(null);
+
   // Handle auto-selection from Dashboard deep links
   useEffect(() => {
-    const isNew = (location.state as any)?.action === 'new' || (location.state as any)?.isNew;
+    const state = location.state as any;
+    if (!state) return;
+
+    const navSignature = `${location.key || 'nav'}:${JSON.stringify(state)}`;
+    if (handledStudentNavRef.current === navSignature) return;
+
+    const isNew = state.action === 'new' || state.isNew;
     if (isNew) {
+      handledStudentLocationCleanup();
       handleNew();
-      window.history.replaceState({}, document.title);
       return;
     }
 
-    const returnTo = (location.state as any)?.returnTo;
+    const studentId = state.studentId;
+    // Wait until students are loaded when deep-linking to a specific student
+    if (studentId && students.length === 0) {
+      return;
+    }
+
+    handledStudentLocationCleanup();
+
+    const returnTo = state.returnTo;
     if (returnTo) {
       setReturnOrigin(returnTo);
     }
 
-    const classId = (location.state as any)?.classId;
-    const filterUnallocated = (location.state as any)?.filterUnallocated;
+    const classId = state.classId;
+    const filterUnallocated = state.filterUnallocated;
     if (filterUnallocated || classId === 'unallocated') {
       setSelectedClassId('unallocated');
     } else if (classId) {
       setSelectedClassId(classId);
     }
 
-    const studentId = (location.state as any)?.studentId;
     if (studentId && students.length > 0) {
       const student = students.find(s => s.id === studentId);
       if (student) {
@@ -1080,18 +1105,20 @@ export function Students() {
         const studentUnit = getItemUnitId(student) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
         if (globalUnitId && globalUnitId !== 'all' && !isItemInUnit(studentUnit, globalUnitId, activeUnits)) {
           setNotification({ type: 'error', message: 'Acesso restrito: este aluno pertence a outro polo/unidade.' });
-          window.history.replaceState({}, document.title);
           return;
         }
         if (student.status === 'Inativo') {
           setStatusFilter('Todos');
         }
         handleSelectStudent(student);
-        // Clear state to avoid re-selecting if the user navigates away and back
-        window.history.replaceState({}, document.title);
       }
     }
-  }, [students, classes, globalUnitId, activeUnits, location.state, handleNew, handleSelectStudent]);
+
+    function handledStudentLocationCleanup() {
+      handledStudentNavRef.current = navSignature;
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [students, classes, globalUnitId, activeUnits, location.key, location.pathname, location.state, navigate, handleNew, handleSelectStudent]);
 
   // Auto-fill student start date and course based on selected class
   useEffect(() => {
@@ -1911,15 +1938,20 @@ export function Students() {
         course: resolvedCourse || null
       };
 
-      // Ensure unit_id and inactivation reason are also preserved in observations metadata
-      let cleanStudentObs = (dataToSave.observations || '')
-        .replace(/\[UNIT_ID:[^\]]+\]/g, '')
-        .replace(/\[INATIVACAO_MOTIVO:[\s\S]*?\]/g, '')
-        .trim();
-      const reasonTag = resolvedInactivationReason
-        ? ` [INATIVACAO_MOTIVO:${resolvedInactivationReason.replace(/[\[\]]/g, '')}]`
-        : '';
-      dataToSave.observations = `${cleanStudentObs} [UNIT_ID:${studentUnitId}]${reasonTag}`.trim();
+      if (!isInactiveStatus && selectedStudent) {
+        if ('is_former_student' in selectedStudent) dataToSave.is_former_student = false;
+        if ('active' in selectedStudent) dataToSave.active = true;
+        if ('is_active' in selectedStudent) dataToSave.is_active = true;
+      }
+
+      // Ensure unit_id, inactivation date, and inactivation reason are preserved cleanly in observations
+      const baseObsWithoutTags = stripInactivationObservations(
+        (dataToSave.observations || '').replace(/\[UNIT_ID:[^\]]+\]/g, '').trim()
+      );
+      const stampedObs = isInactiveStatus
+        ? stampInactivationObservations(baseObsWithoutTags, resolvedInactivationDate || todayYmd, resolvedInactivationReason)
+        : baseObsWithoutTags;
+      dataToSave.observations = `${stampedObs} [UNIT_ID:${studentUnitId}]`.trim();
 
       // Set created_at only if it's the first time saving (no id)
       const isNew = !selectedStudent?.id;
@@ -2243,7 +2275,9 @@ export function Students() {
                 status: 'Ativo',
                 inactivation_date: null,
                 enrollment_date: undatedBrokenClosed.enrollment_date || todayYmd,
-                unit_id: studentUnitId
+                unit_id: studentUnitId,
+                ...('active' in undatedBrokenClosed ? { active: true } : {}),
+                ...('is_active' in undatedBrokenClosed ? { is_active: true } : {})
               });
             } else {
               await saveData('enrollments', undefined, {
@@ -2260,23 +2294,38 @@ export function Students() {
         }
       }
 
-      await saveData('students', selectedStudent.id, {
+      const nextObservations = isCurrentlyInactive
+        ? stripInactivationObservations(selectedStudent.observations)
+        : stampInactivationObservations(selectedStudent.observations, nextExitDate || todayYmd);
+
+      const studentTogglePayload: Record<string, any> = {
         status: newStatus,
         inactivation_date: nextExitDate,
+        observations: nextObservations,
         ...(isCurrentlyInactive ? { inactivation_reason: null } : {})
-      });
+      };
+
+      if (isCurrentlyInactive) {
+        if ('is_former_student' in selectedStudent) studentTogglePayload.is_former_student = false;
+        if ('active' in selectedStudent) studentTogglePayload.active = true;
+        if ('is_active' in selectedStudent) studentTogglePayload.is_active = true;
+      }
+
+      await saveData('students', selectedStudent.id, studentTogglePayload);
 
       setFormData(prev => ({
         ...prev,
         status: newStatus,
         inactivation_date: nextExitDate || '',
+        observations: nextObservations,
         ...(isCurrentlyInactive ? { inactivation_reason: '' } : {})
       }));
       setSelectedStudent(prev => prev ? {
         ...prev,
         status: newStatus,
         inactivation_date: nextExitDate || '',
-        ...(isCurrentlyInactive ? { inactivation_reason: '' } : {})
+        observations: nextObservations,
+        ...(isCurrentlyInactive ? { inactivation_reason: '', is_former_student: false } : {})
       } : null);
       setNotification({
         type: 'success',
@@ -2322,11 +2371,13 @@ export function Students() {
       return;
     }
     const exitDate = parseDateToDB(modalInactivationDate) || getTodayLocalYYYYMMDD();
+    const nextModalObs = stampInactivationObservations(selectedStudent.observations, exitDate);
     try {
       setLoading(true);
       await saveData('students', selectedStudent.id, {
         status: 'Inativo',
-        inactivation_date: exitDate
+        inactivation_date: exitDate,
+        observations: nextModalObs
       });
       const currentEnrs = await fetchQuery('enrollments', 'student_id', '==', selectedStudent.id).catch(() => []);
       let hasClosedPrimary = false;
@@ -2359,8 +2410,8 @@ export function Students() {
           });
         }
       }
-      setFormData(prev => ({ ...prev, status: 'Inativo', inactivation_date: exitDate }));
-      setSelectedStudent(prev => prev ? { ...prev, status: 'Inativo', inactivation_date: exitDate } : null);
+      setFormData(prev => ({ ...prev, status: 'Inativo', inactivation_date: exitDate, observations: nextModalObs }));
+      setSelectedStudent(prev => prev ? { ...prev, status: 'Inativo', inactivation_date: exitDate, observations: nextModalObs } : null);
       setShowDeleteConfirm(false);
       setStudentDeleteSafety(null);
       setNotification({
@@ -2908,18 +2959,27 @@ export function Students() {
   }, [students, classes, globalUnitId, activeUnits]);
 
   const unallocatedStudentIdsSet = React.useMemo(() => {
-    const activeClassIds = new Set(scopedClasses.filter(c => c.status === 'Ativo' || !c.status).map(c => c.id));
-    const set = new Set<string>();
-    students.forEach(s => {
-      if (s.status === 'Inativo') return;
+    const activeClasses = scopedClasses.filter(c => normalizeClassStatus(c.status) === 'Ativo');
+    const unitActiveStudents = students.filter(s => {
+      if (!isStudentActive(s)) return false;
       if (globalUnitId && globalUnitId !== 'all') {
         const studentClass = classes.find(c => c.id === s.class_id);
         const studentUnit = getItemUnitId(s) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
-        if (!isItemInUnit(studentUnit, globalUnitId, activeUnits)) return;
+        if (!isItemInUnit(studentUnit, globalUnitId, activeUnits)) return false;
       }
-      const isInValidPrimary = s.class_id && activeClassIds.has(s.class_id);
-      const isInValidMulti = allEnrollments.some(e => e.student_id === s.id && (e.status || 'Ativo') === 'Ativo' && activeClassIds.has(e.class_id));
-      if (!isInValidPrimary && !isInValidMulti) {
+      return true;
+    });
+
+    const allocatedIds = new Set<string>();
+    activeClasses.forEach(c => {
+      filterStudentsForClass(unitActiveStudents, c.id, allEnrollments, true).forEach(s => {
+        allocatedIds.add(s.id);
+      });
+    });
+
+    const set = new Set<string>();
+    unitActiveStudents.forEach(s => {
+      if (!allocatedIds.has(s.id)) {
         set.add(s.id);
       }
     });
@@ -2932,14 +2992,21 @@ export function Students() {
 
   const studentParallelEnrollmentsMap = React.useMemo(() => {
     const map = new Map<string, number>();
-    const validClassIds = new Set(classes.map(c => c.id));
+    const activeClasses = classes.filter(c => normalizeClassStatus(c.status) === 'Ativo');
+    const activeClassIds = new Set(activeClasses.map(c => c.id));
     students.forEach(s => {
-      const studentEnrs = allEnrollments.filter(e => e.student_id === s.id && (e.status || 'Ativo') === 'Ativo' && validClassIds.has(e.class_id));
+      const studentEnrs = allEnrollments.filter(e => doesStudentMatchEnrollment(s, e) && isEnrollmentActive(e) && activeClassIds.has(e.class_id));
       const classIds = new Set<string>();
-      if (s.class_id && validClassIds.has(s.class_id)) classIds.add(s.class_id);
+      const hasInactivePrimary = s.class_id && allEnrollments.some(e => doesStudentMatchEnrollment(s, e) && e.class_id === s.class_id && !isEnrollmentActive(e));
+      if (s.class_id && activeClassIds.has(s.class_id) && !hasInactivePrimary && studentEnrs.length === 0) {
+        classIds.add(s.class_id);
+      }
       studentEnrs.forEach(e => {
-        if (e.class_id && validClassIds.has(e.class_id)) classIds.add(e.class_id);
+        if (e.class_id && activeClassIds.has(e.class_id)) classIds.add(e.class_id);
       });
+      if (s.class_id && activeClassIds.has(s.class_id) && !hasInactivePrimary && studentEnrs.some(e => e.class_id === s.class_id)) {
+        classIds.add(s.class_id);
+      }
       if (classIds.size > 1) {
         map.set(s.id, classIds.size);
       }
@@ -2954,6 +3021,10 @@ export function Students() {
 
   const searchBaseMatches = React.useMemo(() => {
     const trimmedSearch = searchTerm.trim();
+    const selectedClassObj = selectedClassId && selectedClassId !== 'unallocated'
+      ? classes.find(c => c.id === selectedClassId)
+      : undefined;
+
     return students.filter(s => {
       const matchesSearch = !trimmedSearch || matchesStudentSearch(s, trimmedSearch);
       if (!matchesSearch) return false;
@@ -2969,9 +3040,12 @@ export function Students() {
       if (selectedClassId === 'unallocated') {
         matchesClass = unallocatedStudentIdsSet.has(s.id);
       } else if (!trimmedSearch && selectedClassId !== '') {
-        const isInPrimaryClass = s.class_id === selectedClassId;
-        const isEnrolledViaMultiTurma = allEnrollments.some(e => e.student_id === s.id && e.class_id === selectedClassId && e.status === 'Ativo');
-        matchesClass = isInPrimaryClass || isEnrolledViaMultiTurma;
+        matchesClass = doesStudentMatchClassFilter({
+          student: s,
+          classId: selectedClassId,
+          enrollments: allEnrollments,
+          statusFilter
+        });
       }
 
       // If user selected "all" for year or unallocated is selected, year match is true
@@ -2979,14 +3053,14 @@ export function Students() {
 
       let matchesUnit = true;
       if (globalUnitId && globalUnitId !== 'all') {
-        const studentClass = classes.find(c => c.id === s.class_id);
+        const studentClass = classes.find(c => c.id === s.class_id) || selectedClassObj;
         const studentUnit = getItemUnitId(s) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
         matchesUnit = isItemInUnit(studentUnit, globalUnitId, activeUnits);
       }
 
       return matchesYear && matchesClass && matchesUnit;
     });
-  }, [students, searchTerm, selectedYear, selectedClassId, allEnrollments, unallocatedStudentIdsSet, globalUnitId, classes, activeUnits]);
+  }, [students, searchTerm, selectedYear, selectedClassId, statusFilter, allEnrollments, unallocatedStudentIdsSet, globalUnitId, classes, activeUnits]);
 
   const searchMatchStats = React.useMemo(() => {
     const trimmedSearch = searchTerm.trim();
@@ -2996,8 +3070,7 @@ export function Students() {
     let active = 0;
     let inactive = 0;
     searchBaseMatches.forEach(s => {
-      const isActive = !s.status || s.status.toLowerCase() === 'ativo';
-      if (isActive) active += 1;
+      if (isStudentActive(s)) active += 1;
       else inactive += 1;
     });
     return { active, inactive, total: searchBaseMatches.length };
@@ -3008,7 +3081,7 @@ export function Students() {
     const isSearchActive = trimmedSearch.length > 0;
 
     return searchBaseMatches.filter(s => {
-      const isActive = !s.status || s.status.toLowerCase() === 'ativo';
+      const isActive = isStudentActive(s);
 
       if (isSearchActive) {
         if (searchStatusNarrowing === 'Ativo') return isActive;
@@ -3119,7 +3192,7 @@ export function Students() {
     <>
       {notification && (
         <div className={cn(
-          "fixed top-4 left-1/2 -translate-x-1/2 z-[300] px-4 py-3 rounded-lg shadow-2xl animate-in fade-in slide-in-from-top-4 duration-300 flex items-start sm:items-center gap-3 max-w-xl w-[94vw] sm:w-auto border",
+          "fixed top-4 left-1/2 -translate-x-1/2 z-[10000] px-4 py-3 rounded-lg shadow-2xl animate-in fade-in slide-in-from-top-4 duration-300 flex items-start sm:items-center gap-3 max-w-xl w-[94vw] sm:w-auto border",
           notification.type === 'success' 
             ? "bg-emerald-600 border-emerald-700 text-white" 
             : "bg-rose-700 border-rose-800 text-white shadow-rose-950/30 ring-2 ring-rose-500/20"
@@ -3395,9 +3468,20 @@ export function Students() {
                 <option value="unallocated">
                   ⚠️ Sem Turma / Não Alocados ({unallocatedStudentsCount})
                 </option>
-                {scopedClasses.filter(c => !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo').map((c, cIdx) => (
-                  <option key={`st-cls-flt-${c.id || cIdx}-${cIdx}`} value={c.id}>{c.name}</option>
-                ))}
+                <optgroup label="Turmas Ativas">
+                  {scopedClasses.filter(c => !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo').map((c, cIdx) => (
+                    <option key={`st-cls-flt-${c.id || cIdx}-${cIdx}`} value={c.id}>{c.name}</option>
+                  ))}
+                </optgroup>
+                {scopedClasses.some(c => c.status && c.status !== 'Ativo' && String(c.status).toLowerCase() !== 'ativo') && (
+                  <optgroup label="Turmas Encerradas / Inativas">
+                    {scopedClasses.filter(c => c.status && c.status !== 'Ativo' && String(c.status).toLowerCase() !== 'ativo').map((c, cIdx) => (
+                      <option key={`st-cls-inact-${c.id || cIdx}-${cIdx}`} value={c.id}>
+                        {c.name} ({c.status})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               <div className="flex gap-1.5">
                 <select 
@@ -3427,7 +3511,7 @@ export function Students() {
             <div className="flex items-center justify-center h-32">
               <Loader2 className="animate-spin text-slate-700" />
             </div>
-          ) : (!searchTerm.trim() && !selectedYear && selectedClassId !== 'unallocated') ? (
+          ) : (!searchTerm.trim() && !selectedYear && !selectedClassId) ? (
             <div className="flex flex-col items-center justify-center p-6 text-center text-slate-400">
               <GraduationCap size={32} className="mb-2 opacity-20" />
               <p className="text-xs font-medium">Selecione uma turma ou ano para visualizar os alunos</p>

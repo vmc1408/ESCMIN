@@ -740,7 +740,7 @@ export function Login() {
   return (
     <div className="min-h-screen w-full bg-[#09292F] relative flex flex-col justify-between items-center px-4 py-6 sm:px-6 sm:py-8 overflow-x-hidden font-sans">
       {/* Full-Screen Rotating Photographic Backdrop with Teal/Petrol Overlay */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-[#09292F]">
+      <div data-modal-ignore="true" className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-[#09292F]">
         {BACKGROUND_IMAGES.map((img, idx) => (
           !failedBgIndexes[idx] && (
             <img

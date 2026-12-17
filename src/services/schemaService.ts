@@ -62,7 +62,9 @@ export const schemaService = {
       col === 'custom_rules' ||
       col === 'periods' ||
       col === 'recesses' ||
-      col === 'holidays'
+      col === 'holidays' ||
+      col === 'entries' ||
+      col === 'attachments'
     ) {
       return "JSONB DEFAULT '[]'::jsonb";
     }
@@ -77,6 +79,10 @@ export const schemaService = {
 
     if (col === 'default_monthly_fee') {
       return 'NUMERIC(10,2) DEFAULT 100.00';
+    }
+
+    if (col === 'initial_balance') {
+      return 'NUMERIC(10,2) DEFAULT 0.00';
     }
 
     // Integers
@@ -98,6 +104,10 @@ export const schemaService = {
       col === 'total_recess_days' ||
       col === 'manual_overrides_count' ||
       col === 'record_count' ||
+      col === 'reduced_code' ||
+      col === 'level' ||
+      col === 'chart_account_reduced_code' ||
+      col === 'chart_reduced_code' ||
       (col === 'year' && tableName === 'academic_calendar_versions')
     ) {
       return 'INTEGER';
@@ -411,6 +421,9 @@ export const schemaService = {
       return '-- Nenhuma alteração pendente! Todas as tabelas e colunas estão 100% sincronizadas.';
     }
 
+    sql += '-- Recarregar cache de schema da API PostgREST do Supabase imediatamente\n';
+    sql += "NOTIFY pgrst, 'reload schema';\n";
+
     return sql;
   },
 
@@ -419,7 +432,7 @@ export const schemaService = {
    */
   getFullSchemaSQL() {
     let sql = '-- ============================================================================\n';
-    sql += '-- SCHEMA COMPLETO DO SISTEMA (SCRIPT MESTRE IDEMPOTENTE - 30 TABELAS)\n';
+    sql += '-- SCHEMA COMPLETO DO SISTEMA (SCRIPT MESTRE IDEMPOTENTE - 35 TABELAS)\n';
     sql += '-- Execute este script no SQL Editor do Supabase para criar/atualizar tudo\n';
     sql += '-- ============================================================================\n\n';
     sql += '-- Limpeza de views legadas não utilizadas pela aplicação\n';
@@ -494,7 +507,12 @@ export const schemaService = {
     sql += `CREATE INDEX IF NOT EXISTS idx_calendar_events_start_date ON public.calendar_events(start_date);\n`;
     sql += `CREATE INDEX IF NOT EXISTS idx_calendar_versions_year_unit ON public.academic_calendar_versions(year, unit_id);\n`;
     sql += `CREATE INDEX IF NOT EXISTS idx_contributions_student_id ON public.contributions(student_id);\n`;
-    sql += `CREATE INDEX IF NOT EXISTS idx_contributions_ref ON public.contributions(reference_year, reference_month);\n\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_contributions_ref ON public.contributions(reference_year, reference_month);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_chart_of_accounts_code ON public.chart_of_accounts(code);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_chart_of_accounts_reduced ON public.chart_of_accounts(reduced_code);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_financial_transactions_date ON public.financial_transactions(transaction_date);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_financial_transactions_account ON public.financial_transactions(financial_account_id);\n`;
+    sql += `CREATE INDEX IF NOT EXISTS idx_accounts_payable_due ON public.accounts_payable(due_date);\n\n`;
 
     sql += `-- ============================================================================\n`;
     sql += `-- FUNÇÃO RPC SEGURA PARA VALIDAÇÃO DE PRIMEIRO ACESSO\n`;
@@ -556,6 +574,9 @@ export const schemaService = {
     sql += `INSERT INTO public.financial_settings (id, default_monthly_fee, due_day, late_fee_percentage, year_fees, course_fees, class_fees, subject_fees, period_fees, custom_rules)\n`;
     sql += `VALUES ('current', 100.00, 10, 0.00, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)\n`;
     sql += `ON CONFLICT (id) DO NOTHING;\n\n`;
+
+    sql += `-- Recarregar cache de schema da API PostgREST do Supabase imediatamente\n`;
+    sql += `NOTIFY pgrst, 'reload schema';\n`;
 
     return sql;
   },
@@ -661,6 +682,19 @@ BEGIN
   END IF;
   IF to_regclass('public.receipts') IS NOT NULL THEN
     CREATE INDEX IF NOT EXISTS idx_receipts_unit_id ON public.receipts(unit_id);
+  END IF;
+  IF to_regclass('public.chart_of_accounts') IS NOT NULL THEN
+    CREATE INDEX IF NOT EXISTS idx_chart_of_accounts_code ON public.chart_of_accounts(code);
+    CREATE INDEX IF NOT EXISTS idx_chart_of_accounts_reduced ON public.chart_of_accounts(reduced_code);
+  END IF;
+  IF to_regclass('public.financial_transactions') IS NOT NULL THEN
+    CREATE INDEX IF NOT EXISTS idx_financial_transactions_date ON public.financial_transactions(transaction_date);
+    CREATE INDEX IF NOT EXISTS idx_financial_transactions_account ON public.financial_transactions(financial_account_id);
+    CREATE INDEX IF NOT EXISTS idx_financial_transactions_unit_id ON public.financial_transactions(unit_id);
+  END IF;
+  IF to_regclass('public.accounts_payable') IS NOT NULL THEN
+    CREATE INDEX IF NOT EXISTS idx_accounts_payable_due ON public.accounts_payable(due_date);
+    CREATE INDEX IF NOT EXISTS idx_accounts_payable_unit_id ON public.accounts_payable(unit_id);
   END IF;
 END $$;
 `;

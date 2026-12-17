@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { CreditCard, Download, Plus, Calendar, User as UserIcon, Loader2, CheckCircle2, FileText, Printer, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, TrendingUp, AlertCircle, Link2Off, X, FileDown, DollarSign, Trash2, Search, GraduationCap, Award, Clock, ShieldCheck, ArrowUpDown, ArrowUp, ArrowDown, Receipt, RotateCcw, AlertTriangle, Save, FileSpreadsheet, Pencil, Copy } from 'lucide-react';
 import { financialService } from '../services/financialService';
 import { financialConfigService } from '../services/financialConfigService';
+import { treasuryService } from '../services/treasuryService';
 import { fetchAll, saveData, deleteData, fetchQuery, fetchById } from '../lib/database';
 import { Student, Contribution, Class, FinancialSettings } from '../types';
 import { formatCurrency, cn, safeFormat, parseSafeDate, parseSafeDateOrNull, formatLocalYYYYMMDD, maskDate, formatDateForDisplay, parseDateToDB, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, detectCourseFromClass, isInstitutionPhoneWhatsapp, isStudentActive, isStudentInClass, getInactiveStudentTag, formatStudentDisplayName, formatRegistrationNumber, registrationNumbersMatch } from '../lib/utils';
@@ -1891,6 +1892,15 @@ export function Contributions() {
         const finalId = await saveData('contributions', undefined, record);
         const newContrib = { id: finalId, ...record };
         setContributions(prev => [...prev, newContrib as any]);
+        if (!isWaived) {
+          void treasuryService.postContributionToTreasury({
+            contribution: newContrib as any,
+            studentName: selectedStudent.name,
+            registrationNumber: selectedStudent.registration_number,
+            unitId: studentUnitId,
+            userId: profile?.id
+          });
+        }
       }
 
       setIsFormUnlocked(false);
@@ -2271,6 +2281,16 @@ export function Contributions() {
         const finalId = await saveData('contributions', undefined, rec);
         return { id: finalId, ...rec };
       }));
+
+      for (const savedDoc of savedDocs) {
+        void treasuryService.postContributionToTreasury({
+          contribution: savedDoc as any,
+          studentName: selectedStudent.name,
+          registrationNumber: selectedStudent.registration_number,
+          unitId: studentUnitId,
+          userId: profile?.id
+        });
+      }
 
       setContributions(prev => [...prev, ...savedDocs as any]);
       setManualMonths([]);
@@ -5116,7 +5136,7 @@ export function Contributions() {
 
         {/* Modais de Confirmação Customizados */}
         {((deleteConfirmationFor && canDelete) || unlinkConfirmationFor) && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
             <div className="bg-white w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 p-8 space-y-6">
               <div className={cn(
                 "w-16 h-16 rounded-2xl flex items-center justify-center mx-auto shadow-lg",
@@ -5212,7 +5232,7 @@ export function Contributions() {
 
       {/* Modal de Registro Manual */}
       {manualMonths.length > 0 && (
-        <div className="fixed inset-0 bg-[#00174b]/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div className="fixed inset-0 bg-[#00174b]/40 backdrop-blur-sm z-[200] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col my-auto max-h-[95vh]">
             <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-100 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
@@ -5451,7 +5471,7 @@ export function Contributions() {
 
       {/* Pequena Janela / Modal de Abono de Contribuição */}
       {abonoModal && abonoModal.isOpen && selectedStudent && (
-        <div className="fixed inset-0 bg-[#00174b]/50 backdrop-blur-sm z-[130] flex items-center justify-center p-3 sm:p-4 overflow-y-auto print:hidden">
+        <div className="fixed inset-0 bg-[#00174b]/50 backdrop-blur-sm z-[210] flex items-center justify-center p-3 sm:p-4 overflow-y-auto print:hidden">
           <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200 flex flex-col my-auto">
             {/* Header da Janela */}
             <div className="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between shrink-0">
@@ -5592,7 +5612,7 @@ export function Contributions() {
         const receiptMeta = classifyReceiptItems(receiptPreviewData);
 
         return (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[120] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200 print:hidden">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[200] flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200 print:hidden">
             <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[96vh]">
               {/* Cabeçalho Limpo do Modal */}
               <div className="px-6 py-4 bg-white border-b border-slate-100 flex items-center justify-between gap-4 shrink-0">
@@ -5766,7 +5786,7 @@ export function Contributions() {
         const statementClass = resolveStudentClass(selectedStudent);
         const facultativeMonths = studentPlan?.isFirstYear ? studentPlan.facultativeMonths : [];
         return (
-          <div className="fixed inset-0 z-[130] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5 animate-in fade-in duration-150 print:hidden">
+          <div className="fixed inset-0 z-[200] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5 animate-in fade-in duration-150 print:hidden">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[96vh] flex flex-col overflow-hidden">
               {/* Header do Modal */}
               <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0 bg-white">
@@ -5880,7 +5900,7 @@ export function Contributions() {
 
       {/* Modal Localizar Aluno (Estilo Eclesial) */}
       {isSearchModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-xl shadow-2xl border border-slate-300 w-full max-w-xl overflow-hidden flex flex-col max-h-[85vh]">
             <div className="bg-slate-800 text-white px-4 py-3 flex items-center justify-between">
               <div className="flex items-center gap-2">

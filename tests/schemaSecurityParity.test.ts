@@ -60,7 +60,7 @@ function runTests() {
 
   // 1. Paridade de todas as tabelas e colunas entre blueprint.json, supabase_schema.sql e schemaService
   const tableNames = Object.keys(collections);
-  assert.equal(tableNames.length, 30, 'blueprint.json deve conter 30 tabelas');
+  assert.equal(tableNames.length, 35, 'blueprint.json deve conter 35 tabelas');
 
   for (const tableName of tableNames) {
     const config = collections[tableName];

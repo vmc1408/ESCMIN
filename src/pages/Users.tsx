@@ -770,7 +770,7 @@ export function Users() {
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className="fixed top-6 left-1/2 -translate-x-1/2 z-[100] w-full max-w-md px-4"
+            className="fixed top-6 left-1/2 -translate-x-1/2 z-[10000] w-full max-w-md px-4"
           >
             <div className={cn(
               "p-6 rounded-2xl flex items-center justify-between shadow-2xl border-2",
@@ -1432,7 +1432,7 @@ export function Users() {
       {/* Confirmation Modal */}
       <AnimatePresence>
         {isDeleting && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[210] flex items-center justify-center p-4">
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -1480,7 +1480,7 @@ export function Users() {
       {/* High-Performance Configuration Modal */}
       <AnimatePresence>
         {isEditing && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-8">
+          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 md:p-8">
             <motion.div 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}

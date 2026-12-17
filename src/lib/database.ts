@@ -57,6 +57,23 @@ export function handleDbError(error: any, operation: any, path: string | null = 
   throw new Error(JSON.stringify(info));
 }
 
+export const isMissingTableError = (err: any): boolean => {
+  if (!err) return false;
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || err || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    code === 'PGRST106' ||
+    msg.includes('could not find the table') ||
+    (msg.includes('schema cache') && msg.includes('table')) ||
+    (msg.includes('relation') && msg.includes('does not exist'))
+  );
+};
+
+export const formatMissingTableMessage = (collectionName: string): string =>
+  `Tabela "${collectionName}" ainda não existe no Supabase. Acesse Configurações → Base de Dados & SQL, copie e execute o Script de Correção (ou Script Mestre) no SQL Editor do Supabase e clique em Atualizar.`;
+
 /**
  * Busca direta e sem cache de todos os registros de uma coleção no Supabase.
  * Tanto o ambiente de desenvolvimento quanto o publicado leem e escrevem
@@ -104,6 +121,11 @@ export const fetchAll = async (collectionName: string, select = '*', orderCol = 
       } catch (retryErr) {}
     }
 
+    if (isMissingTableError(err)) {
+      console.warn(`[Supabase] Tabela "${collectionName}" ainda não existe no banco (execute o script SQL em Configurações → Base de Dados).`);
+      return [];
+    }
+
     const errorMsg = err?.message || String(err || '');
     if (err?.isTimeout || errorMsg.includes('TIMEOUT') || errorMsg.includes('Operação lenta') || errorMsg.includes('sem resposta')) {
       console.warn(`[Supabase] Timeout ao buscar lista em ${collectionName}. Continuando com dados em cache/vazios.`);
@@ -142,6 +164,11 @@ export const fetchById = async (collectionName: string, id: string, timeoutMs = 
       console.warn(`[Supabase Fetch] Token/JWT dessincronizado ao buscar ID ${id} em ${collectionName}. Limpando credenciais locais.`);
       clearCorruptedAuthTokens();
       supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      return null;
+    }
+
+    if (isMissingTableError(err)) {
+      console.warn(`[Supabase] Tabela "${collectionName}" ainda não existe no banco ao buscar ID "${id}".`);
       return null;
     }
 
@@ -216,6 +243,11 @@ export const fetchQuery = async (
       return [];
     }
 
+    if (isMissingTableError(err)) {
+      console.warn(`[Supabase] Tabela "${collectionName}" ainda não existe no banco ao executar query.`);
+      return [];
+    }
+
     const errorMsg = err?.message || String(err || '');
     if (err?.isTimeout || errorMsg.includes('TIMEOUT') || errorMsg.includes('Operação lenta') || errorMsg.includes('sem resposta')) {
       console.warn(`[Supabase] Timeout ao executar query em ${collectionName}. Retornando lista vazia.`);
@@ -249,6 +281,11 @@ export const fetchCount = async (collectionName: string, status?: string) => {
     
     return result?.count || 0;
   } catch (err: any) {
+    if (isMissingTableError(err)) {
+      console.warn(`[Supabase] Tabela "${collectionName}" ainda não existe no banco ao contar registros.`);
+      return 0;
+    }
+
     const errorMsg = err?.message || String(err || '');
     if (err?.isTimeout || errorMsg.includes('TIMEOUT') || errorMsg.includes('Operação lenta') || errorMsg.includes('sem resposta')) {
       console.warn(`[Supabase] Timeout ao contar em ${collectionName}. Retornando contagem 0.`);
@@ -418,6 +455,11 @@ export const saveData = async (collectionName: string, id: string | undefined, d
       return finalId;
     } catch (innerErr: any) {
       lastError = innerErr;
+      if (isMissingTableError(innerErr)) {
+        const friendlyMsg = formatMissingTableMessage(collectionName);
+        console.warn(`[saveData] ${friendlyMsg}`);
+        throw new Error(friendlyMsg);
+      }
       const errMsg = innerErr?.message || String(innerErr);
       const isColErr = errMsg.toLowerCase().includes('column') && 
         (errMsg.toLowerCase().includes('not found') || errMsg.toLowerCase().includes('schema cache') || errMsg.toLowerCase().includes('does not exist') || errMsg.toLowerCase().includes('pgrst204'));
@@ -434,6 +476,11 @@ export const saveData = async (collectionName: string, id: string | undefined, d
   }
 
   // Se o loop finalizou sem retornar sucesso, NUNCA retorne silenciosamente um ID falso
+  if (isMissingTableError(lastError)) {
+    const friendlyMsg = formatMissingTableMessage(collectionName);
+    console.warn(`[saveData] ${friendlyMsg}`);
+    throw new Error(friendlyMsg);
+  }
   console.error(`[saveData] Falha ao persistir em "${collectionName}". Último erro:`, lastError?.message || lastError);
   throw lastError || new Error(`Não foi possível salvar o registro em "${collectionName}". Verifique a conexão.`);
 };
@@ -604,6 +651,11 @@ export const saveBatch = async (collectionName: string, items: any[], timeoutMs 
       return payloads.map(p => p.id);
     } catch (innerErr: any) {
       lastError = innerErr;
+      if (isMissingTableError(innerErr)) {
+        const friendlyMsg = formatMissingTableMessage(collectionName);
+        console.warn(`[saveBatch] ${friendlyMsg}`);
+        throw new Error(friendlyMsg);
+      }
       const errMsg = innerErr?.message || String(innerErr);
       const isColErr = errMsg.toLowerCase().includes('column') && 
         (errMsg.toLowerCase().includes('not found') || errMsg.toLowerCase().includes('schema cache') || errMsg.toLowerCase().includes('does not exist') || errMsg.toLowerCase().includes('pgrst204'));
@@ -619,6 +671,11 @@ export const saveBatch = async (collectionName: string, items: any[], timeoutMs 
     }
   }
 
+  if (isMissingTableError(lastError)) {
+    const friendlyMsg = formatMissingTableMessage(collectionName);
+    console.warn(`[saveBatch] ${friendlyMsg}`);
+    throw new Error(friendlyMsg);
+  }
   console.error(`[saveBatch] Falha ao persistir lote em "${collectionName}". Último erro:`, lastError?.message || lastError);
   throw lastError || new Error(`Não foi possível salvar o lote em "${collectionName}".`);
 };

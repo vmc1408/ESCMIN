@@ -833,7 +833,7 @@ export function StudentFicha() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.95 }}
             className={cn(
-              "fixed top-4 right-4 z-50 px-5 py-4 border shadow-xl flex items-center gap-3 font-semibold text-xs uppercase tracking-wide",
+              "fixed top-4 right-4 z-[10000] px-5 py-4 border shadow-xl flex items-center gap-3 font-semibold text-xs uppercase tracking-wide",
               notification.type === 'success' 
                 ? "bg-slate-900 border-slate-950 text-white" 
                 : "bg-red-900 border-red-950 text-white"
@@ -1412,7 +1412,7 @@ export function StudentFicha() {
 
       {/* ISSUING DIALOG */}
       {isIssuing && activeStudent && activeStudentMetrics && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm print:hidden">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm print:hidden">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -1612,7 +1612,7 @@ export function StudentFicha() {
 
       {/* VIEW CERTIFICATE TO PRINT */}
       {viewingCertificate && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/65 flex flex-col items-center justify-start py-10 px-4 print:hidden">
+        <div className="fixed inset-0 z-[200] overflow-y-auto bg-slate-900/65 flex flex-col items-center justify-start py-10 px-4 print:hidden">
           <div className="w-full max-w-4xl bg-white shadow-2xl relative border-8 border-slate-800/20 p-8 flex flex-col gap-6">
             
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">

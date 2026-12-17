@@ -28,6 +28,7 @@ import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
 import { financialService } from '../services/financialService';
+import { treasuryService } from '../services/treasuryService';
 import { resolveReceiptDioceseLine } from '../lib/receiptPdf';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { motion, AnimatePresence } from 'motion/react';
@@ -413,6 +414,19 @@ export function Receipts() {
           ...newReceipt,
           id: savedId as string
         } as Receipt;
+        void treasuryService.postReceiptToTreasury({
+          receipt: {
+            id: fullReceipt.id,
+            receipt_number: fullReceipt.receipt_number,
+            amount: fullReceipt.amount,
+            payee_name: fullReceipt.payee_name,
+            description: fullReceipt.description,
+            payment_date: fullReceipt.payment_date,
+            unit_id: (fullReceipt as any).unit_id
+          },
+          unitId: (fullReceipt as any).unit_id,
+          userId: user?.uid
+        });
         setNotification({ type: 'success', message: 'Recibo gerado com sucesso!' });
       }
       

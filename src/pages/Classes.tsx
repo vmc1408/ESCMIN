@@ -44,15 +44,16 @@ import {
   CalendarCheck,
   DollarSign,
   ShieldAlert,
-  ShieldCheck
+  ShieldCheck,
+  Info
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'motion/react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { cn, maskDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isInstitutionPhoneWhatsapp, formatRegistrationNumber } from '../lib/utils';
+import { cn, maskDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMDD, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateString, sanitizeDateInput, detectCourseFromClass, matchesStudentSearch, calculateStudentSearchRank, normalizeClass, normalizeSubject, normalizeAcademicYearTag, doesSubjectYearMatchClass, isSubjectActive, filterStudentsForClass, isStudentActive, isEnrollmentActive, isInstitutionPhoneWhatsapp, formatRegistrationNumber } from '../lib/utils';
 import { detectSubjectSemester, getClassStartDateFromSchedule, computeAvailableAcademicYears } from '../lib/academicUtils';
-import { fetchAll, saveData, deleteData } from '../lib/database';
+import { fetchAll, fetchQuery, saveData, deleteData } from '../lib/database';
 import { supabase } from '../lib/supabase';
 import { Course } from '../types';
 import { academicSecurityService, ClassSafetyCheckResult } from '../services/academicSecurityService';
@@ -64,6 +65,21 @@ import { drawStandardReportHeader, drawStandardReportFooter, drawPdfWhatsAppIcon
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { SYS_BTN } from '../lib/buttonStyles';
+import {
+  normalizeClassStatus,
+  matchesClassStatusFilter,
+  resolveEffectiveClassAcademicYearFilter,
+  sanitizeClassPersistPayload,
+  isClassActiveInAcademicYearCycle
+} from '../lib/classFiltering';
+import {
+  normalizeYYYYMMDD,
+  findRestorableClassStudents,
+  buildEnrollmentRestorationPlan,
+  buildStudentReactivationPatch,
+  doesStudentMatchEnrollment,
+  RestoreDateFilterMode
+} from '../lib/studentRestoration';
 
 interface Class {
   id: string;
@@ -146,8 +162,9 @@ const ClassItem = React.memo(({
   unitName?: string,
   className?: string
 }) => {
-  const isInactive = cls.status === 'Inativo';
-  const isClosed = cls.status === 'Encerrada';
+  const canonicalStatus = normalizeClassStatus(cls.status);
+  const isInactive = canonicalStatus === 'Inativo';
+  const isClosed = canonicalStatus === 'Encerrada';
 
   return (
     <button
@@ -198,6 +215,16 @@ const ClassItem = React.memo(({
               Inativo
             </span>
           )}
+          {isClosed && (
+            <span className={cn(
+              "px-1.5 py-0.5 text-[8px] font-black uppercase rounded-lg leading-none tracking-normal border flex-shrink-0",
+              isSelected 
+                ? "bg-slate-600/60 text-slate-200 border-slate-400/40" 
+                : "bg-slate-200 text-slate-800 border-slate-300"
+            )}>
+              Encerrada
+            </span>
+          )}
           {(cls as any).is_special && (
             <span className={cn(
               "px-1.5 py-0.5 text-[8.5px] font-extrabold uppercase rounded-lg leading-none tracking-normal border flex-shrink-0",
@@ -220,7 +247,11 @@ const ClassItem = React.memo(({
           <span>{cls.semester || '---'}</span>
           <span className={cn("w-1 h-1 rounded-full", isSelected ? "bg-slate-300" : "bg-slate-300")} />
           <span className={cn(
-            isInactive ? (isSelected ? "text-amber-300 font-bold" : "text-amber-700 font-bold") : ""
+            isInactive
+              ? (isSelected ? "text-amber-300 font-bold" : "text-amber-700 font-bold")
+              : isClosed
+                ? (isSelected ? "text-slate-200 font-bold" : "text-slate-700 font-bold")
+                : ""
           )}>
             {isInactive ? 'Inativo' : isClosed ? 'Encerrada' : 'Ativo'}
           </span>
@@ -294,6 +325,26 @@ export function Classes() {
   const [unallocatedSearchTerm, setUnallocatedSearchTerm] = useState('');
   const [selectedUnallocatedStudentIds, setSelectedUnallocatedStudentIds] = useState<string[]>([]);
   const [isAllocatingStudents, setIsAllocatingStudents] = useState(false);
+
+  // Batch Restoration of Inactive Class Students State
+  const [showRestoreStudentsModal, setShowRestoreStudentsModal] = useState(false);
+  const [restoreTargetClass, setRestoreTargetClass] = useState<Class | null>(null);
+  const [restoreDateFilterMode, setRestoreDateFilterMode] = useState<RestoreDateFilterMode>('date');
+  const [restoreFilterDate, setRestoreFilterDate] = useState<string>(() => getTodayLocalYYYYMMDD());
+  const [restoreSearchTerm, setRestoreSearchTerm] = useState('');
+  const [selectedRestoreStudentIds, setSelectedRestoreStudentIds] = useState<string[]>([]);
+  const [isRestoringStudents, setIsRestoringStudents] = useState(false);
+  const [isLoadingRestoreCandidates, setIsLoadingRestoreCandidates] = useState(false);
+  const [restoreClassAttendances, setRestoreClassAttendances] = useState<any[]>([]);
+  const [restoreClassGrades, setRestoreClassGrades] = useState<any[]>([]);
+  const [reactivateClassOnRestore, setReactivateClassOnRestore] = useState(true);
+  const [restoreAutoFallbackNotice, setRestoreAutoFallbackNotice] = useState('');
+  const allStudentsRef = React.useRef<any[]>([]);
+  const allEnrollmentsRef = React.useRef<any[]>([]);
+  allStudentsRef.current = allStudents;
+  allEnrollmentsRef.current = allEnrollments;
+  const restoreRequestIdRef = React.useRef(0);
+  const handledLocationNavRef = React.useRef<string | null>(null);
   const [formData, setFormData] = useState<Partial<Class>>({
     status: 'Ativo',
     days_of_week: [],
@@ -311,9 +362,11 @@ export function Classes() {
   const [selectedAcademicYearFilter, setSelectedAcademicYearFilterState] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('classes_academic_year_filter');
-      if (saved) return saved;
+      if (saved) {
+        return resolveEffectiveClassAcademicYearFilter(saved, statusFilter);
+      }
     } catch (e) {}
-    return 'ATUAL';
+    return resolveEffectiveClassAcademicYearFilter('ATUAL', statusFilter);
   });
 
   const setSelectedAcademicYearFilter = React.useCallback((val: string) => {
@@ -416,69 +469,17 @@ export function Classes() {
     };
   }, []);
 
-  // Helper to determine if a class is active in the selected academic year
-  // In Classes management:
-  // - If selectedYear is 'ATUAL': shows classes active in current academic year 2026 (including cohorts starting in 2023..2026)
-  // - If selectedYear is 'Todos': shows all classes
-  // - If selectedYear is a specific past year (< 2026): shows cohorts active during that historical year
-  // - If selectedYear is a future year (> 2026, ex: 2027): cohorts created directly for that year or explicitly habilitated appear
+  // Helper to determine if a class belongs to the selected academic year cycle
   const isClassActiveInAcademicYear = React.useCallback((c: any, selectedYear: string): boolean => {
-    if (!selectedYear || selectedYear === 'Todos') return true;
-    if (c.unallocated) return false;
-    
-    const currentYearNum = parseInt(currentAcademicYear, 10);
-    const targetYearNum = selectedYear === 'ATUAL' ? currentYearNum : parseInt(selectedYear, 10);
-    if (isNaN(targetYearNum)) return true;
-
-    const startYr = getClassStartYear(c);
-    const isCurrentlyActive = !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo';
-
-    // 1. Momento Vigente (2026 ou 'ATUAL')
-    if (selectedYear === 'ATUAL' || targetYearNum === currentYearNum) {
-      if (isCurrentlyActive) {
-        // Se a turma estiver ativa, exibe turmas que iniciaram até o ano corrente e ainda estão no ciclo
-        let endYr = startYr + 3;
-        if (c.end_date) {
-          const parsedEnd = parseInt(String(c.end_date).substring(0, 4), 10);
-          if (!isNaN(parsedEnd)) endYr = parsedEnd;
-        }
-        return currentYearNum >= startYr && currentYearNum <= endYr;
-      }
-      return false;
-    }
-
-    // 2. Anos Anteriores / Histórico (< 2026)
-    if (targetYearNum < currentYearNum) {
-      let endYr = startYr + 3;
-      if (c.end_date) {
-        const parsedEnd = parseInt(String(c.end_date).substring(0, 4), 10);
-        if (!isNaN(parsedEnd)) endYr = parsedEnd;
-      }
-      return targetYearNum >= startYr && targetYearNum <= endYr;
-    }
-
-    // 3. Anos Futuros (> 2026, ex: 2027)
-    // Coortes de anos anteriores (2026, 2025, 2024, 2023) NÃO constam automaticamente
-    // até que sejam criadas diretamente para aquele ano ou expressamente habilitadas.
-    const isDirectlyForFutureYear = startYr === targetYearNum || 
-      c.year === String(targetYearNum) ||
-      String(c.start_year || '').includes(String(targetYearNum)) ||
-      String(c.name || '').includes(String(targetYearNum)) ||
-      String(c.code || '').includes(String(targetYearNum).slice(2));
-    if (isDirectlyForFutureYear) return true;
-
-    // Verificar se foi expressamente habilitada via Gerenciador de Habilitações
-    const yearHabilitatedList = habilitatedMap[String(targetYearNum)] || [];
-    if (yearHabilitatedList.includes(c.id)) return true;
-
-    // Verificar se possui marcação expressa nos metadados da turma
-    const isMetaHabilitated = Boolean(
-      (c.observations && (c.observations.includes(`habilitada_${targetYearNum}`) || c.observations.includes(`enabled_for_${targetYearNum}`))) ||
-      (Array.isArray(c.enabled_years) && c.enabled_years.includes(String(targetYearNum)))
-    );
-
-    return isMetaHabilitated;
-  }, [getClassStartYear, currentAcademicYear, habilitatedMap]);
+    return isClassActiveInAcademicYearCycle({
+      cls: c,
+      selectedYear,
+      currentYearNum,
+      startYear: getClassStartYear(c),
+      habilitatedMap,
+      requireActiveStatusInCurrentYear: false
+    });
+  }, [getClassStartYear, currentYearNum, habilitatedMap]);
 
   // Anos acadêmicos disponíveis calculados dinamicamente com base em dados ATIVOS.
   // Regra fundamental: se não tem nenhum curso, turma ou cadastro ativo para o ano, ele NÃO deve ser listado como opção.
@@ -1120,6 +1121,284 @@ export function Classes() {
     }
   }, [selectedClass]);
 
+  const todayLocalStr = getTodayLocalYYYYMMDD();
+
+  const restorableAllForSelectedClass = React.useMemo(() => {
+    const targetClsId = selectedClass?.id || '';
+    if (!targetClsId) return [];
+    return findRestorableClassStudents({
+      students: allStudents,
+      classId: targetClsId,
+      enrollments: allEnrollments,
+      dateFilterMode: 'all',
+      targetDate: todayLocalStr
+    });
+  }, [allStudents, allEnrollments, selectedClass?.id, todayLocalStr]);
+
+  const restorableTodayCountForSelectedClass = React.useMemo(() => {
+    return restorableAllForSelectedClass.filter(c => c.inactivationDate === todayLocalStr).length;
+  }, [restorableAllForSelectedClass, todayLocalStr]);
+
+  const effectiveRestoreClassId = restoreTargetClass?.id || selectedClass?.id || '';
+
+  const modalRestorableAll = React.useMemo(() => {
+    if (!effectiveRestoreClassId) return [];
+    return findRestorableClassStudents({
+      students: allStudents,
+      classId: effectiveRestoreClassId,
+      enrollments: allEnrollments,
+      attendances: restoreClassAttendances,
+      grades: restoreClassGrades,
+      dateFilterMode: 'all',
+      targetDate: restoreFilterDate || todayLocalStr
+    });
+  }, [allStudents, allEnrollments, restoreClassAttendances, restoreClassGrades, effectiveRestoreClassId, restoreFilterDate, todayLocalStr]);
+
+  const modalRestorableDateMatches = React.useMemo(() => {
+    const targetD = normalizeYYYYMMDD(restoreFilterDate) || todayLocalStr;
+    return modalRestorableAll.filter(c => c.inactivationDate === targetD);
+  }, [modalRestorableAll, restoreFilterDate, todayLocalStr]);
+
+  const filteredRestoreCandidates = React.useMemo(() => {
+    const baseList = restoreDateFilterMode === 'date' ? modalRestorableDateMatches : modalRestorableAll;
+    const term = restoreSearchTerm.trim();
+    if (!term) return baseList;
+    return baseList
+      .filter(c => matchesStudentSearch(c.student, term))
+      .sort((a, b) => {
+        const rankA = calculateStudentSearchRank(a.student, term);
+        const rankB = calculateStudentSearchRank(b.student, term);
+        if (rankA !== rankB) return rankA - rankB;
+        return String(a.student.name || '').localeCompare(String(b.student.name || ''), 'pt-BR', { sensitivity: 'base' });
+      });
+  }, [restoreDateFilterMode, modalRestorableDateMatches, modalRestorableAll, restoreSearchTerm]);
+
+  const handleOpenRestoreStudentsModal = React.useCallback(async (targetClass?: Class) => {
+    const clsToUse = targetClass || selectedClass;
+    if (!clsToUse?.id) return;
+
+    const reqId = ++restoreRequestIdRef.current;
+    const todayStr = getTodayLocalYYYYMMDD();
+    setRestoreTargetClass(clsToUse);
+    setRestoreSearchTerm('');
+    setRestoreFilterDate(todayStr);
+    setRestoreAutoFallbackNotice('');
+    setSelectedRestoreStudentIds([]);
+    setReactivateClassOnRestore(normalizeClassStatus(clsToUse.status) !== 'Ativo');
+    setRestoreClassAttendances([]);
+    setRestoreClassGrades([]);
+    setIsLoadingRestoreCandidates(true);
+    setShowRestoreStudentsModal(true);
+
+    try {
+      const [freshEnrollments, freshStudents, classAttendances, classGrades] = await Promise.all([
+        fetchAll('enrollments').catch(() => allEnrollmentsRef.current),
+        fetchAll('students', '*', 'name', true).catch(() => allStudentsRef.current),
+        fetchQuery('attendances', 'class_id', '==', clsToUse.id).catch(() => []),
+        fetchQuery('grades', 'class_id', '==', clsToUse.id).catch(() => [])
+      ]);
+
+      if (reqId !== restoreRequestIdRef.current) return;
+
+      const studentsToUse = Array.isArray(freshStudents) ? freshStudents : allStudentsRef.current;
+      const enrollmentsToUse = Array.isArray(freshEnrollments) ? freshEnrollments : allEnrollmentsRef.current;
+      const attToUse = Array.isArray(classAttendances) ? classAttendances : [];
+      const gradesToUse = Array.isArray(classGrades) ? classGrades : [];
+
+      if (Array.isArray(freshStudents)) setAllStudents(freshStudents);
+      if (Array.isArray(freshEnrollments)) setAllEnrollments(freshEnrollments);
+      setRestoreClassAttendances(attToUse);
+      setRestoreClassGrades(gradesToUse);
+
+      const allCandidates = findRestorableClassStudents({
+        students: studentsToUse,
+        classId: clsToUse.id,
+        enrollments: enrollmentsToUse,
+        attendances: attToUse,
+        grades: gradesToUse,
+        dateFilterMode: 'all',
+        targetDate: todayStr
+      });
+
+      const todayCandidates = allCandidates.filter(c => c.inactivationDate === todayStr);
+
+      if (todayCandidates.length > 0) {
+        setRestoreDateFilterMode('date');
+        setRestoreAutoFallbackNotice('');
+        setSelectedRestoreStudentIds(todayCandidates.map(c => c.student.id));
+      } else if (allCandidates.length > 0) {
+        setRestoreDateFilterMode('all');
+        setRestoreAutoFallbackNotice(
+          `Nenhum aluno desta turma possui inativação registrada exatamente em ${formatDateForDisplay(todayStr)}. Exibindo todos os ${allCandidates.length} aluno(s) inativo(s) vinculados à turma.`
+        );
+        setSelectedRestoreStudentIds(allCandidates.map(c => c.student.id));
+      } else {
+        setRestoreDateFilterMode('all');
+        setRestoreAutoFallbackNotice('');
+        setSelectedRestoreStudentIds([]);
+      }
+    } catch (err) {
+      console.error('Erro ao carregar alunos inativos para restauração:', err);
+    } finally {
+      if (reqId === restoreRequestIdRef.current) {
+        setIsLoadingRestoreCandidates(false);
+      }
+    }
+  }, [selectedClass]);
+
+  const handleExecuteRestoreStudents = React.useCallback(async () => {
+    const clsToUse = restoreTargetClass || selectedClass;
+    if (!clsToUse?.id) return;
+
+    const activeTabList = restoreDateFilterMode === 'date' ? modalRestorableDateMatches : modalRestorableAll;
+    const visibleSet = new Set(activeTabList.map(c => c.student.id));
+    const candidatesToRestore = modalRestorableAll.filter(
+      c => visibleSet.has(c.student.id) && selectedRestoreStudentIds.includes(c.student.id)
+    );
+
+    if (candidatesToRestore.length === 0) return;
+
+    setIsRestoringStudents(true);
+    try {
+      const todayStr = getTodayLocalYYYYMMDD();
+      const targetDateForEnr = restoreDateFilterMode === 'date'
+        ? (normalizeYYYYMMDD(restoreFilterDate) || todayStr)
+        : undefined;
+      const validClassIds = new Set(classes.map(c => c.id));
+
+      for (const candidate of candidatesToRestore) {
+        const st = candidate.student;
+        const studentEnrs = allEnrollments.filter(e => doesStudentMatchEnrollment(st, e));
+
+        const plan = buildEnrollmentRestorationPlan({
+          student: st,
+          studentEnrollments: studentEnrs,
+          targetClassId: clsToUse.id,
+          restorationTargetDate: candidate.inactivationDate || targetDateForEnr,
+          todayDate: todayStr
+        });
+
+        for (const enrId of plan.reactivateEnrollmentIds) {
+          const existingEnr = studentEnrs.find(e => e.id === enrId);
+          if (existingEnr) {
+            await saveData('enrollments', enrId, {
+              status: 'Ativo',
+              inactivation_date: null,
+              ...('exit_date' in existingEnr ? { exit_date: null } : {}),
+              ...('active' in existingEnr ? { active: true } : {}),
+              ...('is_active' in existingEnr ? { is_active: true } : {})
+            });
+          }
+        }
+
+        if (plan.createEnrollment) {
+          await saveData('enrollments', undefined, {
+            student_id: st.id,
+            class_id: clsToUse.id,
+            unit_id: st.unit_id || clsToUse.unit_id || (globalUnitId && globalUnitId !== 'all' ? globalUnitId : 'matriz'),
+            academic_year: currentAcademicYear,
+            status: 'Ativo',
+            enrollment_date: plan.enrollmentDateForNew,
+            inactivation_date: null
+          });
+        }
+
+        const hasActiveOtherClass = studentEnrs.some(
+          e => e.class_id && e.class_id !== clsToUse.id && isEnrollmentActive(e)
+        );
+        const studentPatch = buildStudentReactivationPatch({
+          student: st,
+          targetClassId: clsToUse.id,
+          validClassIds,
+          hasActiveOtherClass
+        });
+
+        await saveData('students', st.id, studentPatch);
+      }
+
+      // Se a turma ainda estiver encerrada/inativa e a opção estiver marcada, reativa também a turma
+      let reactivatedClassFlag = false;
+      if (normalizeClassStatus(clsToUse.status) !== 'Ativo' && reactivateClassOnRestore) {
+        const cleanedClassObs = String(clsToUse.observations || '')
+          .replace(/\[Curso Concluído[^\]]*\]/g, '')
+          .trim();
+        const existingEndDate = (clsToUse as any).end_date;
+        const parsedEndYear = existingEndDate ? parseInt(String(existingEndDate).substring(0, 4), 10) : NaN;
+        const clearedEndDate = !isNaN(parsedEndYear) && parsedEndYear < currentYearNum ? null : existingEndDate;
+        const updatedCls: any = {
+          ...clsToUse,
+          status: 'Ativo',
+          observations: cleanedClassObs,
+          ...(clearedEndDate !== existingEndDate ? { end_date: clearedEndDate } : {})
+        };
+        await saveData('classes', clsToUse.id, sanitizeClassPersistPayload(updatedCls));
+        setClasses(prev => prev.map(c => c.id === clsToUse.id ? updatedCls : c));
+        if (selectedClass?.id === clsToUse.id) {
+          setSelectedClass(updatedCls);
+          setFormData(prev => ({
+            ...prev,
+            status: 'Ativo',
+            observations: cleanedClassObs,
+            ...(clearedEndDate !== existingEndDate ? { end_date: clearedEndDate } : {})
+          }));
+        }
+        reactivatedClassFlag = true;
+      }
+
+      const [freshEnrollments, freshStudents] = await Promise.all([
+        fetchAll('enrollments').catch(() => []),
+        fetchAll('students', '*', 'name', true).catch(() => [])
+      ]);
+      const finalStudents = Array.isArray(freshStudents) ? freshStudents : allStudents;
+      const finalEnrollments = Array.isArray(freshEnrollments) ? freshEnrollments : allEnrollments;
+
+      if (Array.isArray(freshStudents)) setAllStudents(freshStudents);
+      if (Array.isArray(freshEnrollments)) setAllEnrollments(freshEnrollments);
+
+      const activeMatched = filterStudentsForClass(
+        finalStudents,
+        clsToUse.id,
+        finalEnrollments,
+        true
+      );
+      setModalStudents(activeMatched);
+      setSelectedClassStudentCount(activeMatched.length);
+
+      setShowRestoreStudentsModal(false);
+      setSelectedRestoreStudentIds([]);
+      setRestoreAutoFallbackNotice('');
+      setNotification({
+        type: 'success',
+        message: reactivatedClassFlag
+          ? `${candidatesToRestore.length} aluno(s) restaurado(s) e turma "${clsToUse.name}" reativada com sucesso!`
+          : `${candidatesToRestore.length} aluno(s) restaurado(s) para Ativo na turma "${clsToUse.name}" com sucesso!`
+      });
+    } catch (err: any) {
+      console.error('Erro ao restaurar alunos da turma:', err);
+      setNotification({
+        type: 'error',
+        message: 'Erro ao restaurar alunos: ' + (err?.message || 'Erro desconhecido')
+      });
+    } finally {
+      setIsRestoringStudents(false);
+    }
+  }, [
+    restoreTargetClass,
+    selectedClass,
+    restoreDateFilterMode,
+    modalRestorableDateMatches,
+    modalRestorableAll,
+    selectedRestoreStudentIds,
+    restoreFilterDate,
+    allEnrollments,
+    allStudents,
+    classes,
+    reactivateClassOnRestore,
+    currentYearNum,
+    globalUnitId,
+    currentAcademicYear
+  ]);
+
   const handleExportClassStudentListPDF = React.useCallback(() => {
     if (!selectedClass && !formData.name) return;
     const className = selectedClass?.name || formData.name || 'Turma';
@@ -1323,38 +1602,46 @@ export function Classes() {
     setHoverShowList(false);
   }, [PREDEFINED_COURSES]);
 
-  // Restaura a turma e reabre o modal de alunos ao retornar da ficha do aluno
+  // Restaura a turma e reabre o modal de alunos ao retornar da ficha do aluno ou do Dashboard
   useEffect(() => {
     const state = location.state as any;
     if (!state) return;
 
+    const navSignature = `${location.key || 'nav'}:${JSON.stringify(state)}`;
+    if (handledLocationNavRef.current === navSignature) return;
+
     const classId = state.classId;
     const reopenModal = state.reopenModal;
+    const openRestoreModal = state.openRestoreModal;
     const reopenUnallocatedModal = state.reopenUnallocatedModal;
 
     if (reopenUnallocatedModal) {
+      handledLocationNavRef.current = navSignature;
       setShowUnallocatedModal(true);
-      window.history.replaceState({}, document.title);
+      navigate(location.pathname, { replace: true, state: null });
       return;
     }
 
     if (classId && classes.length > 0) {
+      handledLocationNavRef.current = navSignature;
       const targetCls = classes.find(c => c.id === classId);
       if (targetCls) {
         const clsUnit = getItemUnitId(targetCls);
         if (globalUnitId && globalUnitId !== 'all' && clsUnit !== 'all' && clsUnit !== 'todas' && !isItemInUnit(clsUnit, globalUnitId, activeUnits)) {
           setNotification({ type: 'error', message: 'Acesso restrito: esta turma pertence a outro polo/unidade.' });
-          window.history.replaceState({}, document.title);
+          navigate(location.pathname, { replace: true, state: null });
           return;
         }
         handleSelectClass(targetCls);
-        if (reopenModal) {
+        if (openRestoreModal) {
+          handleOpenRestoreStudentsModal(targetCls);
+        } else if (reopenModal) {
           handleOpenStudentsModal(targetCls);
         }
       }
-      window.history.replaceState({}, document.title);
+      navigate(location.pathname, { replace: true, state: null });
     }
-  }, [location.state, classes, globalUnitId, activeUnits, handleSelectClass, handleOpenStudentsModal]);
+  }, [location.key, location.pathname, location.state, classes, globalUnitId, activeUnits, navigate, handleSelectClass, handleOpenStudentsModal, handleOpenRestoreStudentsModal]);
 
   const generateClassListPDF = async () => {
     try {
@@ -1585,14 +1872,22 @@ export function Classes() {
       const metadataStr = `[METADATA:${JSON.stringify(metadata)}]`;
       const unitTag = `[UNIT_ID:${targetUnitId}]`;
 
-      // Clean up existing metadata and any orphaned closing brackets
+      // Clean up existing metadata, stale conclusion tag on reactivation, and any orphaned closing brackets
+      const isActivating = normalizeClassStatus(syncData.status) === 'Ativo';
       let cleanObs = (syncData.observations || '')
         .replace(/\[METADATA:\{[\s\S]*?\}\]/g, '')
         .replace(/\[UNIT_ID:[^\]]+\]/g, '')
+        .replace(/\[Curso Concluído[^\]]*\]/g, isActivating ? '' : '$&')
         .replace(/\}\]$/g, '') // Remove orphaned trailing bracket if any
         .trim();
       syncData.observations = [cleanObs, unitTag, metadataStr].filter(Boolean).join('\n').trim();
       syncData.unit_id = targetUnitId;
+      if (isActivating && (syncData as any).end_date) {
+        const parsedEndYear = parseInt(String((syncData as any).end_date).substring(0, 4), 10);
+        if (!isNaN(parsedEndYear) && parsedEndYear < currentYearNum) {
+          (syncData as any).end_date = null;
+        }
+      }
 
       // Sanitize root syncData: Only send valid table columns to avoid PGRST204 errors
       // Auxiliar and computed fields (is_special, start_year, subject_id_sem1_h1, etc.) are already in metadata
@@ -1667,19 +1962,38 @@ export function Classes() {
       });
       return;
     }
-    const currentStatus = classToToggle.status || 'Ativo';
+    const currentStatus = normalizeClassStatus(classToToggle.status);
     const newStatus: 'Ativo' | 'Inativo' = currentStatus === 'Ativo' ? 'Inativo' : 'Ativo';
 
     try {
       setLoading(true);
-      const updatedClass = { ...classToToggle, status: newStatus };
-      await saveData('classes', classToToggle.id, updatedClass);
+      const cleanedObservations = newStatus === 'Ativo'
+        ? String(classToToggle.observations || '').replace(/\[Curso Concluído[^\]]*\]/g, '').trim()
+        : classToToggle.observations;
+      const existingEndDate = (classToToggle as any).end_date;
+      const parsedEndYear = existingEndDate ? parseInt(String(existingEndDate).substring(0, 4), 10) : NaN;
+      const clearedEndDate = newStatus === 'Ativo' && !isNaN(parsedEndYear) && parsedEndYear < currentYearNum
+        ? null
+        : existingEndDate;
+
+      const updatedClass: any = {
+        ...classToToggle,
+        status: newStatus,
+        observations: cleanedObservations,
+        ...(clearedEndDate !== existingEndDate ? { end_date: clearedEndDate } : {})
+      };
+      await saveData('classes', classToToggle.id, sanitizeClassPersistPayload(updatedClass));
 
       setClasses(prev => prev.map(c => c.id === classToToggle.id ? updatedClass : c));
 
       if (selectedClass?.id === classToToggle.id) {
         setSelectedClass(updatedClass);
-        setFormData(prev => ({ ...prev, status: newStatus }));
+        setFormData(prev => ({
+          ...prev,
+          status: newStatus,
+          observations: cleanedObservations,
+          ...(clearedEndDate !== existingEndDate ? { end_date: clearedEndDate } : {})
+        }));
       }
 
       setNotification({
@@ -1697,7 +2011,7 @@ export function Classes() {
     } finally {
       setLoading(false);
     }
-  }, [selectedClass, canManipulateClass]);
+  }, [selectedClass, canManipulateClass, currentYearNum]);
 
   const handleRequestDeleteClass = React.useCallback((cls: Class) => {
     if (!cls?.id) return;
@@ -1969,12 +2283,16 @@ export function Classes() {
     if (!targetClass) return;
     try {
       setIsImporting(true);
+      const concludedTag = '[Curso Concluído - Ciclo Acadêmico Finalizado no 4º Ano]';
+      const existingObs = (targetClass.observations || '').trim();
       const updatedClass = {
         ...targetClass,
         status: 'Encerrada' as const,
-        observations: ((targetClass.observations || '') + ' [Curso Concluído - Ciclo Acadêmico Finalizado no 4º Ano]').trim()
+        observations: existingObs.includes('[Curso Concluído')
+          ? existingObs
+          : `${existingObs} ${concludedTag}`.trim()
       };
-      await saveData('classes', targetClass.id, updatedClass);
+      await saveData('classes', targetClass.id, sanitizeClassPersistPayload(updatedClass));
       setClasses(prev => prev.map(c => c.id === targetClass.id ? updatedClass : c));
       if (selectedClass?.id === targetClass.id) {
         setSelectedClass(prev => prev ? updatedClass : null);
@@ -2187,14 +2505,18 @@ export function Classes() {
   };
 
   const filteredClasses = React.useMemo(() => {
+    const effectiveAcademicYear = resolveEffectiveClassAcademicYearFilter(
+      selectedAcademicYearFilter,
+      statusFilter
+    );
+
     let result = classes.filter(c => {
       const term = (searchTerm || '').trim().toLowerCase();
       const matchesSearch = !term ||
         (c.name || '').toLowerCase().includes(term) ||
         (c.code || '').toLowerCase().includes(term);
       
-      const classStatus = c.status || 'Ativo';
-      const matchesStatus = statusFilter === 'Todos' || classStatus.toLowerCase() === statusFilter.toLowerCase();
+      const matchesStatus = matchesClassStatusFilter(c.status, statusFilter);
       
       const matchesYear = selectedYearFilter === 'Todos' || (c.year || '') === selectedYearFilter;
 
@@ -2223,7 +2545,7 @@ export function Classes() {
         return true;
       })();
 
-      const matchesAcademicYear = isClassActiveInAcademicYear(c, selectedAcademicYearFilter);
+      const matchesAcademicYear = isClassActiveInAcademicYear(c, effectiveAcademicYear);
 
       const matchesUnit = (() => {
         const classUnitId = getItemUnitId(c);
@@ -2262,13 +2584,13 @@ export function Classes() {
 
   const hasActiveFilters = searchTerm !== '' || selectedYearFilter !== 'Todos' || selectedSemesterFilter !== 'Todos' || statusFilter !== 'Todos' || selectedPeriodFilter !== 'Todos' || selectedAcademicYearFilter !== 'ATUAL' || selectedUnitFilter !== 'Todos';
 
-  const handleClearFilters = () => {
+  const handleClearFilters = (includeAllAcademicYears = false) => {
     setSearchTerm('');
     setSelectedYearFilter('Todos');
     setSelectedSemesterFilter('Todos');
     setStatusFilter('Todos');
     setSelectedPeriodFilter('Todos');
-    setSelectedAcademicYearFilter('ATUAL');
+    setSelectedAcademicYearFilter(includeAllAcademicYears ? 'Todos' : 'ATUAL');
     setSelectedUnitFilter('Todos');
   };
 
@@ -2425,10 +2747,8 @@ export function Classes() {
                     } else if (statusFilter === 'Todos') {
                       params.set('status', 'Todos');
                     }
-                    if (selectedAcademicYearFilter && selectedAcademicYearFilter !== 'Todos' && selectedAcademicYearFilter !== 'ATUAL') {
-                      params.set('year', selectedAcademicYearFilter);
-                    } else if (selectedAcademicYearFilter === 'ATUAL' && currentAcademicYear) {
-                      params.set('year', String(currentAcademicYear));
+                    if (selectedYearFilter && selectedYearFilter !== 'Todos') {
+                      params.set('year', selectedYearFilter);
                     }
                     navigate(`/cadastros-relatorios?${params.toString()}`);
                   }}
@@ -2590,7 +2910,17 @@ export function Classes() {
                   <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Status:</label>
                   <select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value as 'Ativo' | 'Inativo' | 'Encerrada' | 'Todos';
+                      setStatusFilter(nextStatus);
+                      const nextAcademicYear = resolveEffectiveClassAcademicYearFilter(
+                        selectedAcademicYearFilter,
+                        nextStatus
+                      );
+                      if (nextAcademicYear !== selectedAcademicYearFilter) {
+                        setSelectedAcademicYearFilter(nextAcademicYear);
+                      }
+                    }}
                     title="Filtrar turmas por status operacional"
                     className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer"
                   >
@@ -2702,7 +3032,7 @@ export function Classes() {
                   )}
                   <button
                     type="button"
-                    onClick={handleClearFilters}
+                    onClick={() => handleClearFilters(false)}
                     title="Limpar todos os filtros aplicados"
                     className="text-[9px] font-bold uppercase tracking-wider text-rose-600 hover:text-rose-800 flex items-center gap-1 cursor-pointer ml-auto"
                   >
@@ -2727,8 +3057,8 @@ export function Classes() {
                 {hasActiveFilters && (
                   <button
                     type="button"
-                    onClick={handleClearFilters}
-                    title="Remover todos os filtros e exibir todas as turmas"
+                    onClick={() => handleClearFilters(true)}
+                    title="Remover todos os filtros e exibir todas as turmas de todos os anos"
                     className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
                   >
                     Exibir Todas as Turmas (Limpar Filtros)
@@ -2835,12 +3165,30 @@ export function Classes() {
                       <button
                         type="button"
                         onClick={() => handleOpenStudentsModal()}
-                        className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[9px] font-extrabold uppercase tracking-widest bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 transition-all cursor-pointer shadow-xs group"
+                        className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[9px] font-extrabold uppercase tracking-widest bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 transition-all cursor-pointer shadow-xs group whitespace-nowrap shrink-0"
                         title="Clique para ver a lista de alunos matriculados nesta turma"
                       >
                         <Users size={12} className="text-blue-700 group-hover:scale-110 transition-transform" />
-                        <span>{selectedClassStudentCount !== null ? `${selectedClassStudentCount} Alunos Matriculados` : 'Carregando Alunos...'}</span>
+                        <span className="tabular-nums">{selectedClassStudentCount !== null ? `${selectedClassStudentCount} Alunos Matriculados` : 'Carregando Alunos...'}</span>
                         <Eye size={12} className="text-blue-600 ml-1 group-hover:translate-x-0.5 transition-transform" />
+                      </button>
+                    )}
+
+                    {selectedClass && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRestoreStudentsModal(selectedClass)}
+                        className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[9px] font-extrabold uppercase tracking-wider bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0 tabular-nums"
+                        title="Localizar e restaurar alunos inativos vinculados a esta turma"
+                      >
+                        <RotateCcw size={12} className="text-emerald-700" />
+                        <span>
+                          {restorableTodayCountForSelectedClass > 0
+                            ? `Restaurar Inativos (${restorableTodayCountForSelectedClass} Hoje)`
+                            : restorableAllForSelectedClass.length > 0
+                              ? `Restaurar Inativos (${restorableAllForSelectedClass.length})`
+                              : 'Restaurar Inativos'}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -4551,6 +4899,22 @@ export function Classes() {
                   <Printer size={14} />
                   <span>Imprimir</span>
                 </button>
+                {restorableAllForSelectedClass.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowStudentsModal(false);
+                      handleOpenRestoreStudentsModal(selectedClass || undefined);
+                    }}
+                    className="flex-1 sm:flex-none px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-extrabold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs whitespace-nowrap shrink-0 tabular-nums"
+                    title="Restaurar alunos inativos desta turma filtrando pela data de inativação"
+                  >
+                    <RotateCcw size={14} />
+                    <span>
+                      Restaurar Inativos ({restorableTodayCountForSelectedClass > 0 ? `${restorableTodayCountForSelectedClass} hoje` : restorableAllForSelectedClass.length})
+                    </span>
+                  </button>
+                )}
                 {unallocatedStudents.length > 0 && (
                   <button
                     type="button"
@@ -4578,10 +4942,29 @@ export function Classes() {
                   <p className="text-xs font-bold uppercase tracking-wider">Carregando lista de alunos...</p>
                 </div>
               ) : modalStudents.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-2 bg-white border border-dashed border-slate-300 p-8">
+                <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-3 bg-white border border-dashed border-slate-300 p-8">
                   <Users size={36} className="text-slate-300" />
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-600">Nenhum aluno matriculado nesta turma</p>
-                  <p className="text-[10px] text-slate-400">Você pode matricular ou vincular alunos através do menu de Gestão de Alunos.</p>
+                  <p className="text-[10px] text-slate-400 text-center max-w-md">
+                    {restorableAllForSelectedClass.length > 0
+                      ? `Foram encontrados ${restorableAllForSelectedClass.length} aluno(s) inativo(s) vinculados anteriormente a esta turma (${restorableTodayCountForSelectedClass} inativado(s) hoje).`
+                      : 'Você pode matricular ou vincular alunos através do menu de Gestão de Alunos.'}
+                  </p>
+                  {restorableAllForSelectedClass.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowStudentsModal(false);
+                        handleOpenRestoreStudentsModal(selectedClass || undefined);
+                      }}
+                      className="mt-1 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                    >
+                      <RotateCcw size={14} />
+                      <span>
+                        Restaurar Alunos Inativos ({restorableTodayCountForSelectedClass > 0 ? `${restorableTodayCountForSelectedClass} hoje` : restorableAllForSelectedClass.length})
+                      </span>
+                    </button>
+                  )}
                 </div>
               ) : (() => {
                 const term = modalSearchTerm.trim();
@@ -4957,6 +5340,341 @@ export function Classes() {
           </div>
         </div>
       )}
+
+      {/* Modal de Restauração em Lote de Alunos Inativos da Turma */}
+      {showRestoreStudentsModal && (restoreTargetClass || selectedClass) && (() => {
+        const clsForRestore = (restoreTargetClass || selectedClass)!;
+        const isClsInactive = normalizeClassStatus(clsForRestore.status) !== 'Ativo';
+        const formattedTargetDate = formatDateForDisplay(restoreFilterDate || todayLocalStr);
+        const activeTabIds = new Set(
+          (restoreDateFilterMode === 'date' ? modalRestorableDateMatches : modalRestorableAll).map(c => c.student.id)
+        );
+        const effectiveSelectedRestoreIds = selectedRestoreStudentIds.filter(id => activeTabIds.has(id));
+        const allFilteredIds = filteredRestoreCandidates.map(c => c.student.id);
+        const allVisibleSelected = allFilteredIds.length > 0 && allFilteredIds.every(id => effectiveSelectedRestoreIds.includes(id));
+
+        const closeRestoreModalSafely = () => {
+          if (isRestoringStudents) return;
+          restoreRequestIdRef.current += 1;
+          setIsLoadingRestoreCandidates(false);
+          setShowRestoreStudentsModal(false);
+        };
+
+        const toggleRestoreStudentSelection = (studentId: string) => {
+          setSelectedRestoreStudentIds(prev =>
+            prev.includes(studentId)
+              ? prev.filter(id => id !== studentId)
+              : [...prev, studentId]
+          );
+        };
+
+        return (
+          <div className="fixed inset-0 z-[220] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-3xl flex flex-col max-h-[90vh] overflow-hidden">
+              {/* Header */}
+              <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 flex items-center justify-center shrink-0">
+                    <RotateCcw size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold tracking-tight uppercase truncate">
+                      Restaurar Alunos Inativos da Turma
+                    </h3>
+                    <p className="text-[11px] text-slate-300 truncate">
+                      {clsForRestore.name} · Código {clsForRestore.code || '---'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeRestoreModalSafely}
+                  disabled={isRestoringStudents}
+                  title="Fechar janela de restauração de alunos"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Filter Controls: Date Mode vs All + Date Picker */}
+              <div className="px-6 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center bg-white border border-slate-200 rounded-lg p-0.5 self-start">
+                  <button
+                    type="button"
+                    disabled={isLoadingRestoreCandidates}
+                    onClick={() => {
+                      setRestoreDateFilterMode('date');
+                      setRestoreAutoFallbackNotice('');
+                      const targetD = normalizeYYYYMMDD(restoreFilterDate) || todayLocalStr;
+                      const matchedIds = modalRestorableAll
+                        .filter(c => c.inactivationDate === targetD)
+                        .map(c => c.student.id);
+                      setSelectedRestoreStudentIds(matchedIds);
+                    }}
+                    className={cn(
+                      "px-3 py-1.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums disabled:opacity-60",
+                      restoreDateFilterMode === 'date'
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                    )}
+                  >
+                    Por Data ({isLoadingRestoreCandidates ? '...' : modalRestorableDateMatches.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLoadingRestoreCandidates}
+                    onClick={() => {
+                      setRestoreDateFilterMode('all');
+                      setSelectedRestoreStudentIds(modalRestorableAll.map(c => c.student.id));
+                    }}
+                    className={cn(
+                      "px-3 py-1.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums disabled:opacity-60",
+                      restoreDateFilterMode === 'all'
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                    )}
+                  >
+                    Todos os Inativos ({isLoadingRestoreCandidates ? '...' : modalRestorableAll.length})
+                  </button>
+                </div>
+
+                {restoreDateFilterMode === 'date' && !isLoadingRestoreCandidates && (
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="restore-inactivation-date" className="text-[11px] font-semibold text-slate-600 whitespace-nowrap">
+                      Inativados em:
+                    </label>
+                    <input
+                      id="restore-inactivation-date"
+                      type="date"
+                      value={restoreFilterDate}
+                      min={DATE_INPUT_MIN}
+                      max={DATE_INPUT_MAX}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        setRestoreFilterDate(nextDate);
+                        const norm = normalizeYYYYMMDD(nextDate);
+                        if (norm) {
+                          const matchedIds = modalRestorableAll
+                            .filter(c => c.inactivationDate === norm)
+                            .map(c => c.student.id);
+                          setSelectedRestoreStudentIds(matchedIds);
+                        } else {
+                          setSelectedRestoreStudentIds([]);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-600 tabular-nums"
+                    />
+                    {restoreFilterDate !== todayLocalStr && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestoreFilterDate(todayLocalStr);
+                          const matchedIds = modalRestorableAll
+                            .filter(c => c.inactivationDate === todayLocalStr)
+                            .map(c => c.student.id);
+                          setSelectedRestoreStudentIds(matchedIds);
+                        }}
+                        className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg text-[11px] font-bold text-slate-700 cursor-pointer whitespace-nowrap"
+                      >
+                        Hoje
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {!isLoadingRestoreCandidates && restoreAutoFallbackNotice && restoreDateFilterMode === 'all' && (
+                <div className="px-6 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center gap-2 text-[11px] font-medium text-amber-900 shrink-0">
+                  <Info size={14} className="text-amber-700 shrink-0" />
+                  <span>{restoreAutoFallbackNotice}</span>
+                </div>
+              )}
+
+              {/* Search & Batch Selection Bar */}
+              <div className="px-6 py-3 bg-white border-b border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
+                <div className="relative flex-1 w-full">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Buscar por nome, matrícula ou CPF..."
+                    value={restoreSearchTerm}
+                    onChange={(e) => setRestoreSearchTerm(e.target.value)}
+                    disabled={isLoadingRestoreCandidates}
+                    className="w-full pl-9 pr-4 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:border-emerald-600 transition-colors"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (allVisibleSelected) {
+                        const visibleSet = new Set(allFilteredIds);
+                        setSelectedRestoreStudentIds(prev => prev.filter(id => !visibleSet.has(id)));
+                      } else {
+                        setSelectedRestoreStudentIds(prev => Array.from(new Set([...prev, ...allFilteredIds])));
+                      }
+                    }}
+                    disabled={isLoadingRestoreCandidates || filteredRestoreCandidates.length === 0}
+                    className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg text-[11px] font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {allVisibleSelected ? (
+                      <CheckSquare size={14} className="text-emerald-600" />
+                    ) : (
+                      <Square size={14} className="text-slate-400" />
+                    )}
+                    <span>{allVisibleSelected ? 'Desmarcar Todos' : 'Selecionar Todos'}</span>
+                  </button>
+
+                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                    <strong className="text-emerald-700">{effectiveSelectedRestoreIds.length}</strong> de {filteredRestoreCandidates.length} selecionado(s)
+                  </span>
+                </div>
+              </div>
+
+              {/* Candidate List */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-2 min-h-[240px] bg-slate-50/60">
+                {isLoadingRestoreCandidates ? (
+                  <div className="flex flex-col items-center justify-center py-12 px-6 text-center bg-white border border-slate-200 rounded-lg gap-3">
+                    <Loader2 size={28} className="animate-spin text-emerald-600" />
+                    <p className="text-xs font-bold text-slate-700">
+                      Carregando alunos inativos vinculados à turma...
+                    </p>
+                  </div>
+                ) : filteredRestoreCandidates.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 px-6 text-center bg-white border border-dashed border-slate-200 rounded-lg gap-2.5">
+                    <Users size={32} className="text-slate-300" />
+                    <p className="text-xs font-bold text-slate-700">
+                      {restoreDateFilterMode === 'date'
+                        ? `Nenhum aluno desta turma foi inativado em ${formattedTargetDate || 'data selecionada'}.`
+                        : 'Nenhum aluno inativo vinculado a esta turma.'}
+                    </p>
+                    {restoreDateFilterMode === 'date' && modalRestorableAll.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRestoreDateFilterMode('all');
+                          setSelectedRestoreStudentIds(modalRestorableAll.map(c => c.student.id));
+                        }}
+                        className="mt-1 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold cursor-pointer transition-colors"
+                      >
+                        Exibir todos os {modalRestorableAll.length} inativo(s) da turma
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100 overflow-hidden">
+                    {filteredRestoreCandidates.map((candidate, idx) => {
+                      const st = candidate.student;
+                      const isSelected = effectiveSelectedRestoreIds.includes(st.id);
+                      const displayInactDate = candidate.inactivationDate
+                        ? formatDateForDisplay(candidate.inactivationDate)
+                        : 'Data não registrada';
+
+                      return (
+                        <div
+                          key={`restore-st-${st.id || idx}`}
+                          onClick={() => toggleRestoreStudentSelection(st.id)}
+                          className={cn(
+                            "px-4 py-3 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors",
+                            isSelected ? "bg-emerald-50/70" : "hover:bg-slate-50"
+                          )}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={() => toggleRestoreStudentSelection(st.id)}
+                              title={`Selecionar ${st.name || 'aluno'} para restauração`}
+                              className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-0 cursor-pointer shrink-0"
+                            />
+                            <div className="w-8 h-8 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px] flex items-center justify-center shrink-0 uppercase">
+                              {String(st.name || 'AL').substring(0, 2)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 uppercase tracking-tight truncate">
+                                {st.name || st.full_name || 'Sem Nome'}
+                              </p>
+                              <p className="text-[11px] text-slate-500 font-medium truncate tabular-nums">
+                                Matrícula {formatRegistrationNumber(st.registration_number || st.code, '---')}
+                                {' · '}
+                                Inativado em {displayInactDate}
+                                {!candidate.hasExplicitInactivationDate && candidate.inactivationDate ? ' (última atualização)' : ''}
+                                {candidate.linkType === 'history' ? ' · Vínculo histórico' : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <span className={cn(
+                            "text-[10px] font-bold uppercase tracking-wider shrink-0",
+                            isStudentActive(st) ? "text-amber-700" : "text-slate-500"
+                          )}>
+                            {isStudentActive(st) ? 'Matrícula inativa' : (st.status || 'Inativo')}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-4 bg-white border-t border-slate-200 flex flex-col gap-3 shrink-0">
+                {isClsInactive && (
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={reactivateClassOnRestore}
+                      onChange={(e) => setReactivateClassOnRestore(e.target.checked)}
+                      className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-0 cursor-pointer shrink-0"
+                    />
+                    <span>
+                      Ativar também a turma <strong>{clsForRestore.name}</strong> ({clsForRestore.status} → Ativo) para exibir alunos no Dashboard
+                    </span>
+                  </label>
+                )}
+
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    Os alunos marcados voltam para <strong>Ativo</strong> com matrícula reativada nesta turma.
+                  </p>
+
+                  <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end shrink-0">
+                    <button
+                      type="button"
+                      onClick={closeRestoreModalSafely}
+                      disabled={isRestoringStudents}
+                      className={cn("px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap", SYS_BTN.cancel)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExecuteRestoreStudents}
+                      disabled={isLoadingRestoreCandidates || effectiveSelectedRestoreIds.length === 0 || isRestoringStudents}
+                      className={cn("px-5 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 whitespace-nowrap tabular-nums", SYS_BTN.save)}
+                    >
+                      {isRestoringStudents ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          <span>Restaurando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <RotateCcw size={14} />
+                          <span>Restaurar {effectiveSelectedRestoreIds.length} Aluno(s)</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       </div>
 
       {/* Printable Class Record */}
@@ -5237,7 +5955,7 @@ export function Classes() {
 
       {notification && (
         <div className={cn(
-          "print:hidden fixed top-8 left-1/2 -translate-x-1/2 z-[300] px-8 py-4 rounded-lg shadow-2xl animate-in fade-in slide-in-from-top-12 duration-500 flex items-center gap-4 border",
+          "print:hidden fixed top-8 left-1/2 -translate-x-1/2 z-[10000] px-8 py-4 rounded-lg shadow-2xl animate-in fade-in slide-in-from-top-12 duration-500 flex items-center gap-4 border",
           notification.type === 'success' ? "bg-emerald-600 text-white border-emerald-500" : "bg-red-600 text-white border-red-500"
         )}>
           <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">

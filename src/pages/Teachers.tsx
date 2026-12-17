@@ -2369,7 +2369,7 @@ export function Teachers() {
         {/* Notification Toast */}
         {notification && (
           <div className={cn(
-            "fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-4 rounded-lg shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 z-[300]",
+            "fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-4 rounded-lg shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 z-[10000]",
             notification.type === 'success' ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
           )}>
             {notification.type === 'success' ? <Loader2 className="animate-spin" size={20} /> : <X size={20} />}

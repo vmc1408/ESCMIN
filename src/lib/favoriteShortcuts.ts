@@ -37,7 +37,9 @@ import {
   Archive, 
   Upload,
   Contact,
-  UserCircle
+  UserCircle,
+  Wallet,
+  CalendarClock
 } from 'lucide-react';
 
 // Capacidade operacional lógica da Barra de Acesso Rápido:
@@ -240,6 +242,54 @@ export const ALL_SHORTCUT_REGISTRY: Record<string, ShortcutItem> = {
     icon: Receipt,
     iconBg: 'bg-slate-50 border border-slate-200/80',
     iconColor: 'text-slate-700'
+  },
+  '/treasury': {
+    path: '/treasury',
+    label: 'Caixa e Bancos',
+    subtitle: 'Movimentação tesouraria',
+    icon: Wallet,
+    iconBg: 'bg-emerald-50 border border-emerald-200/80',
+    iconColor: 'text-emerald-700'
+  },
+  '/chart-of-accounts?tab=contas': {
+    path: '/chart-of-accounts?tab=contas',
+    label: 'Cadastro Caixa / Banco',
+    subtitle: 'Contas por unidade',
+    icon: Landmark,
+    iconBg: 'bg-teal-50 border border-teal-200/80',
+    iconColor: 'text-teal-700'
+  },
+  '/chart-of-accounts': {
+    path: '/chart-of-accounts',
+    label: 'Plano de Contas',
+    subtitle: 'Contábil diocesano',
+    icon: BookOpen,
+    iconBg: 'bg-blue-50 border border-blue-200/80',
+    iconColor: 'text-blue-700'
+  },
+  '/accounts-payable': {
+    path: '/accounts-payable',
+    label: 'Contas a Pagar',
+    subtitle: 'Agenda e previsões',
+    icon: CalendarClock,
+    iconBg: 'bg-amber-50 border border-amber-200/80',
+    iconColor: 'text-amber-700'
+  },
+  '/boletim-financeiro': {
+    path: '/boletim-financeiro',
+    label: 'Boletim Financeiro',
+    subtitle: 'Extrato diário agrupado',
+    icon: BarChart3,
+    iconBg: 'bg-emerald-50 border border-emerald-200/80',
+    iconColor: 'text-emerald-700'
+  },
+  '/prestacao-contas': {
+    path: '/prestacao-contas',
+    label: 'Prestação de Contas',
+    subtitle: 'Demonstrativo oficial',
+    icon: FileCheck2,
+    iconBg: 'bg-indigo-50 border border-indigo-200/80',
+    iconColor: 'text-indigo-700'
   },
   '/impressos': {
     path: '/impressos',

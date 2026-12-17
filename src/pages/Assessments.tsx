@@ -1050,7 +1050,7 @@ export const Assessments: React.FC = () => {
       {/* CUSTOM DIALOG: Deletion Confirmation */}
       <AnimatePresence>
         {deleteConfirmId && canDelete && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-[200] flex items-center justify-center p-4">
             <motion.div 
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

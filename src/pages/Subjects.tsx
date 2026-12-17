@@ -877,7 +877,7 @@ export function Subjects() {
       )}>
         {notification && (
           <div className={cn(
-            "fixed top-6 right-6 z-[60] px-6 py-4 rounded-lg shadow-2xl border text-sm font-bold flex items-center gap-3 animate-in fade-in slide-in-from-top-4",
+            "fixed top-6 right-6 z-[10000] px-6 py-4 rounded-lg shadow-2xl border text-sm font-bold flex items-center gap-3 animate-in fade-in slide-in-from-top-4",
             notification.type === 'success' ? "bg-emerald-50 border-emerald-100 text-emerald-600" : "bg-red-50 border-red-100 text-red-600"
           )}>
             <div className={cn(

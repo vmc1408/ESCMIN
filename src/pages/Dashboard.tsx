@@ -91,7 +91,7 @@ import {
 import { fetchCount, fetchAll, fetchById, saveBatch, saveData, fetchQuery } from '../lib/database';
 import { supabase, isDbConnected, isSupabaseConfigured, lastLatency, testConnection } from '../lib/supabase';
 import { motion, AnimatePresence } from 'motion/react';
-import { cn, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, formatCurrency, filterStudentsForClass, isStudentActive, isEnrollmentActive, parseSafeDateOrNull } from '../lib/utils';
+import { cn, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, formatCurrency, filterStudentsForClass, isStudentActive, isEnrollmentActive, parseSafeDateOrNull, getTodayLocalYYYYMMDD } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
 import { HabilitationModal } from '../components/HabilitationModal';
 import { Student, Class, Subject, Teacher, Contribution } from '../types';
@@ -102,6 +102,15 @@ import { getItemUnitId, isItemInUnit } from '../lib/unitService';
 import { getAllAcademicSchedulePeriods, formatDateBR, resolveAcademicSettingsForUnit, computeAvailableAcademicYears } from '../lib/academicUtils';
 import { getTeacherScope } from '../lib/teacherScope';
 import { TeacherScopeBanner } from '../components/TeacherScopeBanner';
+import {
+  buildDashboardPieOccupationData,
+  isClassActiveInAcademicYearCycle,
+  normalizeClassStatus
+} from '../lib/classFiltering';
+import {
+  doesStudentMatchEnrollment,
+  stampInactivationObservations
+} from '../lib/studentRestoration';
 
 export function Dashboard() {
   const navigate = useNavigate();
@@ -200,19 +209,33 @@ export function Dashboard() {
   }, [isTeacher, profile, teachers, subjects, classes, selectedUnitId, units]);
 
   const studentUnitMap = useMemo(() => {
+    const validClassIds = new Set(classes.map(c => c.id));
     const map = new Map<string, string>();
     students.forEach(s => {
-      const direct = (s as any).unit_id;
-      if (direct && direct !== 'all' && direct !== 'todas') {
-        map.set(s.id, getItemUnitId(s));
+      const resolvedDirectUnit = getItemUnitId(s);
+      const hasValidDirectClass = Boolean(s.class_id && validClassIds.has(s.class_id));
+      let effectiveClassId = hasValidDirectClass ? s.class_id : (s as any).current_class_id;
+      if (!effectiveClassId || !validClassIds.has(effectiveClassId)) {
+        const activeEnr = (enrollments || []).find(
+          (e: any) => doesStudentMatchEnrollment(s, e) && isEnrollmentActive(e) && e.class_id && validClassIds.has(e.class_id)
+        );
+        if (activeEnr) effectiveClassId = activeEnr.class_id;
+      }
+      const cls = effectiveClassId ? classes.find(c => c.id === effectiveClassId) : undefined;
+      const clsUnit = cls ? getItemUnitId(cls) : undefined;
+
+      if (resolvedDirectUnit && resolvedDirectUnit !== 'all' && resolvedDirectUnit !== 'todas') {
+        if (resolvedDirectUnit === 'matriz' && clsUnit && clsUnit !== 'matriz' && clsUnit !== 'all' && clsUnit !== 'todas') {
+          map.set(s.id, clsUnit);
+        } else {
+          map.set(s.id, resolvedDirectUnit);
+        }
       } else {
-        const clsId = s.class_id || (s as any).current_class_id;
-        const cls = classes.find(c => c.id === clsId);
-        map.set(s.id, cls ? getItemUnitId(cls) : getItemUnitId(s));
+        map.set(s.id, clsUnit || resolvedDirectUnit);
       }
     });
     return map;
-  }, [students, classes]);
+  }, [students, classes, enrollments]);
 
   // Itens escopados pela unidade ativa (ou unidade restrita do usuário)
   const scopedStudents = useMemo(() => {
@@ -233,8 +256,7 @@ export function Dashboard() {
 
   // Estatísticas calculadas dinamicamente de acordo com o escopo de unidade ativo
   const displayStats = useMemo(() => {
-    const isStudentActive = (s: any) => s.status === 'Ativo' || !s.status || String(s.status).toLowerCase() === 'ativo';
-    const isClassActive = (c: any) => !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo';
+    const isClassActive = (c: any) => normalizeClassStatus(c.status) === 'Ativo';
     const isTeacherActive = (t: any) => !t.status || t.status === 'Ativo' || String(t.status).toLowerCase() === 'ativo';
     const isSubjectActive = (s: any) => !s.status || s.status === 'Ativo' || String(s.status).toLowerCase() === 'ativo';
 
@@ -481,7 +503,7 @@ export function Dashboard() {
 
         // Keep stats.classes strictly synchronized with loaded classes
         const totalClasses = normalizedClasses.length;
-        const activeCount = normalizedClasses.filter(c => !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo').length;
+        const activeCount = normalizedClasses.filter(c => normalizeClassStatus(c.status) === 'Ativo').length;
         setStats(prev => ({
           ...prev,
           classes: {
@@ -520,6 +542,7 @@ export function Dashboard() {
 
   const [selectedClassStudents, setSelectedClassStudents] = useState<Student[]>([]);
   const [selectedClassLabel, setSelectedClassLabel] = useState("");
+  const [selectedClassIdForModal, setSelectedClassIdForModal] = useState<string | null>(null);
   const [showStudentsModal, setShowStudentsModal] = useState(false);
   const [isUnallocatedContext, setIsUnallocatedContext] = useState(false);
   const [showDisciplines, setShowDisciplinesState] = useState<boolean>(() => {
@@ -717,61 +740,15 @@ export function Dashboard() {
   //      - Created directly for 2027 (start_year === 2027 or year === '2027'), OR
   //      - Explicitly habilitated / promoted for 2027 via the Habilitação Manager or metadata.
   const isClassActiveInAcademicYear = useCallback((c: any, selectedYear: string): boolean => {
-    if (!selectedYear || selectedYear === 'Todos') return true;
-    if (c.unallocated) return false;
-
-    const currentYearNum = parseInt(currentAcademicYear, 10); // 2026
-    const targetYearNum = selectedYear === 'ATUAL' ? currentYearNum : parseInt(selectedYear, 10);
-    if (isNaN(targetYearNum)) return true;
-
-    const startYr = getClassStartYear(c);
-    const isCurrentlyActive = !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo';
-
-    // 1. Momento Vigente (2026 ou 'ATUAL')
-    if (selectedYear === 'ATUAL' || targetYearNum === currentYearNum) {
-      if (isCurrentlyActive) {
-        let endYr = startYr + 3;
-        if (c.end_date) {
-          const parsedEnd = parseInt(String(c.end_date).substring(0, 4), 10);
-          if (!isNaN(parsedEnd)) endYr = parsedEnd;
-        }
-        return currentYearNum >= startYr && currentYearNum <= endYr;
-      }
-      return false;
-    }
-
-    // 2. Anos Anteriores / Histórico (< 2026)
-    if (targetYearNum < currentYearNum) {
-      let endYr = startYr + 3;
-      if (c.end_date) {
-        const parsedEnd = parseInt(String(c.end_date).substring(0, 4), 10);
-        if (!isNaN(parsedEnd)) endYr = parsedEnd;
-      }
-      return targetYearNum >= startYr && targetYearNum <= endYr;
-    }
-
-    // 3. Anos Futuros (> 2026, ex: 2027)
-    // Coortes de anos anteriores (2026, 2025, 2024, 2023) NÃO constam automaticamente
-    // até que sejam criadas diretamente para aquele ano ou expressamente habilitadas.
-    const isDirectlyForFutureYear = startYr === targetYearNum || 
-      c.year === String(targetYearNum) ||
-      String(c.start_year || '').includes(String(targetYearNum)) ||
-      String(c.name || '').includes(String(targetYearNum)) ||
-      String(c.code || '').includes(String(targetYearNum).slice(2));
-    if (isDirectlyForFutureYear) return true;
-
-    // Verificar se foi expressamente habilitada via Gerenciador de Habilitações (habilitatedMap)
-    const yearHabilitatedList = habilitatedMap[String(targetYearNum)] || [];
-    if (yearHabilitatedList.includes(c.id)) return true;
-
-    // Verificar se possui marcação expressa nos metadados da turma
-    const isMetaHabilitated = Boolean(
-      (c.observations && (c.observations.includes(`habilitada_${targetYearNum}`) || c.observations.includes(`enabled_for_${targetYearNum}`))) ||
-      (Array.isArray(c.enabled_years) && c.enabled_years.includes(String(targetYearNum)))
-    );
-
-    return isMetaHabilitated;
-  }, [getClassStartYear, currentAcademicYear, habilitatedMap]);
+    return isClassActiveInAcademicYearCycle({
+      cls: c,
+      selectedYear,
+      currentYearNum,
+      startYear: getClassStartYear(c),
+      habilitatedMap,
+      requireActiveStatusInCurrentYear: true
+    });
+  }, [getClassStartYear, currentYearNum, habilitatedMap]);
 
   const [selectedAcademicYear, setSelectedAcademicYearState] = useState<string>(() => {
     try {
@@ -851,7 +828,7 @@ export function Dashboard() {
   }, [availableAcademicYears, selectedAcademicYear, setSelectedAcademicYear]);
 
   const studentsByClass = useMemo(() => {
-    const isClassActive = (c: any) => !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo';
+    const isClassActive = (c: any) => normalizeClassStatus(c.status) === 'Ativo';
 
     const activeClasses = scopedClasses.filter(c => {
       if (selectedAcademicYear === 'ATUAL') {
@@ -861,43 +838,12 @@ export function Dashboard() {
     });
 
     const activeStudents = scopedStudents.filter(s => isStudentActive(s));
-    
-    // Active enrollments
-    const activeEnrollments = (enrollments || []).filter((e: any) => isEnrollmentActive(e));
-    const enrolledMap = new Map<string, Set<string>>(); // classId -> Set of studentIds
-    activeEnrollments.forEach((e: any) => {
-      if (e.class_id && e.student_id) {
-        if (!enrolledMap.has(e.class_id)) enrolledMap.set(e.class_id, new Set());
-        enrolledMap.get(e.class_id)!.add(e.student_id);
-      }
-    });
 
-    // Map each class to its distinct active student IDs
-    const classStudentIdsMap = new Map<string, Set<string>>();
+    // Usa exatamente a mesma regra canônica de filterStudentsForClass(..., true) usada na ficha da Turma e na lista de Alunos
+    const classStudentIdsMap = new Map<string, string[]>();
     activeClasses.forEach(c => {
-      const sIds = new Set<string>();
-      
-      // 1. Direct class_id on student
-      activeStudents.forEach(s => {
-        if (s.class_id === c.id || (s as any).current_class_id === c.id) {
-          sIds.add(s.id);
-        }
-        if (Array.isArray((s as any).class_ids) && (s as any).class_ids.includes(c.id)) {
-          sIds.add(s.id);
-        }
-      });
-
-      // 2. Enrollments table
-      const fromEnrollments = enrolledMap.get(c.id);
-      if (fromEnrollments) {
-        fromEnrollments.forEach(studentId => {
-          if (activeStudents.some(s => s.id === studentId)) {
-            sIds.add(studentId);
-          }
-        });
-      }
-
-      classStudentIdsMap.set(c.id, sIds);
+      const matched = filterStudentsForClass(activeStudents, c.id, enrollments, true);
+      classStudentIdsMap.set(c.id, matched.map(s => s.id));
     });
 
     // Total distinct students allocated in active classes in the current view
@@ -912,8 +858,8 @@ export function Dashboard() {
 
     // Create base stats from active classes
     const classStats = activeClasses.map(c => {
-      const studentSet = classStudentIdsMap.get(c.id) || new Set();
-      const count = studentSet.size;
+      const studentIds = classStudentIdsMap.get(c.id) || [];
+      const count = studentIds.length;
       
       // Calculate capacity / occupancy percentage
       const capacity = (c as any).max_students || (c as any).capacity || (c as any).vagas;
@@ -941,20 +887,22 @@ export function Dashboard() {
         subject_id_sem1: (c as any).subject_id_sem1,
         subject_id_sem2: (c as any).subject_id_sem2,
         count,
+        studentIds,
         percentage,
         unallocated: false
       };
     });
 
-    // Find active students not allocated in any active class
+    // Find active students not allocated in any active class (consistent with Students & Classes)
     const allAllocatedStudentIds = new Set<string>();
     scopedClasses.filter(isClassActive).forEach(c => {
-      const fromEnrollments = enrolledMap.get(c.id);
-      if (fromEnrollments) fromEnrollments.forEach(id => allAllocatedStudentIds.add(id));
-    });
-    activeStudents.forEach(s => {
-      if (s.class_id && scopedClasses.some(c => c.id === s.class_id && isClassActive(c))) {
-        allAllocatedStudentIds.add(s.id);
+      const cached = classStudentIdsMap.get(c.id);
+      if (cached) {
+        cached.forEach(id => allAllocatedStudentIds.add(id));
+      } else {
+        filterStudentsForClass(activeStudents, c.id, enrollments, true).forEach(s => {
+          allAllocatedStudentIds.add(s.id);
+        });
       }
     });
 
@@ -979,6 +927,7 @@ export function Dashboard() {
         subject_id_sem1: undefined,
         subject_id_sem2: undefined,
         count: unallocatedCount,
+        studentIds: unallocated.map(s => s.id),
         percentage: activeStudents.length > 0 ? Math.round((unallocatedCount / activeStudents.length) * 100) : 0,
         unallocated: true
       });
@@ -1118,15 +1067,39 @@ export function Dashboard() {
 
   const handleDeactivateAllUnallocated = async () => {
     if (selectedClassStudents.length === 0) return;
-    
+
     try {
       setIsDeactivating(true);
+      const todayYmd = getTodayLocalYYYYMMDD();
       const updates = selectedClassStudents.map(s => ({
         ...s,
-        status: 'Inativo'
+        status: 'Inativo',
+        inactivation_date: s.inactivation_date || todayYmd,
+        observations: stampInactivationObservations(s.observations, s.inactivation_date || todayYmd)
       }));
-      
+
       const success = await saveBatch('students', updates);
+
+      // Fecha eventuais matrículas ativas desses alunos com a data de inativação registrada
+      const enrollmentUpdates: any[] = [];
+      for (const s of selectedClassStudents) {
+        const activeEnrs = (enrollments || []).filter(
+          (e: any) => doesStudentMatchEnrollment(s, e) && isEnrollmentActive(e)
+        );
+        for (const enr of activeEnrs) {
+          enrollmentUpdates.push({
+            ...enr,
+            status: 'Inativo',
+            inactivation_date: enr.inactivation_date || s.inactivation_date || todayYmd
+          });
+        }
+      }
+      if (enrollmentUpdates.length > 0) {
+        await saveBatch('enrollments', enrollmentUpdates).catch(err =>
+          console.warn('Aviso ao encerrar matrículas na desativação em lote:', err)
+        );
+      }
+
       if (success) {
         setShowStudentsModal(false);
         fetchStats();
@@ -1168,33 +1141,25 @@ export function Dashboard() {
 
   const handleViewStudents = (classId: string, className: string, isUnallocated: boolean) => {
     let filtered: Student[] = [];
-    const isClassActive = (c: any) => !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo';
-    const activeStudents = scopedStudents.filter(s => s.status === 'Ativo' || !s.status || String(s.status).toLowerCase() === 'ativo');
-    const activeEnrollments = (enrollments || []).filter((e: any) => e.status === 'Ativo' || !e.status || String(e.status).toLowerCase() === 'ativo');
+    const isClassActive = (c: any) => normalizeClassStatus(c.status) === 'Ativo';
+    const activeStudents = scopedStudents.filter(isStudentActive);
     
     if (isUnallocated) {
-      const activeClasses = scopedClasses.filter(isClassActive);
-      const activeClassIds = new Set(activeClasses.map(c => c.id));
-      const enrolledStudentIds = new Set<string>();
-      activeEnrollments.forEach((e: any) => {
-        if (e.class_id && activeClassIds.has(e.class_id) && e.student_id) {
-          enrolledStudentIds.add(e.student_id);
-        }
+      const allocatedIds = new Set<string>();
+      scopedClasses.filter(isClassActive).forEach(c => {
+        filterStudentsForClass(activeStudents, c.id, enrollments, true).forEach(s => {
+          allocatedIds.add(s.id);
+        });
       });
-      filtered = activeStudents.filter(s => (!s.class_id || !activeClassIds.has(s.class_id)) && !enrolledStudentIds.has(s.id));
+      filtered = activeStudents.filter(s => !allocatedIds.has(s.id));
     } else {
-      const enrolledInThisClass = new Set<string>();
-      activeEnrollments.forEach((e: any) => {
-        if (e.class_id === classId && e.student_id) {
-          enrolledInThisClass.add(e.student_id);
-        }
-      });
-      filtered = activeStudents.filter(s => s.class_id === classId || (s as any).current_class_id === classId || enrolledInThisClass.has(s.id));
+      filtered = filterStudentsForClass(scopedStudents, classId, enrollments, true);
     }
     
     filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     setSelectedClassStudents(filtered);
     setSelectedClassLabel(className);
+    setSelectedClassIdForModal(isUnallocated ? null : classId);
     setIsUnallocatedContext(isUnallocated);
     setShowStudentsModal(true);
   };
@@ -1273,23 +1238,27 @@ export function Dashboard() {
     return Array.from(yrs).sort((a, b) => b - a);
   }, [contributions]);
 
-  // Dados do gráfico de pizza de ocupação acadêmica
+  // Dados do gráfico de pizza de ocupação acadêmica (inclui turmas ativas mesmo com 0 alunos na legenda)
   const pieOccupationData = useMemo(() => {
-    const itemsWithStudents = studentsByClass.filter(c => c.count > 0);
-    const dataList = itemsWithStudents.length > 0 ? itemsWithStudents : studentsByClass;
-    const total = dataList.reduce((acc, c) => acc + c.count, 0);
-
-    return dataList.map((c, idx) => ({
-      id: c.id,
-      code: c.code,
-      name: c.name,
-      count: c.count,
-      percentage: total > 0 ? Math.round((c.count / total) * 100) : 0,
-      capacityPercentage: c.percentage,
-      unallocated: !!c.unallocated,
-      color: CHART_COLORS[idx % CHART_COLORS.length]
-    }));
+    return buildDashboardPieOccupationData(studentsByClass, CHART_COLORS);
   }, [studentsByClass]);
+
+  const pieOccupationTotals = useMemo(() => {
+    const slotSum = pieOccupationData.reduce((acc, c) => acc + c.count, 0);
+    const distinctIds = new Set<string>();
+    pieOccupationData.forEach(c => {
+      if (Array.isArray(c.studentIds)) {
+        c.studentIds.forEach(id => distinctIds.add(id));
+      }
+    });
+    const distinctCount = distinctIds.size > 0 || slotSum === 0 ? distinctIds.size : slotSum;
+    return { slotSum, distinctCount };
+  }, [pieOccupationData]);
+
+  const pieChartSlices = useMemo(() => {
+    const withStudents = pieOccupationData.filter(c => c.count > 0);
+    return withStudents.length > 0 ? withStudents : pieOccupationData;
+  }, [pieOccupationData]);
 
   // Dados do gráfico de torres das contribuições mensais por turma
   const monthlyClassContributions = useMemo(() => {
@@ -2309,11 +2278,16 @@ export function Dashboard() {
                     {/* Rótulo Central do Donut (em camada inferior z-0 para nunca sobrepor o tooltip) */}
                     <div className="absolute inset-0 z-0 flex flex-col items-center justify-center pointer-events-none select-none">
                       <span className="text-xl font-black text-slate-800 tracking-tight leading-none tabular-nums">
-                        {pieOccupationData.reduce((acc, c) => acc + c.count, 0)}
+                        {pieOccupationTotals.distinctCount}
                       </span>
                       <span className="text-[8.5px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">
                         Alunos
                       </span>
+                      {pieOccupationTotals.slotSum > pieOccupationTotals.distinctCount && (
+                        <span className="text-[8px] font-semibold text-blue-600 mt-0.5 tabular-nums">
+                          {pieOccupationTotals.slotSum} matrículas
+                        </span>
+                      )}
                     </div>
 
                     <div className="relative z-10 w-full h-[190px]">
@@ -2364,7 +2338,7 @@ export function Dashboard() {
                             }}
                           />
                           <Pie
-                            data={pieOccupationData}
+                            data={pieChartSlices}
                             dataKey="count"
                             nameKey="code"
                             cx="50%"
@@ -2377,7 +2351,7 @@ export function Dashboard() {
                             onMouseEnter={(_, index) => setActivePieIndex(index)}
                             onMouseLeave={() => setActivePieIndex(null)}
                           >
-                            {pieOccupationData.map((entry, index) => (
+                            {pieChartSlices.map((entry, index) => (
                               <Cell
                                 key={`pie-cell-${index}`}
                                 fill={entry.color}
@@ -2736,22 +2710,20 @@ export function Dashboard() {
                           <span className="text-[8.5px] font-semibold text-slate-400 uppercase tracking-wider">Ocupação</span>
                         </div>
 
-                        {c.count > 0 ? (
-                          <button 
-                            onClick={() => handleViewStudents(c.id, c.name, !!c.unallocated)}
-                            className={cn(
-                              "flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9.5px] font-bold transition-all cursor-pointer group/btn shrink-0 shadow-2xs",
-                              unitTheme.buttonHover,
-                              unitTheme.cardBorder
-                            )}
-                            title="Ver Alunos da Turma"
-                          >
-                            <span>{c.count} Alunos</span>
-                            <Eye size={12} className={cn("text-slate-400 group-hover/btn:text-current transition-colors", unitTheme.textAccent)} />
-                          </button>
-                        ) : (
-                          <span className="text-[9px] font-medium text-slate-400 px-1">0 Alunos</span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleViewStudents(c.id, c.name, !!c.unallocated)}
+                          className={cn(
+                            "flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[9.5px] font-bold transition-all cursor-pointer group/btn shrink-0 shadow-2xs",
+                            c.count > 0
+                              ? cn(unitTheme.buttonHover, unitTheme.cardBorder)
+                              : "bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          )}
+                          title={c.count > 0 ? "Ver Alunos da Turma" : "Abrir Turma / Restaurar Alunos Inativos"}
+                        >
+                          <span className="tabular-nums">{c.count} Alunos</span>
+                          <Eye size={12} className={cn("text-slate-400 group-hover/btn:text-current transition-colors", c.count > 0 && unitTheme.textAccent)} />
+                        </button>
                       </div>
                       <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                         <motion.div 
@@ -2890,7 +2862,7 @@ export function Dashboard() {
               </div>
             </div>
             
-            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-between gap-3">
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
               {isUnallocatedContext && (
                 <button 
                   onClick={handleDeactivateAllUnallocated}
@@ -2901,10 +2873,28 @@ export function Dashboard() {
                   {isDeactivating ? '...' : 'Desativar Todos'}
                 </button>
               )}
+              {!isUnallocatedContext && selectedClassIdForModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowStudentsModal(false);
+                    navigate('/classes', {
+                      state: {
+                        classId: selectedClassIdForModal,
+                        openRestoreModal: true
+                      }
+                    });
+                  }}
+                  title="Abrir a turma e restaurar alunos inativados recentemente"
+                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md font-bold text-[10px] uppercase tracking-widest transition-all cursor-pointer"
+                >
+                  Restaurar Alunos Inativos
+                </button>
+              )}
               <button 
                 onClick={() => {
                   setShowStudentsModal(false);
-                  navigate('/students', isUnallocatedContext ? { state: { filterUnallocated: true } } : undefined);
+                  navigate('/students', isUnallocatedContext ? { state: { filterUnallocated: true } } : (selectedClassIdForModal ? { state: { classId: selectedClassIdForModal } } : undefined));
                 }}
                 title={isUnallocatedContext ? 'Ir para Alunos filtrar e alocar estudantes pendentes' : 'Ir para o módulo de cadastro de alunos'}
                 className="px-4 py-2 bg-indigo-600 text-white rounded-md font-bold text-[10px] hover:bg-indigo-700 uppercase tracking-widest shadow-sm ml-auto cursor-pointer"

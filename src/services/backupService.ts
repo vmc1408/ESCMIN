@@ -75,7 +75,12 @@ export const BACKUP_COLLECTIONS: BackupCollectionMeta[] = [
   { id: 'attendances', label: 'Frequência (Chamadas)', category: 'Acadêmico', restoreOrder: 200 },
   { id: 'calendar_events', label: 'Eventos e Cronograma', category: 'Acadêmico', restoreOrder: 210 },
 
-  // 6. Financeiro e Secretaria
+  // 6. Financeiro, Tesouraria e Secretaria
+  { id: 'chart_of_accounts', label: 'Plano de Contas Diocesano', category: 'Financeiro', restoreOrder: 212 },
+  { id: 'financial_accounts', label: 'Caixas e Contas Bancárias', category: 'Financeiro', restoreOrder: 214 },
+  { id: 'standard_entries', label: 'Padrões e Históricos Contábeis', category: 'Financeiro', restoreOrder: 216 },
+  { id: 'financial_transactions', label: 'Movimentações de Caixa e Banco', category: 'Financeiro', restoreOrder: 218 },
+  { id: 'accounts_payable', label: 'Contas a Pagar e Previsões', category: 'Financeiro', restoreOrder: 219 },
   { id: 'contributions', label: 'Contribuições Financeiras', category: 'Financeiro', restoreOrder: 220 },
   { id: 'pix_reconciliations', label: 'Reconciliações Pix', category: 'Financeiro', restoreOrder: 230, uniqueFields: ['transaction_id'] },
   { id: 'receipts', label: 'Recibos Emitidos', category: 'Financeiro', restoreOrder: 240 },

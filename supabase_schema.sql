@@ -594,6 +594,119 @@ ALTER TABLE IF EXISTS public.archived_subjects ADD COLUMN IF NOT EXISTS workload
 ALTER TABLE IF EXISTS public.archived_subjects ADD COLUMN IF NOT EXISTS monthly_fee NUMERIC(10,2);
 ALTER TABLE IF EXISTS public.archived_subjects ADD COLUMN IF NOT EXISTS class_id TEXT;
 
+-- 22. Módulo Contábil & Tesouraria Diocesana (Plano de Contas, Caixas/Bancos, Lançamentos, Previsões)
+CREATE TABLE IF NOT EXISTS public.chart_of_accounts (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    reduced_code INTEGER,
+    name TEXT NOT NULL,
+    level INTEGER NOT NULL DEFAULT 5,
+    account_type TEXT NOT NULL DEFAULT 'A',
+    nature TEXT NOT NULL DEFAULT 'Despesa',
+    dre_group TEXT,
+    parent_code TEXT,
+    is_school_default BOOLEAN DEFAULT false,
+    active BOOLEAN DEFAULT true,
+    unit_id TEXT DEFAULT 'matriz',
+    user_id TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
+CREATE TABLE IF NOT EXISTS public.financial_accounts (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    account_category TEXT NOT NULL DEFAULT 'caixa',
+    origin TEXT NOT NULL DEFAULT 'CAX',
+    chart_account_reduced_code INTEGER,
+    bank_name TEXT,
+    agency TEXT,
+    account_number TEXT,
+    initial_balance NUMERIC(10,2) DEFAULT 0.00,
+    initial_date TEXT,
+    active BOOLEAN DEFAULT true,
+    is_default_cash BOOLEAN DEFAULT false,
+    is_default_bank BOOLEAN DEFAULT false,
+    unit_id TEXT DEFAULT 'matriz',
+    user_id TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
+CREATE TABLE IF NOT EXISTS public.standard_entries (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    history_template TEXT,
+    direction TEXT NOT NULL DEFAULT 'ambos',
+    default_origin TEXT DEFAULT 'AMBOS',
+    chart_account_id TEXT,
+    chart_reduced_code INTEGER,
+    default_doc_type TEXT,
+    active BOOLEAN DEFAULT true,
+    unit_id TEXT DEFAULT 'matriz',
+    user_id TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
+CREATE TABLE IF NOT EXISTS public.financial_transactions (
+    id TEXT PRIMARY KEY,
+    launch_number TEXT,
+    receipt_number TEXT,
+    origin TEXT NOT NULL DEFAULT 'CAX',
+    financial_account_id TEXT NOT NULL,
+    financial_account_name TEXT,
+    transaction_date TEXT NOT NULL,
+    direction TEXT NOT NULL DEFAULT 'entrada',
+    total_amount NUMERIC(10,2) NOT NULL DEFAULT 0.00,
+    doc_type TEXT,
+    document_number TEXT,
+    nominal_check TEXT,
+    standard_entry_id TEXT,
+    chart_account_id TEXT,
+    chart_reduced_code INTEGER,
+    chart_account_name TEXT,
+    counterpart_bank TEXT,
+    history_template TEXT,
+    complementary_history TEXT,
+    is_multipartida BOOLEAN DEFAULT false,
+    entries JSONB DEFAULT '[]'::jsonb,
+    attachments JSONB DEFAULT '[]'::jsonb,
+    transfer_pair_id TEXT,
+    source_type TEXT DEFAULT 'manual',
+    source_id TEXT,
+    status TEXT DEFAULT 'confirmado',
+    unit_id TEXT DEFAULT 'matriz',
+    user_id TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
+CREATE TABLE IF NOT EXISTS public.accounts_payable (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    payee_or_payer TEXT,
+    direction TEXT NOT NULL DEFAULT 'pagar',
+    due_date TEXT NOT NULL,
+    payment_date TEXT,
+    amount NUMERIC(10,2) NOT NULL DEFAULT 0.00,
+    status TEXT NOT NULL DEFAULT 'pendente',
+    doc_type TEXT,
+    document_number TEXT,
+    chart_account_id TEXT,
+    chart_reduced_code INTEGER,
+    chart_account_name TEXT,
+    financial_account_id TEXT,
+    linked_transaction_id TEXT,
+    observations TEXT,
+    unit_id TEXT DEFAULT 'matriz',
+    user_id TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())
+);
+
 -- Índices estratégicos e restrições UNIQUE parciais
 ALTER TABLE IF EXISTS public.students DROP CONSTRAINT IF EXISTS students_registration_number_key;
 ALTER TABLE IF EXISTS public.pix_reconciliations DROP CONSTRAINT IF EXISTS pix_reconciliations_transaction_id_key;
@@ -623,6 +736,14 @@ CREATE INDEX IF NOT EXISTS idx_calendar_versions_year_unit ON public.academic_ca
 CREATE INDEX IF NOT EXISTS idx_contributions_student_id ON public.contributions(student_id);
 CREATE INDEX IF NOT EXISTS idx_contributions_ref ON public.contributions(reference_year, reference_month);
 CREATE INDEX IF NOT EXISTS idx_contributions_unit_id ON public.contributions(unit_id);
+CREATE INDEX IF NOT EXISTS idx_chart_of_accounts_code ON public.chart_of_accounts(code);
+CREATE INDEX IF NOT EXISTS idx_chart_of_accounts_reduced ON public.chart_of_accounts(reduced_code);
+CREATE INDEX IF NOT EXISTS idx_financial_accounts_unit_id ON public.financial_accounts(unit_id);
+CREATE INDEX IF NOT EXISTS idx_financial_transactions_date ON public.financial_transactions(transaction_date);
+CREATE INDEX IF NOT EXISTS idx_financial_transactions_account ON public.financial_transactions(financial_account_id);
+CREATE INDEX IF NOT EXISTS idx_financial_transactions_unit_id ON public.financial_transactions(unit_id);
+CREATE INDEX IF NOT EXISTS idx_accounts_payable_due ON public.accounts_payable(due_date);
+CREATE INDEX IF NOT EXISTS idx_accounts_payable_unit_id ON public.accounts_payable(unit_id);
 
 -- Habilitar RLS com acesso restrito a usuários autenticados (bloqueando escrita/leitura anônima)
 DO $$
@@ -633,8 +754,9 @@ DECLARE
         'financial_settings', 'receipts', 'foraries', 'parishes', 'clergy_leity',
         'institution_settings', 'attendances', 'assessments', 'grades', 'calendar_events',
         'academic_parameters', 'academic_settings', 'academic_calendar_versions',
-        'certificates', 'import_history', 'archived_students', 'archived_teachers',
-        'archived_classes', 'archived_subjects'
+        'certificates', 'import_history', 'chart_of_accounts', 'financial_accounts',
+        'standard_entries', 'financial_transactions', 'accounts_payable',
+        'archived_students', 'archived_teachers', 'archived_classes', 'archived_subjects'
     ];
     t text;
 BEGIN
@@ -723,3 +845,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.verify_pre_registration(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.verify_pre_registration(TEXT) TO anon, authenticated, service_role;
+
+-- Recarregar cache de schema da API PostgREST do Supabase imediatamente
+NOTIFY pgrst, 'reload schema';
+

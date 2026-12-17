@@ -26,6 +26,11 @@ import { Contributions } from './pages/Contributions';
 import { FinancialReport } from './pages/FinancialReport';
 import { PixConference } from './pages/PixConference';
 import { Receipts } from './pages/Receipts';
+import { TreasuryLedger } from './pages/TreasuryLedger';
+import { ChartOfAccounts } from './pages/ChartOfAccounts';
+import { BoletimFinanceiro } from './pages/BoletimFinanceiro';
+import { PrestacaoContas } from './pages/PrestacaoContas';
+import { AccountsPayable } from './pages/AccountsPayable';
 import { Settings } from './pages/Settings';
 import { BackupPage } from './pages/Backup';
 import { ArchivePage } from './pages/Archive';
@@ -38,6 +43,7 @@ import { GlobalImportOverlay } from './components/GlobalImportOverlay';
 import { PinLock } from './components/PinLock';
 import { InactivityWarningModal } from './components/InactivityWarningModal';
 import { GlobalTooltipProvider } from './components/GlobalTooltipProvider';
+import { GlobalModalManager } from './components/GlobalModalManager';
 import { isSupabaseConfigured, clearCorruptedAuthTokens } from './lib/supabase';
 import { AlertCircle, RefreshCw, Unplug } from 'lucide-react';
 
@@ -258,6 +264,7 @@ function AppContent() {
   return (
     <div className="min-h-screen">
       <GlobalTooltipProvider />
+      <GlobalModalManager />
       {user && isLocked && <PinLock />}
       {user && <InactivityWarningModal />}
       <ImportProvider>
@@ -295,6 +302,11 @@ function AppContent() {
                 <Route path="financial-report" element={<ProtectedRoute requiredModule="/contributions"><FinancialReport /></ProtectedRoute>} />
                 <Route path="pix-conference" element={<ProtectedRoute requiredModule="/pix-conference"><PixConference /></ProtectedRoute>} />
                 <Route path="receipts" element={<ProtectedRoute requiredModule="/receipts"><Receipts /></ProtectedRoute>} />
+                <Route path="treasury" element={<ProtectedRoute requiredModule="/treasury"><TreasuryLedger /></ProtectedRoute>} />
+                <Route path="chart-of-accounts" element={<ProtectedRoute requiredModule="/chart-of-accounts"><ChartOfAccounts /></ProtectedRoute>} />
+                <Route path="boletim-financeiro" element={<ProtectedRoute requiredModule="/boletim-financeiro"><BoletimFinanceiro /></ProtectedRoute>} />
+                <Route path="prestacao-contas" element={<ProtectedRoute requiredModule="/prestacao-contas"><PrestacaoContas /></ProtectedRoute>} />
+                <Route path="accounts-payable" element={<ProtectedRoute requiredModule="/accounts-payable"><AccountsPayable /></ProtectedRoute>} />
                 <Route path="settings" element={<ProtectedRoute requiredModule="/settings"><Settings /></ProtectedRoute>} />
                 <Route path="backup" element={<ProtectedRoute requiredModule="/backup"><BackupPage /></ProtectedRoute>} />
                 <Route path="archive" element={<ProtectedRoute requiredModule="/archive"><ArchivePage /></ProtectedRoute>} />

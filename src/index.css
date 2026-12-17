@@ -510,6 +510,24 @@
     outline: none !important;
   }
 
+  /* Campos inválidos ou faltantes mantêm contorno vermelho vivo mesmo quando em foco */
+  input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not([type="range"]):not([type="image"]):not(.sr-only),
+  select[aria-invalid="true"]:not(.sr-only),
+  textarea[aria-invalid="true"]:not(.sr-only),
+  input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not([type="range"]):not([type="image"]):not(.sr-only):hover,
+  select[aria-invalid="true"]:not(.sr-only):hover,
+  textarea[aria-invalid="true"]:not(.sr-only):hover,
+  input[aria-invalid="true"]:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not([type="range"]):not([type="image"]):not(.sr-only):focus,
+  select[aria-invalid="true"]:not(.sr-only):focus,
+  textarea[aria-invalid="true"]:not(.sr-only):focus {
+    background-color: #fff1f2 !important;
+    border: 2px solid #dc2626 !important;
+    border-color: #dc2626 !important;
+    color: #0f172a !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.25) !important;
+    outline: none !important;
+  }
+
   /* Campos desabilitados legíveis mas diferenciados */
   input:disabled, select:disabled, textarea:disabled {
     background-color: #d6e0eb !important;
@@ -518,6 +536,30 @@
     color: #334155 !important;
     opacity: 0.9 !important;
     cursor: not-allowed !important;
+  }
+
+  /* Janelas modais e diálogos flutuantes arrastáveis */
+  [data-modal-drag-handle="true"] {
+    cursor: grab;
+  }
+  [data-modal-drag-handle="true"]:active,
+  [data-modal-dragging="true"] [data-modal-drag-handle="true"] {
+    cursor: grabbing;
+  }
+  [data-modal-drag-handle="true"] button,
+  [data-modal-drag-handle="true"] a,
+  [data-modal-drag-handle="true"] select,
+  [data-modal-drag-handle="true"] label,
+  [data-modal-drag-handle="true"] [role="button"] {
+    cursor: pointer;
+  }
+  [data-modal-drag-handle="true"] input,
+  [data-modal-drag-handle="true"] textarea {
+    cursor: text;
+  }
+  [data-modal-dragging="true"] {
+    transition: none !important;
+    user-select: none !important;
   }
 }
 

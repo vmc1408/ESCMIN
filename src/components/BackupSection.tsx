@@ -440,7 +440,7 @@ export function BackupSection() {
 
       {/* Modal: Perguntar onde salvar após gerar o backup */}
       {pendingSaveBackup && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white border border-slate-300 shadow-2xl max-w-lg w-full overflow-hidden">
             <div className="p-4 sm:p-5 bg-indigo-950 text-white flex items-center justify-between">
               <div className="flex items-center gap-3">

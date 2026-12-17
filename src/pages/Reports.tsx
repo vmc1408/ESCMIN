@@ -2002,7 +2002,7 @@ export function Reports() {
       {/* Notification */}
       {notification && (
         <div className={cn(
-          "fixed top-6 right-6 z-[200] px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 print:hidden",
+          "fixed top-6 right-6 z-[10000] px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 print:hidden",
           notification.type === 'success' ? "bg-emerald-600 text-white" : "bg-rose-600 text-white"
         )}>
           {notification.type === 'success' ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}

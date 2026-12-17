@@ -1414,7 +1414,7 @@ export function Documents() {
       {/* FORM MODAL: REGISTER AND EMIT CERTIFICATE */}
       <AnimatePresence>
         {isIssuing && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 print:hidden">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4 print:hidden">
             <motion.div 
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -1686,7 +1686,7 @@ export function Documents() {
       {/* FULL-SCREEN PRINT MODAL (CREATE PORTAL TO RENDER AT ROOT LEVEL FOR PERFECT LANDSCAPE AND ZERO SCREEN CLUTTER) */}
       <AnimatePresence>
         {viewingCertificate && (
-          <div className="fixed inset-0 bg-white z-[12000] flex flex-col items-center justify-start overflow-auto p-4 md:p-12 print:hidden">
+          <div data-modal-ignore="true" className="fixed inset-0 bg-white z-[12000] flex flex-col items-center justify-start overflow-auto p-4 md:p-12 print:hidden">
              {/* Toolbar Controls */}
              <div className="w-full max-w-5xl flex items-center justify-between border-b border-slate-200 pb-4 mb-6 print:hidden">
                 <h3 className="text-sm font-bold text-slate-900">

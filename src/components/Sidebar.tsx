@@ -35,7 +35,11 @@ import {
   Sparkles,
   DollarSign,
   CalendarDays,
-  Star
+  Star,
+  Landmark,
+  BookOpen,
+  CalendarClock,
+  FileCheck2
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -103,8 +107,12 @@ const navItems = [
         path: '/financial',
         tooltip: 'Abrir o painel financeiro e acessar lançamentos, Pix e recibos',
         children: [
+          { icon: Landmark, label: 'Caixa e Bancos', path: '/treasury', tooltip: 'Movimentação financeira de caixa (CAX), bancos (BNC), transferências e cadastros' },
+          { icon: CalendarClock, label: 'Contas a Pagar', path: '/accounts-payable', tooltip: 'Gerenciar contas a pagar, previsões a receber e liquidação automática' },
           { icon: PixIcon, label: 'Contribuições', path: '/contributions', tooltip: 'Lançar e controlar mensalidades, taxas de matrícula e pagamentos' },
           { icon: ReportsIcon, label: 'Relatório Financeiro', path: '/financial-report', tooltip: 'Analisar previsto versus realizado, inadimplência e extratos' },
+          { icon: FileText, label: 'Boletim Financeiro', path: '/boletim-financeiro', tooltip: 'Emitir boletim financeiro agrupado diário em tela e PDF' },
+          { icon: FileCheck2, label: 'Prestação de Contas', path: '/prestacao-contas', tooltip: 'Gerar demonstrativo oficial agrupado por código reduzido (Entradas × Saídas)' },
           { icon: PixIcon, label: 'Conferência Pix', path: '/pix-conference', tooltip: 'Conciliar extratos bancários e comprovantes Pix com alunos' },
           { icon: CertificateIcon, label: 'Declaração Financeira', path: '/impressos?type=quitacao', tooltip: 'Emitir declaração financeira e demonstrativo de situação junto à tesouraria' },
           { icon: FileText, label: 'Recibos', path: '/receipts', tooltip: 'Consultar, reimprimir e gerenciar recibos financeiros emitidos' },
@@ -387,6 +395,10 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       return !view || view === 'management';
     }
 
+    if (path === '/treasury' && (location.pathname === '/treasury' || location.pathname === '/chart-of-accounts')) {
+      return true;
+    }
+
     return location.pathname === path;
   };
 
@@ -492,7 +504,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       item.path === '/contributions' || 
       item.path === '/financial-report' || 
       item.path === '/pix-conference' || 
-      item.path === '/receipts'
+      item.path === '/receipts' ||
+      item.path === '/treasury' ||
+      item.path === '/chart-of-accounts' ||
+      item.path === '/accounts-payable' ||
+      item.path === '/boletim-financeiro' ||
+      item.path === '/prestacao-contas'
     ) {
       return {
         iconColor: 'text-emerald-300',

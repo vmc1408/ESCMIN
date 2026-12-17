@@ -2697,7 +2697,7 @@ export function AcademicCalendar() {
     <>
       <div className="w-full space-y-3 sm:space-y-3.5 pb-6 print:hidden">
         {/* Sticky Header Wrapper */}
-        <div className="sticky top-0 z-[40] bg-[#E7EEF5]/95 backdrop-blur-md py-2.5 sm:py-3 border-b-2 border-slate-300 -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 space-y-2.5 shadow-xs mb-2.5 sm:mb-3.5">
+        <div className="sticky top-0 z-20 bg-[#E7EEF5]/95 backdrop-blur-md py-2.5 sm:py-3 border-b-2 border-slate-300 -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 space-y-2.5 shadow-xs mb-2.5 sm:mb-3.5">
           {/* Row 1: Identidade da Página e Hierarquia de Ações (Configurar -> Imprimir -> Criar) */}
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2.5 md:gap-4">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -3013,7 +3013,7 @@ export function AcademicCalendar() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {notification && (
-          <div className="fixed top-8 left-1/2 -translate-x-1/2 z-[100]">
+          <div className="fixed top-8 left-1/2 -translate-x-1/2 z-[10000]">
             <motion.div 
               initial={{ opacity: 0, y: -20, scale: 0.9 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -4335,7 +4335,7 @@ export function AcademicCalendar() {
 
       <AnimatePresence>
         {isEditing && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-50 flex items-center justify-center p-2 sm:p-4 print:hidden">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-2 sm:p-4 print:hidden">
             <motion.div 
               initial={{ scale: 0.95, opacity: 0, y: 15 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -4668,7 +4668,7 @@ export function AcademicCalendar() {
 
       <AnimatePresence>
         {showSettings && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 print:hidden">
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[200] flex items-center justify-center p-2 sm:p-4 print:hidden">
             <motion.div 
               initial={{ scale: 0.99, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

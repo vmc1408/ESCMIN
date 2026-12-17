@@ -258,8 +258,9 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
         'institution_settings', 'units', 'users', 'email_registry', 'foraries', 'parishes',
         'clergy_leity', 'courses', 'subjects', 'teachers', 'classes', 'students', 'enrollments',
         'attendances', 'grades', 'assessments', 'calendar_events', 'academic_parameters',
-        'academic_settings', 'academic_calendar_versions', 'contributions', 'pix_reconciliations',
-        'receipts', 'certificates', 'financial_settings', 'import_history'
+        'academic_settings', 'academic_calendar_versions', 'chart_of_accounts', 'financial_accounts',
+        'standard_entries', 'financial_transactions', 'accounts_payable', 'contributions',
+        'pix_reconciliations', 'receipts', 'certificates', 'financial_settings', 'import_history'
       ];
       
       setSyncProgress({
@@ -430,7 +431,7 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
           <div className="h-2 bg-indigo-200/60 rounded-full overflow-hidden">
             <div 
               className="h-full bg-indigo-600 transition-all duration-300 rounded-full" 
-              style={{ width: `${Math.min(100, Math.max(5, (syncProgress.completed.length / 26) * 100))}%` }}
+              style={{ width: `${Math.min(100, Math.max(5, (syncProgress.completed.length / 31) * 100))}%` }}
             />
           </div>
           <p className="text-[11px] text-indigo-700">

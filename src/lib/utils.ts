@@ -709,28 +709,56 @@ export function filterStudentsForClass(
   if (!Array.isArray(students) || !classId) return [];
   
   const hasEnrollments = Array.isArray(enrollments) && enrollments.length > 0;
+
+  const getCanonicalKeys = (rawValue: string | number | null | undefined): string[] => {
+    if (rawValue === null || rawValue === undefined) return [];
+    const raw = String(rawValue).trim();
+    if (!raw) return [];
+    const keys = [raw];
+    const norm = normalizeRegistrationNumber(raw).toLowerCase();
+    if (norm && norm !== raw) keys.push(norm);
+    const digits = norm.replace(/\D/g, '').replace(/^0+/, '');
+    if (digits && digits.length >= 4) keys.push(`ra_digits:${digits}`);
+    return keys;
+  };
+
+  const addKeys = (set: Set<string>, rawValue: string | number | null | undefined) => {
+    for (const k of getCanonicalKeys(rawValue)) {
+      set.add(k);
+    }
+  };
+
+  const hasStudentKey = (set: Set<string>, student: any): boolean => {
+    if (student?.id && set.has(String(student.id).trim())) return true;
+    if (student?.registration_number) {
+      for (const k of getCanonicalKeys(student.registration_number)) {
+        if (set.has(k)) return true;
+      }
+    }
+    return false;
+  };
   
-  // Set of student IDs (and registration numbers) with active enrollment in this class
+  // Set of student IDs (and normalized registration numbers) with active enrollment in this class
   const activeEnrolledStudentIds = new Set<string>();
-  // Set of student IDs (and registration numbers) with explicit inactive enrollment in this class
+  // Set of student IDs (and normalized registration numbers) with explicit inactive enrollment in this class
   const inactiveEnrolledStudentIds = new Set<string>();
-  // Set of student IDs with active enrollment in another class
+  // Set of student IDs (and normalized registration numbers) with active enrollment in another class
   const otherClassActiveStudentIds = new Set<string>();
 
   if (hasEnrollments) {
     enrollments.forEach((e: any) => {
       if (!e) return;
-      const sId = e.student_id ? String(e.student_id) : '';
+      const sId = e.student_id ? String(e.student_id).trim() : '';
       if (!sId) return;
 
       if (e.class_id === classId) {
         if (isEnrollmentActive(e)) {
-          activeEnrolledStudentIds.add(sId);
+          addKeys(activeEnrolledStudentIds, sId);
         } else {
-          inactiveEnrolledStudentIds.add(sId);
+          addKeys(inactiveEnrolledStudentIds, sId);
         }
       } else if (isEnrollmentActive(e)) {
-        otherClassActiveStudentIds.add(sId);
+        addKeys(otherClassActiveStudentIds, sId);
       }
     });
   }
@@ -746,11 +774,8 @@ export function filterStudentsForClass(
       continue;
     }
 
-    const sIdStr = String(s.id);
-    const regStr = s.registration_number ? String(s.registration_number) : '';
-
-    const hasActiveHere = activeEnrolledStudentIds.has(sIdStr) || (regStr && activeEnrolledStudentIds.has(regStr));
-    const hasInactiveHere = inactiveEnrolledStudentIds.has(sIdStr) || (regStr && inactiveEnrolledStudentIds.has(regStr));
+    const hasActiveHere = hasStudentKey(activeEnrolledStudentIds, s);
+    const hasInactiveHere = hasStudentKey(inactiveEnrolledStudentIds, s);
     const isDirectMatch = s.class_id === classId;
 
     let belongs = false;
@@ -760,7 +785,7 @@ export function filterStudentsForClass(
     } else if (hasInactiveHere) {
       belongs = !onlyActive;
     } else if (isDirectMatch) {
-      if (onlyActive && otherClassActiveStudentIds.has(sIdStr)) {
+      if (onlyActive && hasStudentKey(otherClassActiveStudentIds, s)) {
         belongs = false;
       } else {
         belongs = true;

@@ -56,6 +56,7 @@ import { PinInput } from '../components/PinInput';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { downloadContributionReceiptPdf } from '../lib/receiptPdf';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { treasuryService } from '../services/treasuryService';
 
 export function PixConference() {
   const { user: userAuth, profile, canDelete } = useAuth();
@@ -1808,6 +1809,15 @@ export function PixConference() {
       }
 
       const student = registeringContribution.student || scopedStudents.find(s => s.id === studentId);
+      for (const item of savedData) {
+        void treasuryService.postContributionToTreasury({
+          contribution: item as any,
+          studentName: student?.name,
+          registrationNumber: student?.registration_number,
+          unitId: studentUnitId,
+          userId: userAuth?.uid
+        });
+      }
       setNotification({ type: 'success', message: 'Contribuições registradas com sucesso!' });
 
       setReceiptPromptData({
@@ -1918,7 +1928,7 @@ export function PixConference() {
       {/* Notification Toast */}
       {notification && (
         <div className={cn(
-          "fixed top-6 right-6 z-[200] px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300 border",
+          "fixed top-6 right-6 z-[10000] px-6 py-4 rounded-xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300 border",
           notification.type === 'success' ? "bg-emerald-600 border-emerald-500 text-white" : "bg-red-600 border-red-500 text-white"
         )}>
           {notification.type === 'success' ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}
@@ -3237,7 +3247,7 @@ export function PixConference() {
 
         {/* Contribution Registration Modal */}
         {registeringContribution && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[110] flex items-center justify-center p-4 animate-in fade-in duration-300">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4 animate-in fade-in duration-300">
             <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in slide-in-from-bottom-4 duration-500 border border-slate-100">
               <div className="p-8 border-b border-slate-50 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-50 rounded-full -mr-12 -mt-12 opacity-50" />
@@ -3386,7 +3396,7 @@ export function PixConference() {
 
         {/* Report Preview Modal */}
         {showReportPreview && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 md:p-8 overflow-y-auto animate-in fade-in duration-300">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4 md:p-8 overflow-y-auto animate-in fade-in duration-300">
             <div className="bg-white w-full max-w-5xl rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-full animate-in zoom-in slide-in-from-bottom-4 duration-500 border border-slate-100">
               <div className="p-8 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50/50 gap-6 print:hidden">
                 <div className="flex items-center gap-5">
@@ -3556,7 +3566,7 @@ export function PixConference() {
 
         {/* Extrato Print Preview Modal */}
         {showExtratoPreview && extratoPdfBlobUrl && (
-          <div className="fixed inset-0 bg-[#00174b]/60 backdrop-blur-md z-[100] flex items-center justify-center p-4 md:p-8">
+          <div className="fixed inset-0 bg-[#00174b]/60 backdrop-blur-md z-[200] flex items-center justify-center p-4 md:p-8">
             <div className="bg-white w-full max-w-6xl rounded-[3rem] shadow-2xl overflow-hidden flex flex-col h-[90vh] animate-in fade-in zoom-in duration-300">
               {/* Header */}
               <div className="p-6 md:p-8 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50/50 gap-4">
@@ -3632,7 +3642,7 @@ export function PixConference() {
 
         {/* Manual Match Modal */}
         {matchingTransactionIndex !== null && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-300">
+          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-in fade-in duration-300">
             <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in slide-in-from-bottom-4 duration-500 border border-slate-100">
               <div className="p-8 border-b border-slate-50 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-50 rounded-full -mr-16 -mt-16 opacity-50" />

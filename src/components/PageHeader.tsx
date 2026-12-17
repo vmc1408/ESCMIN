@@ -15,7 +15,7 @@ export function PageHeader({ title, description, icon: Icon, badge, children, cl
   return (
     <header
       className={cn(
-        "sticky top-0 z-[50] w-[calc(100%+1rem)] sm:w-[calc(100%+1.75rem)] lg:w-[calc(100%+2.5rem)] -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 py-2 sm:py-2.5 mb-2.5 sm:mb-3.5",
+        "sticky top-0 z-20 w-[calc(100%+1rem)] sm:w-[calc(100%+1.75rem)] lg:w-[calc(100%+2.5rem)] -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 py-2 sm:py-2.5 mb-2.5 sm:mb-3.5",
         "bg-[#E7EEF5]/95 backdrop-blur-md border-b-2 border-slate-300 shadow-xs",
         "transition-colors duration-150",
         "print:static print:w-full print:m-0 print:p-0 print:bg-transparent print:border-none print:shadow-none",

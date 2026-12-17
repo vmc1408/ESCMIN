@@ -40,12 +40,19 @@ import {
   SendHorizontal,
   ShieldCheck,
   Info,
-  AlertTriangle
+  AlertTriangle,
+  Landmark,
+  CalendarClock,
+  FileBarChart2,
+  FileCheck2,
+  BookOpen
 } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -56,9 +63,16 @@ import {
 
 import { fetchAll } from '../lib/database';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { cn, formatCurrency, parseSafeDateOrNull } from '../lib/utils';
+import { cn, formatCurrency, formatLocalYYYYMMDD, parseSafeDateOrNull } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
-import { Student, Class, Contribution } from '../types';
+import {
+  Student,
+  Class,
+  Contribution,
+  FinancialAccount,
+  FinancialTransaction,
+  AccountPayableReceivable
+} from '../types';
 import { useUnits } from '../contexts/UnitContext';
 import { getUnitColorTheme } from '../lib/unitColors';
 import { getItemUnitId, isItemInUnit } from '../lib/unitService';
@@ -66,6 +80,14 @@ import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { financialConfigService } from '../services/financialConfigService';
 import { getStudentContributionPlan } from '../lib/contributionRules';
+import {
+  checkTreasuryTablesReady,
+  computeMonthlyInflowOutflowSeries,
+  computeTreasuryCategoryBalances,
+  filterTreasuryRecordsByUnit,
+  normalizeDateKey,
+  roundMoney
+} from '../services/treasuryService';
 
 const MONTH_NAMES_LIST = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -252,6 +274,9 @@ export function FinancialDashboard() {
   const [contributions, setContributions] = useState<Contribution[]>([]);
   const [allAcademicSettings, setAllAcademicSettings] = useState<any[]>([]);
   const [financialSettings, setFinancialSettings] = useState<any>(null);
+  const [finAccounts, setFinAccounts] = useState<FinancialAccount[]>([]);
+  const [finTransactions, setFinTransactions] = useState<FinancialTransaction[]>([]);
+  const [payables, setPayables] = useState<AccountPayableReceivable[]>([]);
 
   // Controles de Modo e Filtros
   const [delinquencyYear, setDelinquencyYear] = useState<number>(() => new Date().getFullYear());
@@ -352,12 +377,22 @@ export function FinancialDashboard() {
     else setIsRefreshing(true);
 
     try {
-      const [studentsData, classesData, enrollmentsData, contribsData, acadData] = await Promise.all([
+      const treasuryStatus = await checkTreasuryTablesReady([
+        'financial_accounts',
+        'financial_transactions',
+        'accounts_payable'
+      ]);
+      const missingTreasurySet = new Set(treasuryStatus.missingTables);
+
+      const [studentsData, classesData, enrollmentsData, contribsData, acadData, fAccsData, fTxData, payablesData] = await Promise.all([
         fetchAll('students').catch(() => []),
         fetchAll('classes').catch(() => []),
         fetchAll('enrollments').catch(() => []),
         fetchAll('contributions').catch(() => []),
-        fetchAll('academic_settings').catch(() => [])
+        fetchAll('academic_settings').catch(() => []),
+        missingTreasurySet.has('financial_accounts') ? Promise.resolve([]) : fetchAll('financial_accounts').catch(() => []),
+        missingTreasurySet.has('financial_transactions') ? Promise.resolve([]) : fetchAll('financial_transactions').catch(() => []),
+        missingTreasurySet.has('accounts_payable') ? Promise.resolve([]) : fetchAll('accounts_payable').catch(() => [])
       ]);
 
       if (studentsData) setStudents(studentsData);
@@ -365,6 +400,9 @@ export function FinancialDashboard() {
       if (enrollmentsData) setEnrollments(enrollmentsData);
       if (contribsData) setContributions(contribsData);
       if (acadData) setAllAcademicSettings(acadData);
+      if (fAccsData) setFinAccounts(fAccsData as FinancialAccount[]);
+      if (fTxData) setFinTransactions(fTxData as FinancialTransaction[]);
+      if (payablesData) setPayables(payablesData as AccountPayableReceivable[]);
     } catch (err) {
       console.error('Erro ao carregar dados do Dashboard Financeiro:', err);
     } finally {
@@ -1496,6 +1534,48 @@ export function FinancialDashboard() {
     }
   };
 
+  const treasuryOverview = useMemo(() => {
+    const balances = computeTreasuryCategoryBalances(finAccounts, finTransactions, selectedUnitId, units);
+    const inflowOutflowSeries = computeMonthlyInflowOutflowSeries(
+      finTransactions,
+      delinquencyYear,
+      selectedUnitId,
+      units,
+      1,
+      12
+    );
+
+    const scopedPayables = filterTreasuryRecordsByUnit(payables, selectedUnitId, units).filter(
+      p => p.status === 'pendente'
+    );
+
+    const limitDate = new Date();
+    limitDate.setDate(limitDate.getDate() + 30);
+    const limitKey = formatLocalYYYYMMDD(limitDate);
+
+    let payNext30 = 0;
+    let receivePayablesNext30 = 0;
+    for (const p of scopedPayables) {
+      const dk = normalizeDateKey(p.due_date);
+      if (dk && dk > limitKey) continue;
+      const amt = roundMoney(Number(p.amount || 0));
+      if (p.direction === 'pagar') payNext30 = roundMoney(payNext30 + amt);
+      else receivePayablesNext30 = roundMoney(receivePayablesNext30 + amt);
+    }
+
+    const tuitionOpen = Math.max(0, roundMoney(delinquencyMonthlyData.comparison.selectedMonth.monthSaldo));
+    const receiveNext30Total = roundMoney(receivePayablesNext30 + tuitionOpen);
+
+    return {
+      balances,
+      inflowOutflowSeries,
+      payNext30,
+      receiveNext30Total,
+      receivePayablesNext30,
+      tuitionOpen
+    };
+  }, [finAccounts, finTransactions, payables, selectedUnitId, units, delinquencyYear, delinquencyMonthlyData.comparison.selectedMonth.monthSaldo]);
+
   if (isLoading) {
     return (
       <div className="space-y-6">
@@ -1573,6 +1653,181 @@ export function FinancialDashboard() {
           </button>
         </div>
       </PageHeader>
+
+      {/* VISÃO DE TESOURARIA — CAIXA, BANCOS & PREVISÕES (FASE 2) */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-lg bg-slate-900 text-white shrink-0">
+              <Landmark size={16} />
+            </div>
+            <div>
+              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900">
+                Tesouraria Diocesana — Caixa, Bancos & Previsões
+              </h3>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Saldos consolidados por categoria, compromissos para 30 dias e comparativo Entradas × Saídas ({delinquencyYear})
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => navigate('/treasury')}
+              className={cn('px-2.5 py-1.5 text-[11px] font-bold', SYS_BTN.new)}
+            >
+              <Wallet size={13} />
+              <span>Movimentação Caixa/Banco</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/chart-of-accounts')}
+              className={cn('px-2.5 py-1.5 text-[11px] font-bold', SYS_BTN.doc)}
+            >
+              <BookOpen size={13} className="text-blue-600" />
+              <span>Plano de Contas</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/accounts-payable')}
+              className={cn('px-2.5 py-1.5 text-[11px] font-bold', SYS_BTN.doc)}
+            >
+              <CalendarClock size={13} className="text-amber-600" />
+              <span>Contas a Pagar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/boletim-financeiro')}
+              className={cn('px-2.5 py-1.5 text-[11px] font-bold', SYS_BTN.doc)}
+            >
+              <FileBarChart2 size={13} className="text-emerald-600" />
+              <span>Boletim Financeiro</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/prestacao-contas')}
+              className={cn('px-2.5 py-1.5 text-[11px] font-bold', SYS_BTN.doc)}
+            >
+              <FileCheck2 size={13} className="text-indigo-600" />
+              <span>Prestação de Contas</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Cards de Saldos Reais (Caixa 1/2 • Banco 10/20) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate('/treasury')}
+            className="text-left rounded-xl p-3.5 bg-blue-600 hover:bg-blue-700 text-white border border-blue-500 transition-colors cursor-pointer"
+          >
+            <span className="block text-base sm:text-lg font-black tabular-nums">
+              {formatCurrency(treasuryOverview.balances.caixa)}
+            </span>
+            <span className="block text-[11px] font-bold text-blue-100 mt-0.5">
+              Saldo: Caixa ({!selectedUnitId || selectedUnitId === 'all' ? 'Cód. 1 Matriz / Cód. 2 Filial' : selectedUnitId === 'matriz' ? 'Cód. 1' : 'Cód. 2'})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/treasury')}
+            className="text-left rounded-xl p-3.5 bg-blue-600 hover:bg-blue-700 text-white border border-blue-500 transition-colors cursor-pointer"
+          >
+            <span className="block text-base sm:text-lg font-black tabular-nums">
+              {formatCurrency(
+                treasuryOverview.balances.contaCorrente +
+                  treasuryOverview.balances.poupanca +
+                  treasuryOverview.balances.aplicacao
+              )}
+            </span>
+            <span className="block text-[11px] font-bold text-blue-100 mt-0.5">
+              Saldo: Banco ({!selectedUnitId || selectedUnitId === 'all' ? 'Cód. 10 Matriz / Cód. 20 Filial' : selectedUnitId === 'matriz' ? 'Cód. 10' : 'Cód. 20'})
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/treasury')}
+            className="text-left rounded-xl p-3.5 bg-slate-800 hover:bg-slate-900 text-white border border-slate-700 transition-colors cursor-pointer"
+          >
+            <span className="block text-base sm:text-lg font-black tabular-nums">
+              {formatCurrency(treasuryOverview.balances.totalDisponivel)}
+            </span>
+            <span className="block text-[11px] font-bold text-slate-300 mt-0.5">
+              Total Disponível (Caixa + Banco)
+            </span>
+          </button>
+        </div>
+
+        {/* 2 Cards de Previsão 30 dias */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigate('/accounts-payable')}
+            className="text-left rounded-xl p-3.5 bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500 transition-colors cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div>
+              <span className="block text-lg font-black tabular-nums">
+                {formatCurrency(treasuryOverview.receiveNext30Total)}
+              </span>
+              <span className="block text-xs font-bold text-emerald-100 mt-0.5">Próximos 30 dias: A receber</span>
+            </div>
+            <div className="text-right text-[10px] font-semibold text-emerald-100 space-y-0.5">
+              <div>Mensalidades abertas: {formatCurrency(treasuryOverview.tuitionOpen)}</div>
+              <div>Títulos previstos: {formatCurrency(treasuryOverview.receivePayablesNext30)}</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/accounts-payable')}
+            className="text-left rounded-xl p-3.5 bg-rose-600 hover:bg-rose-700 text-white border border-rose-500 transition-colors cursor-pointer flex items-center justify-between gap-3"
+          >
+            <div>
+              <span className="block text-lg font-black tabular-nums">
+                {formatCurrency(treasuryOverview.payNext30)}
+              </span>
+              <span className="block text-xs font-bold text-rose-100 mt-0.5">Próximos 30 dias: A pagar</span>
+            </div>
+            <span className="text-[11px] font-bold text-rose-100 inline-flex items-center gap-1">
+              <span>Gerenciar agenda</span>
+              <ArrowRight size={13} />
+            </span>
+          </button>
+        </div>
+
+        {/* Gráfico Comparativo Entradas x Saídas */}
+        <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-slate-800">
+              Informes de Entradas e Saídas da Tesouraria — {delinquencyYear}
+            </span>
+            <span className="text-[10px] font-semibold text-slate-500">
+              Movimentações reais em Caixa e Bancos
+            </span>
+          </div>
+          <div className="w-full h-[170px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={treasuryOverview.inflowOutflowSeries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#475569' }} />
+                <YAxis tick={{ fontSize: 10, fill: '#475569' }} tickFormatter={(v) => `R$${Number(v).toLocaleString('pt-BR')}`} width={74} />
+                <RechartsTooltip
+                  formatter={(value: any, name: any) => [
+                    formatCurrency(Number(value || 0)),
+                    name === 'entradas' ? 'Entradas' : 'Saídas'
+                  ]}
+                />
+                <Legend formatter={(val) => (val === 'entradas' ? 'Entradas' : 'Saídas')} wrapperStyle={{ fontSize: '11px' }} />
+                <Area type="monotone" dataKey="entradas" stroke="#10b981" fill="#10b981" fillOpacity={0.22} strokeWidth={2.5} />
+                <Area type="monotone" dataKey="saidas" stroke="#ef4444" fill="#ef4444" fillOpacity={0.2} strokeWidth={2.5} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
 
       {/* Cards de Métricas Reais de Inadimplência e Faturamento Mensal */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
@@ -2996,7 +3251,7 @@ export function FinancialDashboard() {
 
       {/* Central de Notificações WhatsApp por Turma (Módulo Unificado) */}
       {showValidationModal && (
-        <div className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] my-auto flex flex-col border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-200">
             {/* Cabeçalho do Módulo Central de WhatsApp */}
             <div className="px-5 py-3.5 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white flex items-center justify-between gap-3 shrink-0 border-b border-slate-800">

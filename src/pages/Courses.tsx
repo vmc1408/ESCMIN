@@ -1490,7 +1490,7 @@ export function Courses() {
 
       {/* Modal de Criação / Edição */}
       {showModal && (
-        <div id="course-form-modal" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div id="course-form-modal" className="fixed inset-0 z-[200] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 shadow-xl max-w-lg w-full">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
@@ -1793,7 +1793,7 @@ export function Courses() {
 
       {/* Modal de Inspeção de Alunos do Curso */}
       {viewingStudentsCourse && (
-        <div id="course-students-modal" className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:hidden">
+        <div id="course-students-modal" className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:hidden">
           <div className="bg-white border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="flex flex-wrap items-center justify-between p-4 sm:p-5 border-b border-slate-200 bg-slate-50 gap-3 shrink-0">
