@@ -713,15 +713,15 @@ export function Receipts() {
   return (
     <div className="w-full space-y-3 sm:space-y-3.5 font-sans">
       <PageHeader 
-        title="Recibos de Pagamento" 
-        description="Gerenciamento e emissão de recibos padrão para professores e prestadores de serviços."
+        title="Recibo Avulso" 
+        description="Gerenciamento e emissão de recibos avulsos padrão para professores e prestadores de serviços."
         icon={FileText}
       />
 
       {/* Unit Conflict Banner */}
       <div className="print:hidden">
         <UnitConflictBanner
-          moduleName="Recibos de Pagamento"
+          moduleName="Recibo Avulso"
           entityNameSingular="recibo"
           entityNamePlural="recibos"
           totalRecordsAllUnits={receipts.length}
@@ -779,7 +779,7 @@ export function Receipts() {
         <div className="lg:col-span-7 space-y-4">
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-black text-[#00174b] uppercase tracking-wider">Recibos Emitidos</h3>
+              <h3 className="text-sm font-black text-[#00174b] uppercase tracking-wider">Recibos Avulsos Emitidos</h3>
               <span className="px-3 py-1 bg-slate-100 text-slate-600 rounded-full text-[10px] font-black uppercase">{filteredReceipts.length} recibos</span>
             </div>
 

@@ -115,7 +115,7 @@ const navItems = [
           { icon: FileCheck2, label: 'Prestação de Contas', path: '/prestacao-contas', tooltip: 'Gerar demonstrativo oficial agrupado por código reduzido (Entradas × Saídas)' },
           { icon: PixIcon, label: 'Conferência Pix', path: '/pix-conference', tooltip: 'Conciliar extratos bancários e comprovantes Pix com alunos' },
           { icon: CertificateIcon, label: 'Declaração Financeira', path: '/impressos?type=quitacao', tooltip: 'Emitir declaração financeira e demonstrativo de situação junto à tesouraria' },
-          { icon: FileText, label: 'Recibos', path: '/receipts', tooltip: 'Consultar, reimprimir e gerenciar recibos financeiros emitidos' },
+          { icon: FileText, label: 'Recibo Avulso', path: '/receipts', tooltip: 'Consultar, reimprimir e gerenciar recibos avulsos emitidos' },
         ]
       },
       {

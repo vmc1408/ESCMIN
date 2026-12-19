@@ -237,8 +237,8 @@ export const ALL_SHORTCUT_REGISTRY: Record<string, ShortcutItem> = {
   },
   '/receipts': {
     path: '/receipts',
-    label: 'Recibos',
-    subtitle: 'Pagamentos avulsos',
+    label: 'Recibo Avulso',
+    subtitle: 'Emissão independente',
     icon: Receipt,
     iconBg: 'bg-slate-50 border border-slate-200/80',
     iconColor: 'text-slate-700'

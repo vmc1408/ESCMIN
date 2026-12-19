@@ -1645,11 +1645,11 @@ export function FinancialDashboard() {
           <button
             type="button"
             onClick={() => navigate('/receipts')}
-            title="Abrir módulo de emissão e gerenciamento de recibos"
+            title="Abrir módulo de emissão e gerenciamento de recibos avulsos"
             className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold", SYS_BTN.doc)}
           >
             <Printer size={13} className="text-slate-500" />
-            <span>Recibos</span>
+            <span>Recibo Avulso</span>
           </button>
         </div>
       </PageHeader>
