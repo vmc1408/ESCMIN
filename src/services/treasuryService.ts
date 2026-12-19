@@ -4017,62 +4017,173 @@ const FIN_ACC_CATEGORY_PT: Record<string, string> = {
   pix_cartao: 'Conta Digital / PIX / Cartão'
 };
 
+export type ChartOfAccountsPrintMode = 'detalhada' | 'simplificada';
+
+const REPORT_NAVY_RULE: [number, number, number] = [15, 44, 89];
+
+function applyCleanAccountingTableCellBorders(
+  doc: jsPDF,
+  data: any,
+  showBodySeparator: boolean = true
+) {
+  if (data.section === 'head') {
+    doc.setDrawColor(...REPORT_NAVY_RULE);
+    doc.setLineWidth(0.25);
+    doc.line(data.cell.x, data.cell.y, data.cell.x + data.cell.width, data.cell.y);
+    doc.setLineWidth(0.7);
+    doc.line(
+      data.cell.x,
+      data.cell.y + data.cell.height,
+      data.cell.x + data.cell.width,
+      data.cell.y + data.cell.height
+    );
+  } else if (data.section === 'body' && showBodySeparator) {
+    doc.setDrawColor(232, 236, 242);
+    doc.setLineWidth(0.1);
+    doc.line(
+      data.cell.x,
+      data.cell.y + data.cell.height,
+      data.cell.x + data.cell.width,
+      data.cell.y + data.cell.height
+    );
+  } else if (data.section === 'foot') {
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.45);
+    doc.line(data.cell.x, data.cell.y, data.cell.x + data.cell.width, data.cell.y);
+    doc.setLineWidth(0.75);
+    doc.line(
+      data.cell.x,
+      data.cell.y + data.cell.height,
+      data.cell.x + data.cell.width,
+      data.cell.y + data.cell.height
+    );
+  }
+}
+
 export async function exportChartOfAccountsListingPdf(
   accounts: ChartOfAccount[],
   institution: any,
-  filterSummary: string
+  filterSummary: string,
+  mode: ChartOfAccountsPrintMode = 'detalhada'
 ): Promise<Blob> {
   const doc = new jsPDF('p', 'mm', 'a4');
-  const margin = 12;
+  const margin = 14;
   const logoData = await preloadReportLogoDataUrl(institution?.logo_url).catch(() => undefined);
-  const startY = drawStandardReportHeader(
-    doc,
-    institution,
-    'LISTAGEM DO PLANO DE CONTAS',
-    filterSummary || `Total listado: ${accounts.length} conta(s)`,
-    margin,
-    logoData
-  );
+  const isSimplified = mode === 'simplificada';
 
-  const isSynthFlags = accounts.map(acc => acc.account_type === 'S');
-  const body: string[][] = accounts.map(acc => {
-    const indent = acc.level > 1 ? '  '.repeat(Math.min(4, acc.level - 1)) : '';
-    return [
-      acc.code || '—',
+  const accountsWithReduced = isSimplified
+    ? accounts
+        .filter(acc => acc.reduced_code !== null && acc.reduced_code !== undefined)
+        .sort((a, b) => Number(a.reduced_code) - Number(b.reduced_code))
+    : accounts;
+
+  const sourceAccounts =
+    isSimplified && accountsWithReduced.length > 0 ? accountsWithReduced : accounts;
+
+  const docTitle = isSimplified
+    ? 'LISTAGEM SIMPLIFICADA DO PLANO DE CONTAS'
+    : 'LISTAGEM DO PLANO DE CONTAS';
+  const metaLine = isSimplified
+    ? `${filterSummary || 'Listagem simplificada'} · Código Reduzido e Descrição (${sourceAccounts.length} conta(s))`
+    : filterSummary || `Total listado: ${sourceAccounts.length} conta(s)`;
+
+  const startY = 56;
+
+  if (isSimplified) {
+    const body: string[][] = sourceAccounts.map(acc => [
       acc.reduced_code !== null && acc.reduced_code !== undefined ? String(acc.reduced_code) : '—',
-      `${indent}${acc.name || ''}`,
-      String(acc.level || ''),
-      acc.account_type || 'A',
-      acc.nature || '—',
-      acc.dre_group || '—',
-      acc.is_school_default ? 'Sim' : '—'
-    ];
-  });
+      String(acc.name || '')
+    ]);
 
-  autoTable(doc, {
-    startY,
-    margin: { left: margin, right: margin, bottom: 24 },
-    head: [['Código', 'Reduz.', 'Descrição da Conta', 'Nív.', 'Tipo', 'Natureza', 'DRE', 'Escolar']],
-    body,
-    didParseCell: data => {
-      if (data.section === 'body' && isSynthFlags[data.row.index]) {
-        data.cell.styles.fontStyle = 'bold';
-        data.cell.styles.fillColor = [241, 245, 249];
+    autoTable(doc, {
+      startY,
+      margin: { top: startY, left: margin, right: margin, bottom: 26 },
+      head: [['Cód. Reduzido', 'Descrição da Conta']],
+      body: body.length > 0 ? body : [['—', 'Nenhuma conta encontrada para os filtros selecionados.']],
+      theme: 'plain',
+      styles: {
+        fontSize: 7.8,
+        cellPadding: { top: 1.5, right: 1.6, bottom: 1.5, left: 1.6 },
+        textColor: [15, 23, 42],
+        lineWidth: 0
+      },
+      headStyles: {
+        fillColor: [255, 255, 255],
+        textColor: [15, 23, 42],
+        fontStyle: 'bolditalic',
+        fontSize: 8.2,
+        cellPadding: { top: 1.3, right: 1.6, bottom: 1.7, left: 1.6 }
+      },
+      columnStyles: {
+        0: { cellWidth: 28, halign: 'center', fontStyle: 'bold' },
+        1: { cellWidth: 'auto' }
+      },
+      didDrawPage: () => {
+        drawStandardReportHeader(doc, institution, docTitle, metaLine, margin, logoData);
+      },
+      didDrawCell: data => {
+        applyCleanAccountingTableCellBorders(doc, data, true);
       }
-    },
-    styles: { fontSize: 7.2, cellPadding: 1.5, lineColor: [226, 232, 240], lineWidth: 0.12 },
-    headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: 'bold' },
-    columnStyles: {
-      0: { cellWidth: 28 },
-      1: { cellWidth: 14, halign: 'center' },
-      2: { cellWidth: 'auto' },
-      3: { cellWidth: 9, halign: 'center' },
-      4: { cellWidth: 10, halign: 'center' },
-      5: { cellWidth: 22 },
-      6: { cellWidth: 11, halign: 'center' },
-      7: { cellWidth: 14, halign: 'center' }
-    }
-  });
+    });
+  } else {
+    const isSynthFlags = sourceAccounts.map(acc => acc.account_type === 'S');
+    const body: string[][] = sourceAccounts.map(acc => {
+      const indent = acc.level > 1 ? '  '.repeat(Math.min(4, acc.level - 1)) : '';
+      return [
+        acc.code || '—',
+        acc.reduced_code !== null && acc.reduced_code !== undefined ? String(acc.reduced_code) : '—',
+        `${indent}${acc.name || ''}`,
+        String(acc.level || ''),
+        acc.account_type || 'A',
+        acc.nature || '—',
+        acc.dre_group || '—',
+        acc.is_school_default ? 'Sim' : '—'
+      ];
+    });
+
+    autoTable(doc, {
+      startY,
+      margin: { top: startY, left: margin, right: margin, bottom: 26 },
+      head: [['Código', 'Reduz.', 'Descrição da Conta', 'Nív.', 'Tipo', 'Natureza', 'DRE', 'Escolar']],
+      body: body.length > 0 ? body : [['—', '—', 'Nenhuma conta encontrada para os filtros selecionados.', '', '', '', '', '']],
+      theme: 'plain',
+      didParseCell: data => {
+        if (data.section === 'body' && isSynthFlags[data.row.index]) {
+          data.cell.styles.fontStyle = 'bold';
+          data.cell.styles.fillColor = [248, 250, 252];
+        }
+      },
+      styles: {
+        fontSize: 7.0,
+        cellPadding: { top: 1.3, right: 1.1, bottom: 1.3, left: 1.1 },
+        textColor: [15, 23, 42],
+        lineWidth: 0
+      },
+      headStyles: {
+        fillColor: [255, 255, 255],
+        textColor: [15, 23, 42],
+        fontStyle: 'bolditalic',
+        fontSize: 7.4,
+        cellPadding: { top: 1.2, right: 1.1, bottom: 1.6, left: 1.1 }
+      },
+      columnStyles: {
+        0: { cellWidth: 27 },
+        1: { cellWidth: 13, halign: 'center' },
+        2: { cellWidth: 'auto' },
+        3: { cellWidth: 9, halign: 'center' },
+        4: { cellWidth: 9, halign: 'center' },
+        5: { cellWidth: 21 },
+        6: { cellWidth: 10, halign: 'center' },
+        7: { cellWidth: 13, halign: 'center' }
+      },
+      didDrawPage: () => {
+        drawStandardReportHeader(doc, institution, docTitle, metaLine, margin, logoData);
+      },
+      didDrawCell: data => {
+        applyCleanAccountingTableCellBorders(doc, data, true);
+      }
+    });
+  }
 
   drawStandardReportFooter(doc, institution, margin);
   return doc.output('blob');
@@ -4086,16 +4197,11 @@ export async function exportFinancialAccountsListingPdf(
   unitLabel: string
 ): Promise<Blob> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const margin = 12;
+  const margin = 14;
   const logoData = await preloadReportLogoDataUrl(institution?.logo_url).catch(() => undefined);
-  const startY = drawStandardReportHeader(
-    doc,
-    institution,
-    'LISTAGEM DE CAIXAS E CONTAS BANCÁRIAS',
-    `Unidade: ${unitLabel} · Total listado: ${accounts.length} conta(s)`,
-    margin,
-    logoData
-  );
+  const docTitle = 'LISTAGEM DE CAIXAS E CONTAS BANCÁRIAS';
+  const metaLine = `Unidade: ${unitLabel} · Total listado: ${accounts.length} conta(s)`;
+  const startY = 56;
 
   let totalCurrent = 0;
   const body = accounts.map(acc => {
@@ -4119,38 +4225,59 @@ export async function exportFinancialAccountsListingPdf(
       bankDetails,
       unitName,
       acc.chart_account_reduced_code ? String(acc.chart_account_reduced_code) : '—',
-      formatCurrency(acc.initial_balance || 0),
-      formatCurrency(currentBal),
+      formatLedgerNumber(acc.initial_balance || 0),
+      formatLedgerNumber(currentBal),
       acc.active === false ? 'Inativa' : 'Ativa'
     ];
   });
 
   autoTable(doc, {
     startY,
-    margin: { left: margin, right: margin, bottom: 24 },
+    margin: { top: startY, left: margin, right: margin, bottom: 26 },
     head: [['Orig.', 'Cód.', 'Nome da Conta', 'Categoria', 'Dados Bancários', 'Unidade / Polo', 'Reduz.', 'Saldo Inicial', 'Saldo Atual', 'Status']],
-    body,
+    body: body.length > 0 ? body : [['—', '—', 'Nenhuma conta financeira encontrada.', '', '', '', '', '0,00', '0,00', '']],
     foot: [[
       '', '', '', '', '', '',
-      { content: 'TOTAL ATIVO:', styles: { halign: 'right', fontStyle: 'bold' } },
-      '',
-      { content: formatCurrency(roundMoney(totalCurrent)), styles: { halign: 'right', fontStyle: 'bold' } },
+      { content: 'TOTAL ATIVO:', colSpan: 2, styles: { halign: 'right', fontStyle: 'bold' } },
+      { content: formatLedgerNumber(roundMoney(totalCurrent)), styles: { halign: 'right', fontStyle: 'bold' } },
       ''
     ]],
-    styles: { fontSize: 7.5, cellPadding: 1.8, lineColor: [226, 232, 240], lineWidth: 0.12 },
-    headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: 'bold' },
-    footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42] },
+    theme: 'plain',
+    styles: {
+      fontSize: 7.4,
+      cellPadding: { top: 1.5, right: 1.3, bottom: 1.5, left: 1.3 },
+      textColor: [15, 23, 42],
+      lineWidth: 0
+    },
+    headStyles: {
+      fillColor: [255, 255, 255],
+      textColor: [15, 23, 42],
+      fontStyle: 'bolditalic',
+      fontSize: 7.6,
+      cellPadding: { top: 1.2, right: 1.3, bottom: 1.6, left: 1.3 }
+    },
+    footStyles: {
+      fillColor: [255, 255, 255],
+      textColor: [15, 23, 42],
+      fontSize: 8
+    },
     columnStyles: {
       0: { cellWidth: 13, halign: 'center' },
       1: { cellWidth: 14, halign: 'center' },
       2: { cellWidth: 46 },
-      3: { cellWidth: 36 },
+      3: { cellWidth: 35 },
       4: { cellWidth: 'auto' },
       5: { cellWidth: 32 },
       6: { cellWidth: 14, halign: 'center' },
       7: { cellWidth: 25, halign: 'right' },
       8: { cellWidth: 25, halign: 'right' },
       9: { cellWidth: 16, halign: 'center' }
+    },
+    didDrawPage: () => {
+      drawStandardReportHeader(doc, institution, docTitle, metaLine, margin, logoData);
+    },
+    didDrawCell: data => {
+      applyCleanAccountingTableCellBorders(doc, data, true);
     }
   });
 
@@ -4163,16 +4290,11 @@ export async function exportStandardEntriesListingPdf(
   institution: any
 ): Promise<Blob> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  const margin = 12;
+  const margin = 14;
   const logoData = await preloadReportLogoDataUrl(institution?.logo_url).catch(() => undefined);
-  const startY = drawStandardReportHeader(
-    doc,
-    institution,
-    'LISTAGEM DE HISTÓRICOS E LANÇAMENTOS PADRÃO',
-    `Total listado: ${entries.length} modelo(s) cadastrado(s)`,
-    margin,
-    logoData
-  );
+  const docTitle = 'LISTAGEM DE HISTÓRICOS E LANÇAMENTOS PADRÃO';
+  const metaLine = `Total listado: ${entries.length} modelo(s) cadastrado(s)`;
+  const startY = 56;
 
   const body = entries.map(entry => [
     entry.code || '—',
@@ -4189,11 +4311,23 @@ export async function exportStandardEntriesListingPdf(
 
   autoTable(doc, {
     startY,
-    margin: { left: margin, right: margin, bottom: 24 },
+    margin: { top: startY, left: margin, right: margin, bottom: 26 },
     head: [['Cód.', 'Nome do Atalho', 'Histórico Padrão Aplicado', 'Operação', 'Origem', 'Reduz.', 'Doc.', 'Status']],
-    body,
-    styles: { fontSize: 7.5, cellPadding: 1.8, lineColor: [226, 232, 240], lineWidth: 0.12 },
-    headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: 'bold' },
+    body: body.length > 0 ? body : [['—', 'Nenhum histórico padrão cadastrado.', '', '', '', '', '', '']],
+    theme: 'plain',
+    styles: {
+      fontSize: 7.4,
+      cellPadding: { top: 1.5, right: 1.3, bottom: 1.5, left: 1.3 },
+      textColor: [15, 23, 42],
+      lineWidth: 0
+    },
+    headStyles: {
+      fillColor: [255, 255, 255],
+      textColor: [15, 23, 42],
+      fontStyle: 'bolditalic',
+      fontSize: 7.6,
+      cellPadding: { top: 1.2, right: 1.3, bottom: 1.6, left: 1.3 }
+    },
     columnStyles: {
       0: { cellWidth: 16, halign: 'center' },
       1: { cellWidth: 68 },
@@ -4203,6 +4337,12 @@ export async function exportStandardEntriesListingPdf(
       5: { cellWidth: 16, halign: 'center' },
       6: { cellWidth: 18, halign: 'center' },
       7: { cellWidth: 16, halign: 'center' }
+    },
+    didDrawPage: () => {
+      drawStandardReportHeader(doc, institution, docTitle, metaLine, margin, logoData);
+    },
+    didDrawCell: data => {
+      applyCleanAccountingTableCellBorders(doc, data, true);
     }
   });
 

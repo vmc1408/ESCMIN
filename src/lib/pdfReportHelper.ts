@@ -218,9 +218,9 @@ export function drawStandardReportHeader(
   doc.setFontSize(11.5);
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.text(docTitle, pageWidth / 2, 43.5, { align: 'center', charSpace: 0.7 });
+  doc.text(docTitle, pageWidth / 2, 43.5, { align: 'center' });
 
-  const titleWidth = Math.min(pageWidth - margin * 2 - 20, doc.getTextWidth(docTitle) + (docTitle.length * 0.7));
+  const titleWidth = Math.min(pageWidth - margin * 2 - 20, doc.getTextWidth(docTitle));
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.8);
   doc.line(pageWidth / 2 - (titleWidth / 2) - 6, 46, pageWidth / 2 + (titleWidth / 2) + 6, 46);

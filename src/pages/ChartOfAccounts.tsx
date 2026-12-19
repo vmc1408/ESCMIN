@@ -44,6 +44,7 @@ import {
   TreasuryOrigin
 } from '../types';
 import {
+  ChartOfAccountsPrintMode,
   checkTreasuryTablesReady,
   clampHistoryText,
   computeAccountBalance,
@@ -136,6 +137,7 @@ export function ChartOfAccounts() {
   const [coaTypeFilter, setCoaTypeFilter] = useState<string>('all');
   const [coaSchoolOnly, setCoaSchoolOnly] = useState(false);
   const [coaShowInactive, setCoaShowInactive] = useState(false);
+  const [coaPrintMode, setCoaPrintMode] = useState<ChartOfAccountsPrintMode>('detalhada');
 
   // Modal Plano de Contas
   const [editingCoa, setEditingCoa] = useState<ChartOfAccount | null>(null);
@@ -808,8 +810,16 @@ export function ChartOfAccounts() {
         const summary = filtersUsed.length
           ? `${filtersUsed.join(' · ')} (${filteredChartAccounts.length} conta(s))`
           : `Listagem completa (${filteredChartAccounts.length} conta(s))`;
-        blob = await exportChartOfAccountsListingPdf(filteredChartAccounts, institution, summary);
-        filename = 'listagem_plano_de_contas.pdf';
+        blob = await exportChartOfAccountsListingPdf(
+          filteredChartAccounts,
+          institution,
+          summary,
+          coaPrintMode
+        );
+        filename =
+          coaPrintMode === 'simplificada'
+            ? 'listagem_plano_de_contas_simplificada.pdf'
+            : 'listagem_plano_de_contas.pdf';
       } else if (activeTab === 'contas') {
         blob = await exportFinancialAccountsListingPdf(
           scopedFinAccounts,
@@ -893,7 +903,9 @@ export function ChartOfAccounts() {
         </p>
         <h2 className="text-lg font-black text-slate-900">
           {activeTab === 'plano'
-            ? `Plano de Contas (${filteredChartAccounts.length} conta(s))`
+            ? coaPrintMode === 'simplificada'
+              ? `Plano de Contas — Simplificado (${filteredChartAccounts.filter(a => a.reduced_code !== null && a.reduced_code !== undefined).length} conta(s))`
+              : `Plano de Contas — Detalhado (${filteredChartAccounts.length} conta(s))`
             : activeTab === 'contas'
             ? `Caixas & Contas Bancárias (${scopedFinAccounts.length} conta(s))`
             : `Históricos & Lançamentos Padrão (${sortedStandardEntries.length} modelo(s))`}
@@ -1105,6 +1117,19 @@ export function ChartOfAccounts() {
                 />
                 <span>Mostrar Inativas</span>
               </label>
+
+              <div className="flex items-center gap-1.5 text-xs">
+                <Printer size={13} className="text-slate-500" />
+                <select
+                  value={coaPrintMode}
+                  onChange={e => setCoaPrintMode(e.target.value as ChartOfAccountsPrintMode)}
+                  title="Selecione o formato de impressão e exportação PDF do Plano de Contas"
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg"
+                >
+                  <option value="detalhada">Impressão: Detalhada</option>
+                  <option value="simplificada">Impressão: Simplificada (Reduz. + Descrição)</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -1132,19 +1157,30 @@ export function ChartOfAccounts() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 z-10 text-[10px] uppercase tracking-wider text-slate-600 font-bold">
                   <tr>
-                    <th className="py-2.5 px-3 w-36">Código</th>
+                    <th className={cn('py-2.5 px-3 w-36', coaPrintMode === 'simplificada' && 'print:hidden')}>
+                      Código
+                    </th>
                     <th className="py-2.5 px-2 w-20 text-center">Reduz.</th>
                     <th className="py-2.5 px-3">Descrição da Conta Contábil</th>
-                    <th className="py-2.5 px-2 w-14 text-center">Nível</th>
-                    <th className="py-2.5 px-2 w-14 text-center">Tipo</th>
-                    <th className="py-2.5 px-3 w-28">Natureza</th>
-                    <th className="py-2.5 px-2 w-16 text-center">DRE</th>
+                    <th className={cn('py-2.5 px-2 w-14 text-center', coaPrintMode === 'simplificada' && 'print:hidden')}>
+                      Nível
+                    </th>
+                    <th className={cn('py-2.5 px-2 w-14 text-center', coaPrintMode === 'simplificada' && 'print:hidden')}>
+                      Tipo
+                    </th>
+                    <th className={cn('py-2.5 px-3 w-28', coaPrintMode === 'simplificada' && 'print:hidden')}>
+                      Natureza
+                    </th>
+                    <th className={cn('py-2.5 px-2 w-16 text-center', coaPrintMode === 'simplificada' && 'print:hidden')}>
+                      DRE
+                    </th>
                     <th className="py-2.5 px-3 w-24 text-right print:hidden">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredChartAccounts.map(acc => {
                     const isSynth = acc.account_type === 'S';
+                    const hasReduced = acc.reduced_code !== null && acc.reduced_code !== undefined;
                     const indent = Math.max(0, (Number(acc.level || 1) - 1) * 14);
                     return (
                       <tr
@@ -1152,14 +1188,20 @@ export function ChartOfAccounts() {
                         className={cn(
                           'hover:bg-blue-50/40 transition-colors',
                           isSynth && 'bg-slate-50/80 font-bold text-slate-900',
-                          acc.active === false && 'opacity-50'
+                          acc.active === false && 'opacity-50',
+                          coaPrintMode === 'simplificada' && !hasReduced && 'print:hidden'
                         )}
                       >
-                        <td className="py-2 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+                        <td
+                          className={cn(
+                            'py-2 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap',
+                            coaPrintMode === 'simplificada' && 'print:hidden'
+                          )}
+                        >
                           {acc.code}
                         </td>
                         <td className="py-2 px-2 text-center font-mono font-bold tabular-nums">
-                          {acc.reduced_code !== null && acc.reduced_code !== undefined ? (
+                          {hasReduced ? (
                             <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800 text-[11px]">
                               {acc.reduced_code}
                             </span>
@@ -1168,19 +1210,39 @@ export function ChartOfAccounts() {
                           )}
                         </td>
                         <td className="py-2 px-3">
-                          <div className="flex items-center gap-2" style={{ paddingLeft: `${indent}px` }}>
+                          <div
+                            className={cn('flex items-center gap-2', coaPrintMode === 'simplificada' && 'print:pl-0!')}
+                            style={{ paddingLeft: `${indent}px` }}
+                          >
                             <span className={cn(isSynth ? 'font-bold text-slate-900' : 'text-slate-800')}>
                               {acc.name}
                             </span>
                             {acc.is_school_default && (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
+                              <span
+                                className={cn(
+                                  'px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap',
+                                  coaPrintMode === 'simplificada' && 'print:hidden'
+                                )}
+                              >
                                 Escola
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="py-2 px-2 text-center tabular-nums text-slate-500">{acc.level}</td>
-                        <td className="py-2 px-2 text-center">
+                        <td
+                          className={cn(
+                            'py-2 px-2 text-center tabular-nums text-slate-500',
+                            coaPrintMode === 'simplificada' && 'print:hidden'
+                          )}
+                        >
+                          {acc.level}
+                        </td>
+                        <td
+                          className={cn(
+                            'py-2 px-2 text-center',
+                            coaPrintMode === 'simplificada' && 'print:hidden'
+                          )}
+                        >
                           <span
                             className={cn(
                               'px-1.5 py-0.5 rounded text-[10px] font-bold border',
@@ -1192,12 +1254,19 @@ export function ChartOfAccounts() {
                             {acc.account_type}
                           </span>
                         </td>
-                        <td className="py-2 px-3">
+                        <td className={cn('py-2 px-3', coaPrintMode === 'simplificada' && 'print:hidden')}>
                           <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', natureBadgeColor(acc.nature))}>
                             {acc.nature}
                           </span>
                         </td>
-                        <td className="py-2 px-2 text-center font-mono text-slate-500">{acc.dre_group || '—'}</td>
+                        <td
+                          className={cn(
+                            'py-2 px-2 text-center font-mono text-slate-500',
+                            coaPrintMode === 'simplificada' && 'print:hidden'
+                          )}
+                        >
+                          {acc.dre_group || '—'}
+                        </td>
                         <td className="py-2 px-3 text-right print:hidden">
                           <div className="inline-flex items-center gap-1">
                             <button

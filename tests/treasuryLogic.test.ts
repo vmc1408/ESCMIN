@@ -962,12 +962,15 @@ test('Accounting listing PDF exporters produce valid PDF blobs for Plano de Cont
     }
   ];
 
-  const pdfCoa = await exportChartOfAccountsListingPdf(sampleCoa, { name: 'Escola Teste' }, 'Listagem completa');
+  const pdfCoa = await exportChartOfAccountsListingPdf(sampleCoa, { name: 'Escola Teste' }, 'Listagem completa', 'detalhada');
+  const pdfCoaSimple = await exportChartOfAccountsListingPdf(sampleCoa, { name: 'Escola Teste' }, 'Listagem simplificada', 'simplificada');
   const pdfFin = await exportFinancialAccountsListingPdf(sampleAcc, [], [{ id: 'matriz', code: '01', name: 'Matriz', is_main: true, active: true }], { name: 'Escola Teste' }, 'Matriz');
   const pdfStd = await exportStandardEntriesListingPdf(sampleStd, { name: 'Escola Teste' });
 
   assert.equal(pdfCoa.type, 'application/pdf');
   assert.ok(pdfCoa.size > 500);
+  assert.equal(pdfCoaSimple.type, 'application/pdf');
+  assert.ok(pdfCoaSimple.size > 500);
   assert.equal(pdfFin.type, 'application/pdf');
   assert.ok(pdfFin.size > 500);
   assert.equal(pdfStd.type, 'application/pdf');
