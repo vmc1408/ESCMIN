@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Building2,
   CheckCircle2,
   Database,
   DollarSign,
   Download,
   Edit2,
+  FileDown,
+  FileText,
   Filter,
   FolderCog,
   Landmark,
@@ -144,6 +147,16 @@ export function ChartOfAccounts() {
   const [coaSchoolOnly, setCoaSchoolOnly] = useState(false);
   const [coaShowInactive, setCoaShowInactive] = useState(false);
   const [coaPrintMode, setCoaPrintMode] = useState<ChartOfAccountsPrintMode>('detalhada');
+
+  // Filtros de Caixas e Bancos
+  const [finSearch, setFinSearch] = useState('');
+  const [finOriginFilter, setFinOriginFilter] = useState<'all' | 'CAX' | 'BNC'>('all');
+  const [finShowInactive, setFinShowInactive] = useState(true);
+
+  // Filtros de Históricos Padrão
+  const [stdSearch, setStdSearch] = useState('');
+  const [stdDirectionFilter, setStdDirectionFilter] = useState<'all' | 'entrada' | 'saida' | 'ambos'>('all');
+  const [stdShowInactive, setStdShowInactive] = useState(true);
 
   // Modal Plano de Contas
   const [editingCoa, setEditingCoa] = useState<ChartOfAccount | null>(null);
@@ -359,6 +372,29 @@ export function ChartOfAccounts() {
       .sort((a, b) => String(a.code || '').localeCompare(String(b.code || ''), 'pt-BR', { numeric: true }));
   }, [financialAccounts, selectedUnitId, units]);
 
+  const filteredFinAccounts = useMemo(() => {
+    const q = finSearch.trim().toLowerCase();
+    return scopedFinAccounts.filter(acc => {
+      if (!finShowInactive && acc.active === false) return false;
+      if (finOriginFilter !== 'all' && acc.origin !== finOriginFilter) return false;
+      if (q) {
+        const hay = [
+          acc.code,
+          acc.name,
+          acc.bank_name,
+          acc.agency,
+          acc.account_number,
+          acc.chart_account_reduced_code
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [scopedFinAccounts, finSearch, finOriginFilter, finShowInactive]);
+
   const nonStandardFinAccounts = useMemo(
     () => findNonStandardFinancialAccounts(financialAccounts, units),
     [financialAccounts, units]
@@ -376,6 +412,28 @@ export function ChartOfAccounts() {
       String(a.code || '').localeCompare(String(b.code || ''), 'pt-BR', { numeric: true })
     );
   }, [standardEntries]);
+
+  const filteredStandardEntries = useMemo(() => {
+    const q = stdSearch.trim().toLowerCase();
+    return sortedStandardEntries.filter(entry => {
+      if (!stdShowInactive && entry.active === false) return false;
+      if (stdDirectionFilter !== 'all' && entry.direction !== stdDirectionFilter) return false;
+      if (q) {
+        const hay = [
+          entry.code,
+          entry.name,
+          entry.history_template,
+          entry.chart_reduced_code,
+          entry.default_doc_type
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [sortedStandardEntries, stdSearch, stdDirectionFilter, stdShowInactive]);
 
   // CRUD Plano de Contas
   const openNewCoaModal = () => {
@@ -837,7 +895,7 @@ export function ChartOfAccounts() {
             : 'listagem_plano_de_contas.pdf';
       } else if (activeTab === 'contas') {
         blob = await exportFinancialAccountsListingPdf(
-          scopedFinAccounts,
+          filteredFinAccounts,
           scopedTransactions,
           units,
           institution,
@@ -845,7 +903,7 @@ export function ChartOfAccounts() {
         );
         filename = 'listagem_caixas_e_bancos.pdf';
       } else {
-        blob = await exportStandardEntriesListingPdf(sortedStandardEntries, institution);
+        blob = await exportStandardEntriesListingPdf(filteredStandardEntries, institution);
         filename = 'listagem_historicos_padrao.pdf';
       }
 
@@ -869,48 +927,30 @@ export function ChartOfAccounts() {
         <PageHeader
           icon={FolderCog}
           title="Cadastro"
-          description="Central de cadastros financeiros: Plano de Contas, Caixas e Bancos, Históricos Padrão e Parâmetros"
+          description="Plano de Contas, Caixas e Bancos, Históricos Padrão e Mensalidades & Pix"
           badge="Financeiro"
         >
           {activeTab !== 'parametros' && (
-            <>
-              <button
-                type="button"
-                onClick={loadData}
-                disabled={isLoading}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-              >
-                <RefreshCw size={14} className={cn(isLoading && 'animate-spin')} />
-                <span>Atualizar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-                title="Imprimir listagem exibida na tela"
-              >
-                <Printer size={14} className="text-slate-600" />
-                <span>Imprimir Tela</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportActiveListingPdf}
-                disabled={isExportingPdf || isLoading}
-                className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.printPrimary)}
-                title="Gerar PDF A4 oficial da listagem selecionada"
-              >
-                <Download size={14} />
-                <span>{isExportingPdf ? 'Gerando PDF...' : 'Imprimir PDF A4'}</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={isLoading}
+              className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+              title="Recarregar os registros financeiros do banco de dados"
+            >
+              <RefreshCw size={14} className={cn(isLoading && 'animate-spin')} />
+              <span>Atualizar</span>
+            </button>
           )}
           <button
             type="button"
             onClick={() => navigate('/treasury')}
-            className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.new)}
+            className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+            title="Abrir a tela de movimentação de Caixa e Bancos"
           >
-            <Wallet size={14} />
-            <span>Ir para Caixa e Bancos</span>
+            <Wallet size={14} className="text-emerald-600" />
+            <span>Caixa e Bancos</span>
+            <ArrowRight size={13} className="text-slate-400" />
           </button>
         </PageHeader>
       </div>
@@ -955,13 +995,13 @@ export function ChartOfAccounts() {
                 ? `Plano de Contas (Cód. Reduzido e Descrição) · ${printCoaRows.length} conta(s)`
                 : `${filtersUsed.length ? filtersUsed.join(' · ') : 'Listagem completa'} (${printCoaRows.length} conta(s))`
               : activeTab === 'contas'
-              ? `Unidade: ${activeUnitLabel} · Total listado: ${scopedFinAccounts.length} conta(s)`
-              : `Total listado: ${sortedStandardEntries.length} modelo(s) cadastrado(s)`;
+              ? `Unidade: ${activeUnitLabel} · Total listado: ${filteredFinAccounts.length} conta(s)`
+              : `Total listado: ${filteredStandardEntries.length} modelo(s) cadastrado(s)`;
 
           const colSpan =
             activeTab === 'plano' ? (isSimplified ? 2 : 8) : activeTab === 'contas' ? 8 : 7;
 
-          const totalCurrentBalance = scopedFinAccounts.reduce(
+          const totalCurrentBalance = filteredFinAccounts.reduce(
             (sum, acc) =>
               acc.active !== false ? sum + computeAccountBalance(acc, scopedTransactions) : sum,
             0
@@ -1083,7 +1123,7 @@ export function ChartOfAccounts() {
                   ))}
 
                 {activeTab === 'contas' &&
-                  (scopedFinAccounts.length === 0 ? (
+                  (filteredFinAccounts.length === 0 ? (
                     <tr className="border-b border-slate-200">
                       <td colSpan={8} className="py-4 text-center text-[8pt] text-slate-500">
                         Nenhuma conta financeira encontrada.
@@ -1091,7 +1131,7 @@ export function ChartOfAccounts() {
                     </tr>
                   ) : (
                     <>
-                      {scopedFinAccounts.map(acc => {
+                      {filteredFinAccounts.map(acc => {
                         const bal = computeAccountBalance(acc, scopedTransactions);
                         const unitName =
                           units.find(u => u.id === acc.unit_id)?.name || acc.unit_id || 'Matriz';
@@ -1134,14 +1174,14 @@ export function ChartOfAccounts() {
                   ))}
 
                 {activeTab === 'padroes' &&
-                  (sortedStandardEntries.length === 0 ? (
+                  (filteredStandardEntries.length === 0 ? (
                     <tr className="border-b border-slate-200">
                       <td colSpan={7} className="py-4 text-center text-[8pt] text-slate-500">
                         Nenhum histórico padrão cadastrado.
                       </td>
                     </tr>
                   ) : (
-                    sortedStandardEntries.map(entry => (
+                    filteredStandardEntries.map(entry => (
                       <tr
                         key={entry.id}
                         className="border-b border-slate-200 text-[7pt] leading-snug break-inside-avoid"
@@ -1202,144 +1242,189 @@ export function ChartOfAccounts() {
         />
       </div>
 
-      {/* Abas Principais */}
-      <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab('plano')}
-            className={cn(
-              'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
-              activeTab === 'plano'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
-            )}
-          >
-            <Layers size={14} />
-            <span>Plano de Contas ({chartAccounts.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('contas')}
-            className={cn(
-              'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
-              activeTab === 'contas'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
-            )}
-          >
-            <Landmark size={14} />
-            <span>Caixas & Contas Bancárias ({scopedFinAccounts.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('padroes')}
-            className={cn(
-              'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
-              activeTab === 'padroes'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
-            )}
-          >
-            <Tag size={14} />
-            <span>Históricos & Lançamentos Padrão ({standardEntries.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('parametros')}
-            className={cn(
-              'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
-              activeTab === 'parametros'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:bg-slate-100'
-            )}
-          >
-            <DollarSign size={14} />
-            <span>Mensalidades & Pix</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {activeTab === 'plano' && (
-            <>
-              <button
-                type="button"
-                onClick={handleSeedDiocesanChart}
-                disabled={isSeeding}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-                title="Importa e atualiza todas as contas padrão com nomenclatura escolar"
-              >
-                <Download size={14} className="text-blue-600" />
-                <span>{isSeeding ? 'Importando...' : 'Importar / Atualizar Plano Escolar'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={openNewCoaModal}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.new)}
-              >
-                <Plus size={14} />
-                <span>Nova Conta Contábil</span>
-              </button>
-            </>
+      {/* Abas Principais (largura total, sem botões competindo) */}
+      <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex flex-wrap items-center gap-1.5 print:hidden">
+        <button
+          type="button"
+          onClick={() => setActiveTab('plano')}
+          className={cn(
+            'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
+            activeTab === 'plano'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
           )}
-          {activeTab === 'contas' && (
-            <>
-              <button
-                type="button"
-                onClick={handleReconcileAllAccounts}
-                disabled={isSeeding}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-                title="Corrige contas incompatíveis ou duplicadas entre unidades e vinculações"
-              >
-                <Sparkles size={14} className="text-amber-600" />
-                <span>Corrigir Vínculos Padrão</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewFinAccModal('CAX')}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-              >
-                <Wallet size={14} className="text-emerald-600" />
-                <span>Novo Caixa</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewFinAccModal('BNC')}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.new)}
-              >
-                <Landmark size={14} />
-                <span>Novo Banco</span>
-              </button>
-            </>
+        >
+          <Layers size={14} />
+          <span>Plano de Contas ({chartAccounts.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('contas')}
+          className={cn(
+            'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
+            activeTab === 'contas'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
           )}
-          {activeTab === 'padroes' && (
-            <>
-              <button
-                type="button"
-                onClick={handleSeedTreasurySetup}
-                disabled={isSeeding}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-              >
-                <Sparkles size={14} className="text-amber-600" />
-                <span>Importar Padrões Escolares</span>
-              </button>
-              <button
-                type="button"
-                onClick={openNewStdModal}
-                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.new)}
-              >
-                <Plus size={14} />
-                <span>Novo Lançamento Padrão</span>
-              </button>
-            </>
+        >
+          <Landmark size={14} />
+          <span>Caixas e Bancos ({scopedFinAccounts.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('padroes')}
+          className={cn(
+            'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
+            activeTab === 'padroes'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
           )}
-        </div>
+        >
+          <Tag size={14} />
+          <span>Históricos Padrão ({standardEntries.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('parametros')}
+          className={cn(
+            'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
+            activeTab === 'parametros'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          )}
+        >
+          <DollarSign size={14} />
+          <span>Mensalidades & Pix</span>
+        </button>
       </div>
 
-      {/* ABA 1: PLANO DE CONTAS DIOCESANO */}
+      {/* Barra de Comandos Contextual da Aba Ativa (Cadastro à esquerda • Impressão/PDF à direita) */}
+      {activeTab !== 'parametros' && (
+        <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab === 'plano' && (
+              <>
+                <button
+                  type="button"
+                  onClick={openNewCoaModal}
+                  className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.new)}
+                  title="Cadastrar nova conta contábil analítica ou sintética"
+                >
+                  <Plus size={14} />
+                  <span>Nova Conta</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSeedDiocesanChart}
+                  disabled={isSeeding}
+                  className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+                  title="Importar ou atualizar a estrutura padrão escolar do Plano de Contas"
+                >
+                  <Download size={14} className="text-blue-600" />
+                  <span>{isSeeding ? 'Importando...' : 'Importar Padrão Escolar'}</span>
+                </button>
+              </>
+            )}
+            {activeTab === 'contas' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openNewFinAccModal('CAX')}
+                  className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.new)}
+                  title="Cadastrar nova conta de caixa físico (CAX)"
+                >
+                  <Plus size={14} />
+                  <span>Novo Caixa</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNewFinAccModal('BNC')}
+                  className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.new)}
+                  title="Cadastrar nova conta bancária, poupança, aplicação ou digital (BNC)"
+                >
+                  <Plus size={14} />
+                  <span>Novo Banco</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReconcileAllAccounts}
+                  disabled={isSeeding}
+                  className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+                  title="Conferir e corrigir contas inconsistentes ou duplicadas entre unidades"
+                >
+                  <Sparkles size={14} className="text-amber-600" />
+                  <span>{isSeeding ? 'Verificando...' : 'Verificar Vínculos'}</span>
+                </button>
+              </>
+            )}
+            {activeTab === 'padroes' && (
+              <>
+                <button
+                  type="button"
+                  onClick={openNewStdModal}
+                  className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.new)}
+                  title="Cadastrar novo modelo de histórico e lançamento padrão"
+                >
+                  <Plus size={14} />
+                  <span>Novo Histórico</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSeedTreasurySetup}
+                  disabled={isSeeding}
+                  className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+                  title="Importar modelos padrão escolares de históricos e lançamentos"
+                >
+                  <Sparkles size={14} className="text-amber-600" />
+                  <span>{isSeeding ? 'Importando...' : 'Importar Padrões'}</span>
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab === 'plano' && (
+              <div className="flex items-center gap-1.5 text-xs">
+                <FileText size={13} className="text-slate-500" />
+                <select
+                  value={coaPrintMode}
+                  onChange={e => setCoaPrintMode(e.target.value as ChartOfAccountsPrintMode)}
+                  title="Selecione o modelo usado ao imprimir ou exportar o PDF do Plano de Contas"
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-300 rounded-lg text-slate-700"
+                >
+                  <option value="detalhada">Modelo: Detalhada</option>
+                  <option value="simplificada">Modelo: Simplificada</option>
+                </select>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => window.print()}
+              disabled={isLoading}
+              className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+              title="Imprimir listagem oficial A4 diretamente pela impressora do navegador"
+            >
+              <Printer size={14} className="text-slate-700" />
+              <span>Imprimir</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportActiveListingPdf}
+              disabled={isExportingPdf || isLoading}
+              className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.printPrimary)}
+              title="Gerar e baixar arquivo PDF A4 oficial da listagem exibida"
+            >
+              <FileDown size={14} />
+              <span>{isExportingPdf ? 'Gerando PDF...' : 'Exportar PDF'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ABA 1: PLANO DE CONTAS */}
       {activeTab === 'plano' && (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden print:hidden">
-          <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 print:hidden">
             <div className="relative flex-1 min-w-[240px] max-w-md">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -1395,19 +1480,6 @@ export function ChartOfAccounts() {
                 />
                 <span>Mostrar Inativas</span>
               </label>
-
-              <div className="flex items-center gap-1.5 text-xs">
-                <Printer size={13} className="text-slate-500" />
-                <select
-                  value={coaPrintMode}
-                  onChange={e => setCoaPrintMode(e.target.value as ChartOfAccountsPrintMode)}
-                  title="Selecione o formato de impressão e exportação PDF do Plano de Contas"
-                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg"
-                >
-                  <option value="detalhada">Impressão: Detalhada</option>
-                  <option value="simplificada">Impressão: Simplificada (Reduz. + Descrição)</option>
-                </select>
-              </div>
             </div>
           </div>
 
@@ -1602,6 +1674,44 @@ export function ChartOfAccounts() {
             </div>
           )}
 
+          {/* Barra de busca e filtros de Caixas e Bancos */}
+          <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={finSearch}
+                onChange={e => setFinSearch(e.target.value)}
+                placeholder="Buscar por código, nome da conta, banco ou agência..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs">
+                <Filter size={13} className="text-slate-500" />
+                <select
+                  value={finOriginFilter}
+                  onChange={e => setFinOriginFilter(e.target.value as 'all' | 'CAX' | 'BNC')}
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg"
+                >
+                  <option value="all">Origem: Todas</option>
+                  <option value="CAX">Caixas (CAX)</option>
+                  <option value="BNC">Bancos (BNC)</option>
+                </select>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={finShowInactive}
+                  onChange={e => setFinShowInactive(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Mostrar Inativas</span>
+              </label>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {scopedFinAccounts.length === 0 ? (
               <div className="col-span-full bg-white rounded-xl border border-slate-200 p-10 text-center space-y-3">
@@ -1616,8 +1726,12 @@ export function ChartOfAccounts() {
                   <span>Criar Caixa e Banco Padrão (Caixa 1/2 • Banco 10/20)</span>
                 </button>
               </div>
+            ) : filteredFinAccounts.length === 0 ? (
+              <div className="col-span-full bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                Nenhuma conta encontrada para os filtros selecionados.
+              </div>
             ) : (
-            scopedFinAccounts.map(acc => {
+            filteredFinAccounts.map(acc => {
               const bal = computeAccountBalance(acc, scopedTransactions);
               const unitName = units.find(u => u.id === acc.unit_id)?.name || acc.unit_id || 'Matriz';
               return (
@@ -1720,6 +1834,46 @@ export function ChartOfAccounts() {
       {/* ABA 3: LANÇAMENTOS E HISTÓRICOS PADRÃO */}
       {activeTab === 'padroes' && (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden print:hidden">
+          <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={stdSearch}
+                onChange={e => setStdSearch(e.target.value)}
+                placeholder="Buscar por código, nome do atalho, histórico ou reduzido..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs">
+                <Filter size={13} className="text-slate-500" />
+                <select
+                  value={stdDirectionFilter}
+                  onChange={e =>
+                    setStdDirectionFilter(e.target.value as 'all' | 'entrada' | 'saida' | 'ambos')
+                  }
+                  className="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg"
+                >
+                  <option value="all">Operação: Todas</option>
+                  <option value="entrada">Entrada</option>
+                  <option value="saida">Saída</option>
+                  <option value="ambos">Ambos</option>
+                </select>
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={stdShowInactive}
+                  onChange={e => setStdShowInactive(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                <span>Mostrar Inativos</span>
+              </label>
+            </div>
+          </div>
+
           {sortedStandardEntries.length === 0 ? (
             <div className="p-10 text-center space-y-3">
               <Tag size={36} className="mx-auto text-slate-300" />
@@ -1732,6 +1886,10 @@ export function ChartOfAccounts() {
                 <Sparkles size={14} />
                 <span>Importar Modelos da Escola</span>
               </button>
+            </div>
+          ) : filteredStandardEntries.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              Nenhum histórico padrão encontrado para os filtros selecionados.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -1749,7 +1907,7 @@ export function ChartOfAccounts() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {sortedStandardEntries.map(entry => (
+                  {filteredStandardEntries.map(entry => (
                     <tr key={entry.id} className="hover:bg-slate-50">
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-700">{entry.code}</td>
                       <td className="py-2.5 px-3 font-bold text-slate-900">{entry.name}</td>
