@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   DollarSign,
   Save,
@@ -87,6 +87,11 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
   const [newFeeEffMonth, setNewFeeEffMonth] = useState<number>(1);
   const [newFeeEffYear, setNewFeeEffYear] = useState<number>(currentSystemYear);
 
+  const onNotifyRef = useRef(onNotify);
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
+
   // Carregar dados
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -136,13 +141,13 @@ export function FinancialSettingsTab({ onNotify, onOpenDatabaseTab }: FinancialS
       });
     } catch (err: any) {
       console.error('Erro ao carregar configurações financeiras:', err);
-      if (onNotify) {
-        onNotify({ type: 'error', message: 'Erro ao carregar dados financeiros: ' + err.message });
+      if (onNotifyRef.current) {
+        onNotifyRef.current({ type: 'error', message: 'Erro ao carregar dados financeiros: ' + err.message });
       }
     } finally {
       setLoading(false);
     }
-  }, [onNotify]);
+  }, []);
 
   useEffect(() => {
     loadData();

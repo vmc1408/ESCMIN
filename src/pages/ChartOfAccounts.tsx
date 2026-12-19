@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -195,10 +195,19 @@ export function ChartOfAccounts() {
     active: true
   });
 
-  const showToast = (type: 'success' | 'error', message: string) => {
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setNotice({ type, message });
     setTimeout(() => setNotice(null), 5000);
-  };
+  }, []);
+
+  const handleSettingsNotify = useCallback(
+    (n: { type: 'success' | 'error'; message: string }) => showToast(n.type, n.message),
+    [showToast]
+  );
+
+  const handleOpenDatabaseTab = useCallback(() => {
+    navigate('/settings?tab=database');
+  }, [navigate]);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -1797,8 +1806,8 @@ export function ChartOfAccounts() {
       {activeTab === 'parametros' && (
         <div className="print:hidden">
           <FinancialSettingsTab
-            onNotify={n => showToast(n.type, n.message)}
-            onOpenDatabaseTab={() => navigate('/settings?tab=database')}
+            onNotify={handleSettingsNotify}
+            onOpenDatabaseTab={handleOpenDatabaseTab}
           />
         </div>
       )}
