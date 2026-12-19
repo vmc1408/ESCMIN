@@ -76,14 +76,16 @@ export function StandardReportHeader({
 
 interface StandardFooterProps {
   inst: any;
-  pageNumber: number;
-  totalPages: number;
+  pageNumber?: number;
+  totalPages?: number;
+  hidePagination?: boolean;
 }
 
 export function StandardReportFooter({
   inst,
-  pageNumber,
-  totalPages
+  pageNumber = 1,
+  totalPages = 1,
+  hidePagination = false
 }: StandardFooterProps) {
   const address = inst?.address || 'Av. Venus, 195 - Itapegica';
   const cep = inst?.cep || '07044-170';
@@ -115,7 +117,7 @@ export function StandardReportFooter({
           <p className="uppercase underline underline-offset-2 mb-0.5">Atendimento Secretaria:</p>
           <p className="whitespace-pre-line text-[7pt] leading-tight font-bold">{secretary}</p>
           <p className="text-[7pt] pt-0.5 font-bold">
-            {email}  •  Página {pageNumber} de {totalPages}
+            {hidePagination ? email : `${email}  •  Página ${pageNumber} de ${totalPages}`}
           </p>
         </div>
       </div>

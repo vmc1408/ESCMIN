@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { StandardReportFooter, StandardReportHeader } from '../components/print/StandardPrintLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
 import { deleteData, fetchAll, getInstitutionSettings, saveBatch, saveData } from '../lib/database';
@@ -54,6 +55,7 @@ import {
   findNonStandardFinancialAccounts,
   formatBrazilianInputLive,
   formatBrazilianMoneyInput,
+  formatLedgerNumber,
   getCategoriesForOrigin,
   isCategoryCompatibleWithOrigin,
   MAX_HISTORY_TEMPLATE_LENGTH,
@@ -896,26 +898,268 @@ export function ChartOfAccounts() {
         </PageHeader>
       </div>
 
-      {/* Cabeçalho visível somente na impressão direta da tela */}
-      <div className="hidden print:block border-b-2 border-slate-900 pb-2 mb-3">
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          {institution?.name || 'Listagem Contábil Oficial'}
-        </p>
-        <h2 className="text-lg font-black text-slate-900">
-          {activeTab === 'plano'
-            ? coaPrintMode === 'simplificada'
-              ? `Plano de Contas — Simplificado (${filteredChartAccounts.filter(a => a.reduced_code !== null && a.reduced_code !== undefined).length} conta(s))`
-              : `Plano de Contas — Detalhado (${filteredChartAccounts.length} conta(s))`
-            : activeTab === 'contas'
-            ? `Caixas & Contas Bancárias (${scopedFinAccounts.length} conta(s))`
-            : `Históricos & Lançamentos Padrão (${sortedStandardEntries.length} modelo(s))`}
-        </h2>
+      {/* DOCUMENTO OFICIAL A4 EXCLUSIVO PARA IMPRESSÃO DE TELA (IDÊNTICO AO PDF) */}
+      <div className="hidden print:block w-[210mm] mx-auto bg-white text-slate-950 font-sans px-[14mm] box-border">
+        {(() => {
+          const activeUnitLabel =
+            !selectedUnitId || selectedUnitId === 'all'
+              ? 'Todas as Unidades (Matriz e Filiais)'
+              : units.find(u => u.id === selectedUnitId)?.name || selectedUnitId;
+
+          const filtersUsed = [
+            coaNatureFilter !== 'all' ? `Natureza: ${coaNatureFilter}` : null,
+            coaTypeFilter !== 'all' ? `Tipo: ${coaTypeFilter}` : null,
+            coaSchoolOnly ? 'Prioritárias da Escola' : null,
+            coaSearch.trim() ? `Busca: "${coaSearch.trim()}"` : null
+          ].filter(Boolean);
+
+          const isSimplified = coaPrintMode === 'simplificada';
+          const coaWithReduced = isSimplified
+            ? filteredChartAccounts
+                .filter(a => a.reduced_code !== null && a.reduced_code !== undefined)
+                .sort((a, b) => Number(a.reduced_code) - Number(b.reduced_code))
+            : filteredChartAccounts;
+          const printCoaRows =
+            isSimplified && coaWithReduced.length > 0 ? coaWithReduced : filteredChartAccounts;
+
+          const docTitle =
+            activeTab === 'plano'
+              ? isSimplified
+                ? 'LISTAGEM SIMPLIFICADA'
+                : 'LISTAGEM DO PLANO DE CONTAS'
+              : activeTab === 'contas'
+              ? 'CAIXAS E CONTAS BANCÁRIAS'
+              : 'HISTÓRICOS E LANÇAMENTOS PADRÃO';
+
+          const metaText =
+            activeTab === 'plano'
+              ? isSimplified
+                ? `Plano de Contas (Cód. Reduzido e Descrição) · ${printCoaRows.length} conta(s)`
+                : `${filtersUsed.length ? filtersUsed.join(' · ') : 'Listagem completa'} (${printCoaRows.length} conta(s))`
+              : activeTab === 'contas'
+              ? `Unidade: ${activeUnitLabel} · Total listado: ${scopedFinAccounts.length} conta(s)`
+              : `Total listado: ${sortedStandardEntries.length} modelo(s) cadastrado(s)`;
+
+          const colSpan =
+            activeTab === 'plano' ? (isSimplified ? 2 : 8) : activeTab === 'contas' ? 8 : 7;
+
+          const totalCurrentBalance = scopedFinAccounts.reduce(
+            (sum, acc) =>
+              acc.active !== false ? sum + computeAccountBalance(acc, scopedTransactions) : sum,
+            0
+          );
+
+          return (
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr>
+                  <td colSpan={colSpan} className="px-0 pt-[10mm] pb-[2mm]">
+                    <StandardReportHeader inst={institution} title={docTitle} filterText={metaText} />
+                  </td>
+                </tr>
+                {activeTab === 'plano' && isSimplified && (
+                  <tr className="border-t border-[#0f2c59] border-b-2 border-b-[#0f2c59] text-[8.2pt] italic font-bold text-[#0f172a]">
+                    <th className="py-1.5 px-2 w-[26mm] text-center">Cód. Reduzido</th>
+                    <th className="py-1.5 px-2">Descrição da Conta</th>
+                  </tr>
+                )}
+                {activeTab === 'plano' && !isSimplified && (
+                  <tr className="border-t border-[#0f2c59] border-b-2 border-b-[#0f2c59] text-[7.2pt] italic font-bold text-[#0f172a]">
+                    <th className="py-1.5 px-1 w-[26mm]">Código</th>
+                    <th className="py-1.5 px-1 w-[13mm] text-center">Reduz.</th>
+                    <th className="py-1.5 px-1.5">Descrição da Conta</th>
+                    <th className="py-1.5 px-1 w-[9mm] text-center">Nív.</th>
+                    <th className="py-1.5 px-1 w-[9mm] text-center">Tipo</th>
+                    <th className="py-1.5 px-1 w-[20mm]">Natureza</th>
+                    <th className="py-1.5 px-1 w-[10mm] text-center">DRE</th>
+                    <th className="py-1.5 px-1 w-[13mm] text-center">Escolar</th>
+                  </tr>
+                )}
+                {activeTab === 'contas' && (
+                  <tr className="border-t border-[#0f2c59] border-b-2 border-b-[#0f2c59] text-[7.2pt] italic font-bold text-[#0f172a]">
+                    <th className="py-1.5 px-1 w-[12mm] text-center">Orig.</th>
+                    <th className="py-1.5 px-1 w-[11mm] text-center">Cód.</th>
+                    <th className="py-1.5 px-1.5">Nome da Conta</th>
+                    <th className="py-1.5 px-1 w-[28mm]">Categoria</th>
+                    <th className="py-1.5 px-1 w-[26mm]">Unidade / Polo</th>
+                    <th className="py-1.5 px-1 w-[12mm] text-center">Reduz.</th>
+                    <th className="py-1.5 px-1 w-[22mm] text-right">Saldo Inicial</th>
+                    <th className="py-1.5 px-1 w-[22mm] text-right">Saldo Atual</th>
+                  </tr>
+                )}
+                {activeTab === 'padroes' && (
+                  <tr className="border-t border-[#0f2c59] border-b-2 border-b-[#0f2c59] text-[7.2pt] italic font-bold text-[#0f172a]">
+                    <th className="py-1.5 px-1 w-[13mm] text-center">Cód.</th>
+                    <th className="py-1.5 px-1.5 w-[44mm]">Nome do Atalho</th>
+                    <th className="py-1.5 px-1.5">Histórico Padrão Aplicado</th>
+                    <th className="py-1.5 px-1 w-[17mm] text-center">Oper.</th>
+                    <th className="py-1.5 px-1 w-[14mm] text-center">Origem</th>
+                    <th className="py-1.5 px-1 w-[13mm] text-center">Reduz.</th>
+                    <th className="py-1.5 px-1 w-[13mm] text-center">Doc.</th>
+                  </tr>
+                )}
+              </thead>
+
+              <tbody>
+                {activeTab === 'plano' &&
+                  isSimplified &&
+                  (printCoaRows.length === 0 ? (
+                    <tr className="border-b border-slate-200">
+                      <td colSpan={2} className="py-4 text-center text-[8pt] text-slate-500">
+                        Nenhuma conta encontrada para os filtros selecionados.
+                      </td>
+                    </tr>
+                  ) : (
+                    printCoaRows.map(acc => (
+                      <tr
+                        key={acc.id}
+                        className="border-b border-slate-200 text-[7.8pt] leading-snug break-inside-avoid"
+                      >
+                        <td className="py-1 px-2 text-center font-mono font-bold tabular-nums">
+                          {acc.reduced_code !== null && acc.reduced_code !== undefined
+                            ? acc.reduced_code
+                            : '—'}
+                        </td>
+                        <td className="py-1 px-2 text-slate-950">{acc.name}</td>
+                      </tr>
+                    ))
+                  ))}
+
+                {activeTab === 'plano' &&
+                  !isSimplified &&
+                  (printCoaRows.length === 0 ? (
+                    <tr className="border-b border-slate-200">
+                      <td colSpan={8} className="py-4 text-center text-[8pt] text-slate-500">
+                        Nenhuma conta encontrada para os filtros selecionados.
+                      </td>
+                    </tr>
+                  ) : (
+                    printCoaRows.map(acc => {
+                      const isSynth = acc.account_type === 'S';
+                      const indentPx = Math.min(4, Math.max(0, Number(acc.level || 1) - 1)) * 7;
+                      return (
+                        <tr
+                          key={acc.id}
+                          className={cn(
+                            'border-b border-slate-200 text-[6.9pt] leading-snug break-inside-avoid',
+                            isSynth && 'bg-slate-50 font-bold text-slate-950'
+                          )}
+                        >
+                          <td className="py-[3px] px-1 font-mono whitespace-nowrap">{acc.code || '—'}</td>
+                          <td className="py-[3px] px-1 text-center font-mono tabular-nums">
+                            {acc.reduced_code !== null && acc.reduced_code !== undefined
+                              ? acc.reduced_code
+                              : '—'}
+                          </td>
+                          <td className="py-[3px] px-1.5" style={{ paddingLeft: `${4 + indentPx}px` }}>
+                            {acc.name}
+                          </td>
+                          <td className="py-[3px] px-1 text-center tabular-nums">{acc.level || ''}</td>
+                          <td className="py-[3px] px-1 text-center">{acc.account_type || 'A'}</td>
+                          <td className="py-[3px] px-1">{acc.nature || '—'}</td>
+                          <td className="py-[3px] px-1 text-center font-mono">{acc.dre_group || '—'}</td>
+                          <td className="py-[3px] px-1 text-center">{acc.is_school_default ? 'Sim' : '—'}</td>
+                        </tr>
+                      );
+                    })
+                  ))}
+
+                {activeTab === 'contas' &&
+                  (scopedFinAccounts.length === 0 ? (
+                    <tr className="border-b border-slate-200">
+                      <td colSpan={8} className="py-4 text-center text-[8pt] text-slate-500">
+                        Nenhuma conta financeira encontrada.
+                      </td>
+                    </tr>
+                  ) : (
+                    <>
+                      {scopedFinAccounts.map(acc => {
+                        const bal = computeAccountBalance(acc, scopedTransactions);
+                        const unitName =
+                          units.find(u => u.id === acc.unit_id)?.name || acc.unit_id || 'Matriz';
+                        return (
+                          <tr
+                            key={acc.id}
+                            className="border-b border-slate-200 text-[7.1pt] leading-snug break-inside-avoid"
+                          >
+                            <td className="py-1 px-1 text-center font-bold">{acc.origin || 'CAX'}</td>
+                            <td className="py-1 px-1 text-center font-mono tabular-nums">{acc.code || '—'}</td>
+                            <td className="py-1 px-1.5 font-semibold">
+                              {acc.name}
+                              {acc.active === false ? ' (Inativa)' : ''}
+                            </td>
+                            <td className="py-1 px-1">
+                              {CATEGORY_LABELS[acc.account_category] || acc.account_category}
+                            </td>
+                            <td className="py-1 px-1">{unitName}</td>
+                            <td className="py-1 px-1 text-center font-mono tabular-nums">
+                              {acc.chart_account_reduced_code || '—'}
+                            </td>
+                            <td className="py-1 px-1 text-right tabular-nums">
+                              {formatLedgerNumber(acc.initial_balance || 0)}
+                            </td>
+                            <td className="py-1 px-1 text-right tabular-nums font-bold">
+                              {formatLedgerNumber(bal)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      <tr className="border-t border-slate-900 border-b-2 border-b-slate-900 text-[7.6pt] font-bold">
+                        <td colSpan={7} className="py-1.5 px-1 text-right">
+                          TOTAL ATIVO:
+                        </td>
+                        <td className="py-1.5 px-1 text-right tabular-nums">
+                          {formatLedgerNumber(totalCurrentBalance)}
+                        </td>
+                      </tr>
+                    </>
+                  ))}
+
+                {activeTab === 'padroes' &&
+                  (sortedStandardEntries.length === 0 ? (
+                    <tr className="border-b border-slate-200">
+                      <td colSpan={7} className="py-4 text-center text-[8pt] text-slate-500">
+                        Nenhum histórico padrão cadastrado.
+                      </td>
+                    </tr>
+                  ) : (
+                    sortedStandardEntries.map(entry => (
+                      <tr
+                        key={entry.id}
+                        className="border-b border-slate-200 text-[7pt] leading-snug break-inside-avoid"
+                      >
+                        <td className="py-1 px-1 text-center font-mono font-bold">{entry.code || '—'}</td>
+                        <td className="py-1 px-1.5 font-semibold">{entry.name || '—'}</td>
+                        <td className="py-1 px-1.5">{entry.history_template || '—'}</td>
+                        <td className="py-1 px-1 text-center uppercase">{entry.direction || '—'}</td>
+                        <td className="py-1 px-1 text-center">{entry.default_origin || 'AMBOS'}</td>
+                        <td className="py-1 px-1 text-center font-mono tabular-nums">
+                          {entry.chart_reduced_code !== null && entry.chart_reduced_code !== undefined
+                            ? entry.chart_reduced_code
+                            : '—'}
+                        </td>
+                        <td className="py-1 px-1 text-center font-mono">{entry.default_doc_type || '—'}</td>
+                      </tr>
+                    ))
+                  ))}
+              </tbody>
+
+              <tfoot>
+                <tr>
+                  <td colSpan={colSpan} className="px-0 pt-[3mm] pb-[8mm]">
+                    <StandardReportFooter inst={institution} hidePagination />
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          );
+        })()}
       </div>
 
       {notice && (
         <div
           className={cn(
-            'p-3 rounded-xl border flex items-center justify-between gap-3 text-xs font-bold',
+            'p-3 rounded-xl border flex items-center justify-between gap-3 text-xs font-bold print:hidden',
             notice.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -931,11 +1175,13 @@ export function ChartOfAccounts() {
         </div>
       )}
 
-      <TreasurySchemaBanner
-        missingTables={missingTables}
-        onRecheck={loadData}
-        isChecking={isLoading}
-      />
+      <div className="print:hidden">
+        <TreasurySchemaBanner
+          missingTables={missingTables}
+          onRecheck={loadData}
+          isChecking={isLoading}
+        />
+      </div>
 
       {/* Abas Principais */}
       <div className="bg-white rounded-xl border border-slate-200 p-1.5 flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -1060,7 +1306,7 @@ export function ChartOfAccounts() {
 
       {/* ABA 1: PLANO DE CONTAS DIOCESANO */}
       {activeTab === 'plano' && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden print:border-0">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden print:hidden">
           <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="relative flex-1 min-w-[240px] max-w-md">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1301,7 +1547,7 @@ export function ChartOfAccounts() {
 
       {/* ABA 2: CAIXAS E CONTAS BANCÁRIAS */}
       {activeTab === 'contas' && (
-        <div className="space-y-3">
+        <div className="space-y-3 print:hidden">
           {nonStandardFinAccounts.length > 0 && (
             <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="text-xs text-amber-900 space-y-0.5">
@@ -1441,7 +1687,7 @@ export function ChartOfAccounts() {
 
       {/* ABA 3: LANÇAMENTOS E HISTÓRICOS PADRÃO */}
       {activeTab === 'padroes' && (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden print:hidden">
           {sortedStandardEntries.length === 0 ? (
             <div className="p-10 text-center space-y-3">
               <Tag size={36} className="mx-auto text-slate-300" />
