@@ -39,7 +39,8 @@ import {
   Landmark,
   BookOpen,
   CalendarClock,
-  FileCheck2
+  FileCheck2,
+  FolderCog
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -107,7 +108,8 @@ const navItems = [
         path: '/financial',
         tooltip: 'Abrir o painel financeiro e acessar lançamentos, Pix e recibos',
         children: [
-          { icon: Landmark, label: 'Caixa e Bancos', path: '/treasury', tooltip: 'Movimentação financeira de caixa (CAX), bancos (BNC), transferências e cadastros' },
+          { icon: FolderCog, label: 'Cadastro', path: '/chart-of-accounts', tooltip: 'Central de cadastros financeiros: Plano de Contas, Caixas e Bancos, Históricos Padrão e Parâmetros' },
+          { icon: Landmark, label: 'Caixa e Bancos', path: '/treasury', tooltip: 'Movimentação financeira de caixa (CAX), bancos (BNC) e transferências' },
           { icon: CalendarClock, label: 'Contas a Pagar', path: '/accounts-payable', tooltip: 'Gerenciar contas a pagar, previsões a receber e liquidação automática' },
           { icon: PixIcon, label: 'Contribuições', path: '/contributions', tooltip: 'Lançar e controlar mensalidades, taxas de matrícula e pagamentos' },
           { icon: ReportsIcon, label: 'Relatório Financeiro', path: '/financial-report', tooltip: 'Analisar previsto versus realizado, inadimplência e extratos' },
@@ -395,7 +397,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       return !view || view === 'management';
     }
 
-    if (path === '/treasury' && (location.pathname === '/treasury' || location.pathname === '/chart-of-accounts')) {
+    if (path === '/treasury' && location.pathname === '/treasury') {
       return true;
     }
 

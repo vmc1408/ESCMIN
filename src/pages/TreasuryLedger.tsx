@@ -191,7 +191,6 @@ export function TreasuryLedger() {
 
   // Modal de busca de Conta Contábil
   const [showChartLookup, setShowChartLookup] = useState(false);
-  const [showCadastroHubModal, setShowCadastroHubModal] = useState(false);
   const [chartLookupPartIdx, setChartLookupPartIdx] = useState<number | null>(null);
   const [chartLookupForSearch, setChartLookupForSearch] = useState(false);
   const [chartLookupSearch, setChartLookupSearch] = useState('');
@@ -2134,9 +2133,9 @@ export function TreasuryLedger() {
       >
         <button
           type="button"
-          onClick={() => setShowCadastroHubModal(true)}
+          onClick={() => navigate('/chart-of-accounts')}
           className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-          title="Acessar cadastros de Contas de Movimentação (Caixa / Banco) e Plano Financeiro"
+          title="Abrir módulo Cadastro Financeiro (Plano de Contas, Caixas e Bancos, Históricos Padrão e Parâmetros)"
         >
           <FolderPlus size={14} className="text-teal-600" />
           <span>Cadastro</span>
@@ -4680,144 +4679,6 @@ export function TreasuryLedger() {
         </div>
       )}
 
-      {/* MODAL CENTRAL DE CADASTRO (MOVIMENTAÇÃO CX/BNC & PLANO FINANCEIRO) */}
-      {showCadastroHubModal && (
-        <div
-          className="fixed inset-0 z-[200] bg-slate-900/55 flex items-center justify-center p-4"
-          onClick={() => setShowCadastroHubModal(false)}
-          onKeyDown={e => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              setShowCadastroHubModal(false);
-            }
-          }}
-        >
-          <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden"
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <FolderPlus size={18} className="text-teal-400" />
-                <div>
-                  <h3 className="text-sm font-bold leading-tight">Cadastros Financeiros</h3>
-                  <p className="text-[11px] text-slate-300">
-                    Escolha o módulo independente que deseja acessar ou cadastrar
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCadastroHubModal(false)}
-                className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer"
-                aria-label="Fechar"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50/70">
-              {/* Bloco 1: Contas de Movimentação (Caixa e Bancos) */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2 text-slate-900">
-                    <Wallet size={17} className="text-teal-600 shrink-0" />
-                    <h4 className="text-sm font-bold">Contas de Movimentação</h4>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Cadastre caixas físicos (CAX) ou contas bancárias, poupança, aplicações financeiras e contas digitais (BNC) por unidade.
-                  </p>
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowCadastroHubModal(false);
-                        navigate('/chart-of-accounts?tab=contas&new=CAX');
-                      }}
-                      className={cn('px-3 py-2 text-xs font-bold justify-center whitespace-nowrap', SYS_BTN.new)}
-                    >
-                      <Wallet size={13} />
-                      <span>Novo Caixa (CX)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowCadastroHubModal(false);
-                        navigate('/chart-of-accounts?tab=contas&new=BNC');
-                      }}
-                      className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <Landmark size={13} />
-                      <span>Novo Banco (BNC)</span>
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCadastroHubModal(false);
-                      navigate('/chart-of-accounts?tab=contas');
-                    }}
-                    className={cn('w-full px-3 py-2 text-xs font-bold justify-center whitespace-nowrap', SYS_BTN.cancel)}
-                  >
-                    <span>Gerenciar Caixas e Bancos</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Bloco 2: Plano Financeiro (Plano de Contas & Históricos) */}
-              <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2 text-slate-900">
-                    <FileText size={17} className="text-blue-600 shrink-0" />
-                    <h4 className="text-sm font-bold">Plano Financeiro</h4>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Gerencie contas analíticas e sintéticas de receitas, despesas e ativo, além dos códigos reduzidos e históricos padrão.
-                  </p>
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCadastroHubModal(false);
-                      navigate('/chart-of-accounts?tab=plano');
-                    }}
-                    className={cn('w-full px-3 py-2 text-xs font-bold justify-center whitespace-nowrap', SYS_BTN.doc)}
-                  >
-                    <FileText size={13} className="text-blue-600" />
-                    <span>Plano de Contas</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCadastroHubModal(false);
-                      navigate('/chart-of-accounts?tab=padroes');
-                    }}
-                    className={cn('w-full px-3 py-2 text-xs font-bold justify-center whitespace-nowrap', SYS_BTN.cancel)}
-                  >
-                    <History size={13} className="text-slate-600" />
-                    <span>Históricos Padrão</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-5 py-3 bg-white border-t border-slate-200 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCadastroHubModal(false)}
-                className={cn('px-4 py-1.5 text-xs font-bold whitespace-nowrap', SYS_BTN.cancel)}
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

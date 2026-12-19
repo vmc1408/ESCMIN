@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen,
   Building2,
   CheckCircle2,
   Database,
+  DollarSign,
   Download,
   Edit2,
   Filter,
+  FolderCog,
   Landmark,
   Layers,
   Plus,
@@ -66,8 +67,9 @@ import {
 } from '../services/treasuryService';
 import { getCanonicalUnitAccountSpecs } from '../data/diocesanChartOfAccounts';
 import { TreasurySchemaBanner } from '../components/TreasurySchemaBanner';
+import { FinancialSettingsTab } from '../components/FinancialSettingsTab';
 
-type ActiveTab = 'plano' | 'contas' | 'padroes';
+type ActiveTab = 'plano' | 'contas' | 'padroes' | 'parametros';
 
 const NATURE_OPTIONS: AccountNature[] = [
   'Ativo',
@@ -106,11 +108,13 @@ export function ChartOfAccounts() {
 
   const tabParam = searchParams.get('tab');
   const initialTab: ActiveTab =
-    tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano' ? tabParam : 'plano';
+    tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano' || tabParam === 'parametros'
+      ? tabParam
+      : 'plano';
   const [activeTab, setActiveTabState] = useState<ActiveTab>(initialTab);
 
   useEffect(() => {
-    if (tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano') {
+    if (tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano' || tabParam === 'parametros') {
       setActiveTabState(tabParam);
     } else if (!tabParam) {
       setActiveTabState('plano');
@@ -854,39 +858,43 @@ export function ChartOfAccounts() {
     <div className="space-y-4">
       <div className="print:hidden">
         <PageHeader
-          icon={BookOpen}
-          title="Plano de Contas & Cadastros Contábeis"
-          description="Estrutura de contas contábeis, caixas físicos, bancos e históricos padrão"
-          badge="Contábil"
+          icon={FolderCog}
+          title="Cadastro"
+          description="Central de cadastros financeiros: Plano de Contas, Caixas e Bancos, Históricos Padrão e Parâmetros"
+          badge="Financeiro"
         >
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={isLoading}
-            className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-          >
-            <RefreshCw size={14} className={cn(isLoading && 'animate-spin')} />
-            <span>Atualizar</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-            title="Imprimir listagem exibida na tela"
-          >
-            <Printer size={14} className="text-slate-600" />
-            <span>Imprimir Tela</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleExportActiveListingPdf}
-            disabled={isExportingPdf || isLoading}
-            className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.printPrimary)}
-            title="Gerar PDF A4 oficial da listagem contábil selecionada"
-          >
-            <Download size={14} />
-            <span>{isExportingPdf ? 'Gerando PDF...' : 'Imprimir PDF A4'}</span>
-          </button>
+          {activeTab !== 'parametros' && (
+            <>
+              <button
+                type="button"
+                onClick={loadData}
+                disabled={isLoading}
+                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+              >
+                <RefreshCw size={14} className={cn(isLoading && 'animate-spin')} />
+                <span>Atualizar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+                title="Imprimir listagem exibida na tela"
+              >
+                <Printer size={14} className="text-slate-600" />
+                <span>Imprimir Tela</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportActiveListingPdf}
+                disabled={isExportingPdf || isLoading}
+                className={cn('px-3.5 py-1.5 text-xs font-bold', SYS_BTN.printPrimary)}
+                title="Gerar PDF A4 oficial da listagem selecionada"
+              >
+                <Download size={14} />
+                <span>{isExportingPdf ? 'Gerando PDF...' : 'Imprimir PDF A4'}</span>
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => navigate('/treasury')}
@@ -899,6 +907,7 @@ export function ChartOfAccounts() {
       </div>
 
       {/* DOCUMENTO OFICIAL A4 EXCLUSIVO PARA IMPRESSÃO DE TELA (IDÊNTICO AO PDF) */}
+      {activeTab !== 'parametros' && (
       <div className="hidden print:block w-[210mm] mx-auto bg-white text-slate-950 font-sans px-[14mm] box-border">
         {(() => {
           const activeUnitLabel =
@@ -1155,6 +1164,7 @@ export function ChartOfAccounts() {
           );
         })()}
       </div>
+      )}
 
       {notice && (
         <div
@@ -1224,6 +1234,19 @@ export function ChartOfAccounts() {
           >
             <Tag size={14} />
             <span>Históricos & Lançamentos Padrão ({standardEntries.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('parametros')}
+            className={cn(
+              'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
+              activeTab === 'parametros'
+                ? 'bg-slate-900 text-white'
+                : 'text-slate-600 hover:bg-slate-100'
+            )}
+          >
+            <DollarSign size={14} />
+            <span>Mensalidades & Pix</span>
           </button>
         </div>
 
@@ -1767,6 +1790,16 @@ export function ChartOfAccounts() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ABA 4: PARÂMETROS FINANCEIROS, MENSALIDADES & PIX */}
+      {activeTab === 'parametros' && (
+        <div className="print:hidden">
+          <FinancialSettingsTab
+            onNotify={n => showToast(n.type, n.message)}
+            onOpenDatabaseTab={() => navigate('/settings?tab=database')}
+          />
         </div>
       )}
 
