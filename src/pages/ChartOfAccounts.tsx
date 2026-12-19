@@ -1204,14 +1204,15 @@ export function ChartOfAccounts() {
 
               <tfoot>
                 <tr>
-                  <td colSpan={colSpan} className="px-0 pt-[3mm] pb-[8mm]">
-                    <StandardReportFooter inst={institution} hidePagination />
-                  </td>
+                  <td colSpan={colSpan} className="p-0 h-[24mm]" aria-hidden="true" />
                 </tr>
               </tfoot>
             </table>
           );
         })()}
+        <div className="print:fixed print:bottom-0 print:left-0 print:right-0 bg-white px-[14mm] pb-[8mm] pt-[2mm] box-border">
+          <StandardReportFooter inst={institution} hidePagination />
+        </div>
       </div>
       )}
 
