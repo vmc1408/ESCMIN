@@ -332,11 +332,31 @@ ON CONFLICT (id) DO NOTHING;`;
         ? instParsed.custom_rules
         : (base.custom_rules || []);
 
+    const pickPositiveNumber = (...values: unknown[]): number | undefined => {
+      for (const v of values) {
+        if (v !== null && v !== undefined && v !== '') {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0) return n;
+        }
+      }
+      return undefined;
+    };
+
+    const pickNonNegativeNumber = (...values: unknown[]): number | undefined => {
+      for (const v of values) {
+        if (v !== null && v !== undefined && v !== '') {
+          const n = Number(v);
+          if (Number.isFinite(n) && n >= 0) return n;
+        }
+      }
+      return undefined;
+    };
+
     const merged: FinancialSettings = {
       id: dbData?.id || instParsed?.id || 'current',
-      default_monthly_fee: Number(dbData?.default_monthly_fee) || Number(instParsed?.default_monthly_fee) || Number(base.default_monthly_fee) || 100,
-      due_day: Number(dbData?.due_day) || Number(instParsed?.due_day) || Number(base.due_day) || 10,
-      late_fee_percentage: Number(dbData?.late_fee_percentage) || Number(instParsed?.late_fee_percentage) || Number(base.late_fee_percentage) || 0,
+      default_monthly_fee: pickPositiveNumber(dbData?.default_monthly_fee, instParsed?.default_monthly_fee, base.default_monthly_fee) ?? 100,
+      due_day: pickPositiveNumber(dbData?.due_day, instParsed?.due_day, base.due_day) ?? 10,
+      late_fee_percentage: pickNonNegativeNumber(dbData?.late_fee_percentage, instParsed?.late_fee_percentage, base.late_fee_percentage) ?? 0,
       year_fees: yearFees,
       course_fees: courseFees,
       class_fees: classFees,

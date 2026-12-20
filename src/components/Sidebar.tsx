@@ -108,7 +108,7 @@ const navItems = [
         path: '/financial',
         tooltip: 'Abrir o painel financeiro e acessar lançamentos, Pix e recibos',
         children: [
-          { icon: FolderCog, label: 'Cadastro', path: '/chart-of-accounts', tooltip: 'Central de cadastros financeiros: Plano de Contas, Caixas e Bancos, Históricos Padrão e Parâmetros' },
+          { icon: FolderCog, label: 'Cadastro', path: '/chart-of-accounts', tooltip: 'Central de cadastros financeiros: Plano de Contas, Caixas e Bancos e Históricos Padrão' },
           { icon: Landmark, label: 'Caixa e Bancos', path: '/treasury', tooltip: 'Movimentação financeira de caixa (CAX), bancos (BNC) e transferências' },
           { icon: CalendarClock, label: 'Contas a Pagar', path: '/accounts-payable', tooltip: 'Gerenciar contas a pagar, previsões a receber e liquidação automática' },
           { icon: PixIcon, label: 'Contribuições', path: '/contributions', tooltip: 'Lançar e controlar mensalidades, taxas de matrícula e pagamentos' },
@@ -157,7 +157,7 @@ const navItems = [
           { icon: UserManagementIcon, label: 'Usuários', path: '/users', tooltip: 'Gerenciar contas de acesso, perfis e permissões por módulo' },
           { icon: Database, label: 'Backup', path: '/backup', tooltip: 'Gerar cópias de segurança e restaurar dados do sistema' },
           { icon: SettingsIcon, label: 'Geral', path: '/settings', tooltip: 'Dados da instituição, logotipo, normas e parâmetros gerais' },
-          { icon: DollarSign, label: 'Financeiro', path: '/settings?tab=financial', tooltip: 'Valores de mensalidades, matrícula, vencimentos e chave Pix' },
+          { icon: DollarSign, label: 'Financeiro', path: '/settings?tab=financial', tooltip: 'Valores de mensalidades, vencimentos e regras por ano, curso, turma ou disciplina (gestão da Matriz)' },
           { icon: Database, label: 'Base de Dados & SQL', path: '/settings?tab=database', requiredRole: 'admin', tooltip: 'Conexão com o banco de dados, diagnósticos e manutenção' },
           { icon: ImportIcon, label: 'Importação', path: '/import', tooltip: 'Importar alunos e registros em lote via planilhas' },
           { icon: ArchiveIcon, label: 'Arquivo Morto', path: '/archive', tooltip: 'Consultar registros arquivados e históricos inativos' },

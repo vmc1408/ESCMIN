@@ -3,6 +3,7 @@ import { Database, ExternalLink, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { cn } from '../lib/utils';
+import { useAuth } from '../contexts/AuthContext';
 
 interface TreasurySchemaBannerProps {
   missingTables: string[];
@@ -16,6 +17,7 @@ export function TreasurySchemaBanner({
   isChecking = false
 }: TreasurySchemaBannerProps) {
   const navigate = useNavigate();
+  const { isAdmin } = useAuth();
 
   if (!missingTables || missingTables.length === 0) return null;
 
@@ -51,14 +53,16 @@ export function TreasurySchemaBanner({
             <span>Verificar Novamente</span>
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => navigate('/settings?tab=database&script=fix')}
-          className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.new)}
-        >
-          <ExternalLink size={14} />
-          <span>Abrir Script SQL</span>
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => navigate('/settings?tab=database&script=fix')}
+            className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.new)}
+          >
+            <ExternalLink size={14} />
+            <span>Abrir Script SQL</span>
+          </button>
+        )}
       </div>
     </div>
   );

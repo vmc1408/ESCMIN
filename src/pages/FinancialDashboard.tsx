@@ -1684,7 +1684,7 @@ export function FinancialDashboard() {
               type="button"
               onClick={() => navigate('/chart-of-accounts')}
               className={cn('px-2.5 py-1.5 text-[11px] font-bold', SYS_BTN.doc)}
-              title="Central de cadastros financeiros: Plano de Contas, Caixas e Bancos, Históricos Padrão e Parâmetros"
+              title="Central de cadastros financeiros: Plano de Contas, Caixas e Bancos e Históricos Padrão"
             >
               <BookOpen size={13} className="text-blue-600" />
               <span>Cadastro Financeiro</span>

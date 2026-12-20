@@ -854,7 +854,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     switchUser,
     resetToMaster
   }), [
-    user, profile, isAdmin, isDirector, isSecretary, isAssistant, isOnlyAssistant, canDelete, isTeacher,
+    user, profile, loading, isAdmin, isDirector, isSecretary, isAssistant, isOnlyAssistant, canDelete, isTeacher,
     isLocked, lockTimer, isLockEnabled, lockTimeout, updateLockSettings,
     inactivityTimeout, inactivityRemaining, showInactivityWarning, extendSession,
     updateInactivitySettings, authPersistMode, setPersistMode,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Database, 
   Copy, 
@@ -102,6 +102,11 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
     }
   }, [initialScriptKey]);
 
+  const onNotifyRef = useRef(onNotify);
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
+
   // Executa auditoria do schema
   const handleRunCheckup = useCallback(async (notify = true) => {
     try {
@@ -110,16 +115,16 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
       setSchemaReport(result.report || {});
       setSchemaSummary(result.summary || null);
       setLastCheckTime(new Date());
-      if (notify && onNotify) {
-        onNotify({ 
+      if (notify && onNotifyRef.current) {
+        onNotifyRef.current({ 
           type: 'success', 
           message: 'Auditoria de schema concluída com sucesso!' 
         });
       }
     } catch (err: any) {
       console.error('Erro no checkup do schema:', err);
-      if (notify && onNotify) {
-        onNotify({ 
+      if (notify && onNotifyRef.current) {
+        onNotifyRef.current({ 
           type: 'error', 
           message: 'Erro ao auditar o schema: ' + (err.message || 'Falha de conexão') 
         });
@@ -127,7 +132,7 @@ export function DatabaseSettingsTab({ initialScriptKey = 'fix', onNotify }: Data
     } finally {
       setCheckingSchema(false);
     }
-  }, [onNotify]);
+  }, []);
 
   // Conteúdo SQL do script atualmente selecionado
   const currentSql = useMemo(() => {

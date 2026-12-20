@@ -2135,7 +2135,7 @@ export function TreasuryLedger() {
           type="button"
           onClick={() => navigate('/chart-of-accounts')}
           className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-          title="Abrir módulo Cadastro Financeiro (Plano de Contas, Caixas e Bancos, Históricos Padrão e Parâmetros)"
+          title="Abrir módulo Cadastro Financeiro (Plano de Contas, Caixas e Bancos e Históricos Padrão)"
         >
           <FolderPlus size={14} className="text-teal-600" />
           <span>Cadastro</span>

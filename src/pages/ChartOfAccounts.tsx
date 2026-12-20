@@ -4,7 +4,6 @@ import {
   Building2,
   CheckCircle2,
   Database,
-  DollarSign,
   Download,
   Edit2,
   FileDown,
@@ -70,9 +69,8 @@ import {
 } from '../services/treasuryService';
 import { getCanonicalUnitAccountSpecs } from '../data/diocesanChartOfAccounts';
 import { TreasurySchemaBanner } from '../components/TreasurySchemaBanner';
-import { FinancialSettingsTab } from '../components/FinancialSettingsTab';
 
-type ActiveTab = 'plano' | 'contas' | 'padroes' | 'parametros';
+type ActiveTab = 'plano' | 'contas' | 'padroes';
 
 const NATURE_OPTIONS: AccountNature[] = [
   'Ativo',
@@ -106,23 +104,30 @@ const DEFAULT_REDUCED_BY_CATEGORY: Record<FinancialAccountCategory, string> = {
 export function ChartOfAccounts() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, canDelete } = useAuth();
+  const { user, canDelete, canAccess } = useAuth();
   const { selectedUnitId, units } = useUnits();
 
   const tabParam = searchParams.get('tab');
   const initialTab: ActiveTab =
-    tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano' || tabParam === 'parametros'
-      ? tabParam
-      : 'plano';
+    tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano' ? tabParam : 'plano';
   const [activeTab, setActiveTabState] = useState<ActiveTab>(initialTab);
 
   useEffect(() => {
-    if (tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano' || tabParam === 'parametros') {
+    if (tabParam === 'parametros') {
+      if (canAccess('/settings')) {
+        navigate('/settings?tab=financial', { replace: true });
+      } else {
+        setActiveTabState('plano');
+        setSearchParams({}, { replace: true });
+      }
+      return;
+    }
+    if (tabParam === 'contas' || tabParam === 'padroes' || tabParam === 'plano') {
       setActiveTabState(tabParam);
     } else if (!tabParam) {
       setActiveTabState('plano');
     }
-  }, [tabParam]);
+  }, [tabParam, canAccess, navigate, setSearchParams]);
 
   const setActiveTab = (tab: ActiveTab) => {
     setActiveTabState(tab);
@@ -212,15 +217,6 @@ export function ChartOfAccounts() {
     setNotice({ type, message });
     setTimeout(() => setNotice(null), 5000);
   }, []);
-
-  const handleSettingsNotify = useCallback(
-    (n: { type: 'success' | 'error'; message: string }) => showToast(n.type, n.message),
-    [showToast]
-  );
-
-  const handleOpenDatabaseTab = useCallback(() => {
-    navigate('/settings?tab=database');
-  }, [navigate]);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -362,6 +358,16 @@ export function ChartOfAccounts() {
         return true;
       });
   }, [chartAccounts, coaSearch, coaNatureFilter, coaTypeFilter, coaSchoolOnly, coaShowInactive]);
+
+  const displayedChartAccounts = useMemo(() => {
+    if (coaPrintMode === 'simplificada') {
+      const withReduced = filteredChartAccounts
+        .filter(a => a.reduced_code !== null && a.reduced_code !== undefined)
+        .sort((a, b) => Number(a.reduced_code) - Number(b.reduced_code));
+      return withReduced.length > 0 ? withReduced : filteredChartAccounts;
+    }
+    return filteredChartAccounts;
+  }, [filteredChartAccounts, coaPrintMode]);
 
   const scopedFinAccounts = useMemo(() => {
     return financialAccounts
@@ -927,21 +933,19 @@ export function ChartOfAccounts() {
         <PageHeader
           icon={FolderCog}
           title="Cadastro"
-          description="Plano de Contas, Caixas e Bancos, Históricos Padrão e Mensalidades & Pix"
+          description="Plano de Contas, Caixas e Bancos e Históricos Padrão"
           badge="Financeiro"
         >
-          {activeTab !== 'parametros' && (
-            <button
-              type="button"
-              onClick={loadData}
-              disabled={isLoading}
-              className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
-              title="Recarregar os registros financeiros do banco de dados"
-            >
-              <RefreshCw size={14} className={cn(isLoading && 'animate-spin')} />
-              <span>Atualizar</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={loadData}
+            disabled={isLoading}
+            className={cn('px-3 py-1.5 text-xs font-bold', SYS_BTN.doc)}
+            title="Recarregar os registros financeiros do banco de dados"
+          >
+            <RefreshCw size={14} className={cn(isLoading && 'animate-spin')} />
+            <span>Atualizar</span>
+          </button>
           <button
             type="button"
             onClick={() => navigate('/treasury')}
@@ -956,7 +960,6 @@ export function ChartOfAccounts() {
       </div>
 
       {/* DOCUMENTO OFICIAL A4 EXCLUSIVO PARA IMPRESSÃO DE TELA (IDÊNTICO AO PDF) */}
-      {activeTab !== 'parametros' && (
       <div className="hidden print:block w-[210mm] mx-auto bg-white text-slate-950 font-sans px-[14mm] box-border">
         {(() => {
           const activeUnitLabel =
@@ -972,13 +975,7 @@ export function ChartOfAccounts() {
           ].filter(Boolean);
 
           const isSimplified = coaPrintMode === 'simplificada';
-          const coaWithReduced = isSimplified
-            ? filteredChartAccounts
-                .filter(a => a.reduced_code !== null && a.reduced_code !== undefined)
-                .sort((a, b) => Number(a.reduced_code) - Number(b.reduced_code))
-            : filteredChartAccounts;
-          const printCoaRows =
-            isSimplified && coaWithReduced.length > 0 ? coaWithReduced : filteredChartAccounts;
+          const printCoaRows = displayedChartAccounts;
 
           const docTitle =
             activeTab === 'plano'
@@ -1214,7 +1211,6 @@ export function ChartOfAccounts() {
           <StandardReportFooter inst={institution} hidePagination />
         </div>
       </div>
-      )}
 
       {notice && (
         <div
@@ -1284,24 +1280,10 @@ export function ChartOfAccounts() {
           <Tag size={14} />
           <span>Históricos Padrão ({standardEntries.length})</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('parametros')}
-          className={cn(
-            'px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
-            activeTab === 'parametros'
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-600 hover:bg-slate-100'
-          )}
-        >
-          <DollarSign size={14} />
-          <span>Mensalidades & Pix</span>
-        </button>
       </div>
 
       {/* Barra de Comandos Contextual da Aba Ativa (Cadastro à esquerda • Impressão/PDF à direita) */}
-      {activeTab !== 'parametros' && (
-        <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+      <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 print:hidden">
           <div className="flex flex-wrap items-center gap-2">
             {activeTab === 'plano' && (
               <>
@@ -1420,7 +1402,6 @@ export function ChartOfAccounts() {
             </button>
           </div>
         </div>
-      )}
 
       {/* ABA 1: PLANO DE CONTAS */}
       {activeTab === 'plano' && (
@@ -1507,142 +1488,168 @@ export function ChartOfAccounts() {
             <div className="overflow-x-auto max-h-[65vh] print:max-h-none print:overflow-visible">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 bg-slate-100 border-b border-slate-200 z-10 text-[10px] uppercase tracking-wider text-slate-600 font-bold">
-                  <tr>
-                    <th className={cn('py-2.5 px-3 w-36', coaPrintMode === 'simplificada' && 'print:hidden')}>
-                      Código
-                    </th>
-                    <th className="py-2.5 px-2 w-20 text-center">Reduz.</th>
-                    <th className="py-2.5 px-3">Descrição da Conta Contábil</th>
-                    <th className={cn('py-2.5 px-2 w-14 text-center', coaPrintMode === 'simplificada' && 'print:hidden')}>
-                      Nível
-                    </th>
-                    <th className={cn('py-2.5 px-2 w-14 text-center', coaPrintMode === 'simplificada' && 'print:hidden')}>
-                      Tipo
-                    </th>
-                    <th className={cn('py-2.5 px-3 w-28', coaPrintMode === 'simplificada' && 'print:hidden')}>
-                      Natureza
-                    </th>
-                    <th className={cn('py-2.5 px-2 w-16 text-center', coaPrintMode === 'simplificada' && 'print:hidden')}>
-                      DRE
-                    </th>
-                    <th className="py-2.5 px-3 w-24 text-right print:hidden">Ações</th>
-                  </tr>
+                  {coaPrintMode === 'simplificada' ? (
+                    <tr>
+                      <th className="py-2.5 px-3 w-32 text-center">Cód. Reduzido</th>
+                      <th className="py-2.5 px-3">Descrição da Conta</th>
+                      <th className="py-2.5 px-3 w-24 text-right print:hidden">Ações</th>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <th className="py-2.5 px-3 w-36">Código</th>
+                      <th className="py-2.5 px-2 w-20 text-center">Reduz.</th>
+                      <th className="py-2.5 px-3">Descrição da Conta Contábil</th>
+                      <th className="py-2.5 px-2 w-14 text-center">Nível</th>
+                      <th className="py-2.5 px-2 w-14 text-center">Tipo</th>
+                      <th className="py-2.5 px-3 w-28">Natureza</th>
+                      <th className="py-2.5 px-2 w-16 text-center">DRE</th>
+                      <th className="py-2.5 px-3 w-24 text-right print:hidden">Ações</th>
+                    </tr>
+                  )}
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredChartAccounts.map(acc => {
-                    const isSynth = acc.account_type === 'S';
-                    const hasReduced = acc.reduced_code !== null && acc.reduced_code !== undefined;
-                    const indent = Math.max(0, (Number(acc.level || 1) - 1) * 14);
-                    return (
-                      <tr
-                        key={acc.id}
-                        className={cn(
-                          'hover:bg-blue-50/40 transition-colors',
-                          isSynth && 'bg-slate-50/80 font-bold text-slate-900',
-                          acc.active === false && 'opacity-50',
-                          coaPrintMode === 'simplificada' && !hasReduced && 'print:hidden'
-                        )}
+                  {displayedChartAccounts.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={coaPrintMode === 'simplificada' ? 3 : 8}
+                        className="py-8 text-center text-xs text-slate-500"
                       >
-                        <td
+                        Nenhuma conta encontrada para os filtros selecionados.
+                      </td>
+                    </tr>
+                  ) : coaPrintMode === 'simplificada' ? (
+                    displayedChartAccounts.map(acc => {
+                      const hasReduced = acc.reduced_code !== null && acc.reduced_code !== undefined;
+                      return (
+                        <tr
+                          key={acc.id}
                           className={cn(
-                            'py-2 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap',
-                            coaPrintMode === 'simplificada' && 'print:hidden'
+                            'hover:bg-blue-50/40 transition-colors',
+                            acc.active === false && 'opacity-50'
                           )}
                         >
-                          {acc.code}
-                        </td>
-                        <td className="py-2 px-2 text-center font-mono font-bold tabular-nums">
-                          {hasReduced ? (
-                            <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800 text-[11px]">
-                              {acc.reduced_code}
-                            </span>
-                          ) : (
-                            <span className="text-slate-300">—</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-3">
-                          <div
-                            className={cn('flex items-center gap-2', coaPrintMode === 'simplificada' && 'print:pl-0!')}
-                            style={{ paddingLeft: `${indent}px` }}
-                          >
-                            <span className={cn(isSynth ? 'font-bold text-slate-900' : 'text-slate-800')}>
-                              {acc.name}
-                            </span>
-                            {acc.is_school_default && (
-                              <span
-                                className={cn(
-                                  'px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap',
-                                  coaPrintMode === 'simplificada' && 'print:hidden'
-                                )}
-                              >
-                                Escola
+                          <td className="py-2 px-3 text-center font-mono font-bold tabular-nums">
+                            {hasReduced ? (
+                              <span className="inline-block px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800 text-[11px]">
+                                {acc.reduced_code}
                               </span>
+                            ) : (
+                              <span className="text-slate-300">—</span>
                             )}
-                          </div>
-                        </td>
-                        <td
-                          className={cn(
-                            'py-2 px-2 text-center tabular-nums text-slate-500',
-                            coaPrintMode === 'simplificada' && 'print:hidden'
-                          )}
-                        >
-                          {acc.level}
-                        </td>
-                        <td
-                          className={cn(
-                            'py-2 px-2 text-center',
-                            coaPrintMode === 'simplificada' && 'print:hidden'
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              'px-1.5 py-0.5 rounded text-[10px] font-bold border',
-                              isSynth
-                                ? 'bg-slate-200 text-slate-800 border-slate-300'
-                                : 'bg-white text-slate-600 border-slate-200'
-                            )}
-                          >
-                            {acc.account_type}
-                          </span>
-                        </td>
-                        <td className={cn('py-2 px-3', coaPrintMode === 'simplificada' && 'print:hidden')}>
-                          <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', natureBadgeColor(acc.nature))}>
-                            {acc.nature}
-                          </span>
-                        </td>
-                        <td
-                          className={cn(
-                            'py-2 px-2 text-center font-mono text-slate-500',
-                            coaPrintMode === 'simplificada' && 'print:hidden'
-                          )}
-                        >
-                          {acc.dre_group || '—'}
-                        </td>
-                        <td className="py-2 px-3 text-right print:hidden">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => openEditCoaModal(acc)}
-                              className={cn('p-1.5', SYS_BTN.editSoft)}
-                              title="Editar conta"
-                            >
-                              <Edit2 size={12} />
-                            </button>
-                            {canDelete && (
+                          </td>
+                          <td className="py-2 px-3 font-medium text-slate-900">{acc.name}</td>
+                          <td className="py-2 px-3 text-right print:hidden">
+                            <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
-                                onClick={() => handleDeleteCoa(acc)}
-                                className={cn('p-1.5', SYS_BTN.delete)}
-                                title="Excluir conta"
+                                onClick={() => openEditCoaModal(acc)}
+                                className={cn('p-1.5', SYS_BTN.editSoft)}
+                                title="Editar conta"
                               >
-                                <Trash2 size={12} />
+                                <Edit2 size={12} />
                               </button>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCoa(acc)}
+                                  className={cn('p-1.5', SYS_BTN.delete)}
+                                  title="Excluir conta"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    displayedChartAccounts.map(acc => {
+                      const isSynth = acc.account_type === 'S';
+                      const hasReduced = acc.reduced_code !== null && acc.reduced_code !== undefined;
+                      const indent = Math.max(0, (Number(acc.level || 1) - 1) * 14);
+                      return (
+                        <tr
+                          key={acc.id}
+                          className={cn(
+                            'hover:bg-blue-50/40 transition-colors',
+                            isSynth && 'bg-slate-50/80 font-bold text-slate-900',
+                            acc.active === false && 'opacity-50'
+                          )}
+                        >
+                          <td className="py-2 px-3 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+                            {acc.code}
+                          </td>
+                          <td className="py-2 px-2 text-center font-mono font-bold tabular-nums">
+                            {hasReduced ? (
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800 text-[11px]">
+                                {acc.reduced_code}
+                              </span>
+                            ) : (
+                              <span className="text-slate-300">—</span>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                          </td>
+                          <td className="py-2 px-3">
+                            <div className="flex items-center gap-2" style={{ paddingLeft: `${indent}px` }}>
+                              <span className={cn(isSynth ? 'font-bold text-slate-900' : 'text-slate-800')}>
+                                {acc.name}
+                              </span>
+                              {acc.is_school_default && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
+                                  Escola
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 text-center tabular-nums text-slate-500">
+                            {acc.level}
+                          </td>
+                          <td className="py-2 px-2 text-center">
+                            <span
+                              className={cn(
+                                'px-1.5 py-0.5 rounded text-[10px] font-bold border',
+                                isSynth
+                                  ? 'bg-slate-200 text-slate-800 border-slate-300'
+                                  : 'bg-white text-slate-600 border-slate-200'
+                              )}
+                            >
+                              {acc.account_type}
+                            </span>
+                          </td>
+                          <td className="py-2 px-3">
+                            <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', natureBadgeColor(acc.nature))}>
+                              {acc.nature}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-center font-mono text-slate-500">
+                            {acc.dre_group || '—'}
+                          </td>
+                          <td className="py-2 px-3 text-right print:hidden">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEditCoaModal(acc)}
+                                className={cn('p-1.5', SYS_BTN.editSoft)}
+                                title="Editar conta"
+                              >
+                                <Edit2 size={12} />
+                              </button>
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCoa(acc)}
+                                  className={cn('p-1.5', SYS_BTN.delete)}
+                                  title="Excluir conta"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1958,16 +1965,6 @@ export function ChartOfAccounts() {
               </table>
             </div>
           )}
-        </div>
-      )}
-
-      {/* ABA 4: PARÂMETROS FINANCEIROS, MENSALIDADES & PIX */}
-      {activeTab === 'parametros' && (
-        <div className="print:hidden">
-          <FinancialSettingsTab
-            onNotify={handleSettingsNotify}
-            onOpenDatabaseTab={handleOpenDatabaseTab}
-          />
         </div>
       )}
 

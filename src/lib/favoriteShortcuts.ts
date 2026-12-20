@@ -262,7 +262,7 @@ export const ALL_SHORTCUT_REGISTRY: Record<string, ShortcutItem> = {
   '/chart-of-accounts': {
     path: '/chart-of-accounts',
     label: 'Cadastro Financeiro',
-    subtitle: 'Plano, contas e parâmetros',
+    subtitle: 'Plano, contas e históricos',
     icon: BookOpen,
     iconBg: 'bg-blue-50 border border-blue-200/80',
     iconColor: 'text-blue-700'
@@ -274,14 +274,6 @@ export const ALL_SHORTCUT_REGISTRY: Record<string, ShortcutItem> = {
     icon: BookOpen,
     iconBg: 'bg-slate-50 border border-slate-200/80',
     iconColor: 'text-slate-700'
-  },
-  '/chart-of-accounts?tab=parametros': {
-    path: '/chart-of-accounts?tab=parametros',
-    label: 'Mensalidades & Pix',
-    subtitle: 'Parâmetros financeiros',
-    icon: Wallet,
-    iconBg: 'bg-emerald-50 border border-emerald-200/80',
-    iconColor: 'text-emerald-700'
   },
   '/accounts-payable': {
     path: '/accounts-payable',
@@ -397,8 +389,8 @@ export const ALL_SHORTCUT_REGISTRY: Record<string, ShortcutItem> = {
   },
   '/settings?tab=financial': {
     path: '/settings?tab=financial',
-    label: 'Config. Financeira',
-    subtitle: 'Taxas e vencimentos',
+    label: 'Mensalidades & Regras',
+    subtitle: 'Gestão exclusiva da Matriz',
     icon: BadgeDollarSign,
     iconBg: 'bg-emerald-50 border border-emerald-200/80',
     iconColor: 'text-emerald-700'

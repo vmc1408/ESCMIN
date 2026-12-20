@@ -113,7 +113,7 @@ export function Settings() {
   const [selectedDatabaseScript, setSelectedDatabaseScript] = useState<DatabaseScriptKey>('fix');
 
   const [activeTab, setActiveTab] = useState<'institution' | 'units' | 'academic' | 'financial' | 'database' | 'maintenance' | 'security'>(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(location.search);
     const tab = params.get('tab');
     if (tab === 'institution' || tab === 'units' || tab === 'academic' || tab === 'financial' || tab === 'database' || tab === 'maintenance' || tab === 'security') {
       return tab;
@@ -1749,11 +1749,14 @@ export function Settings() {
 
       {activeTab === 'financial' && (
         <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-          <FinancialSettingsTab onNotify={setNotification} onOpenDatabaseTab={handleOpenDatabaseTab} />
+          <FinancialSettingsTab
+            onNotify={setNotification}
+            onOpenDatabaseTab={isAdmin ? handleOpenDatabaseTab : undefined}
+          />
         </div>
       )}
 
-      {activeTab === 'database' && (
+      {isAdmin && activeTab === 'database' && (
         <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
           <DatabaseSettingsTab 
             initialScriptKey={selectedDatabaseScript} 
@@ -1762,7 +1765,7 @@ export function Settings() {
         </div>
       )}
 
-      {activeTab === 'security' && (
+      {isAdmin && activeTab === 'security' && (
         <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
           <div className="bg-amber-50/50 border border-amber-100 p-6 rounded-lg flex flex-col md:flex-row items-center gap-6">
             <div className="w-14 h-14 rounded bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200">
@@ -2143,7 +2146,7 @@ export function Settings() {
         </div>
       )}
 
-        {activeTab === 'maintenance' && (
+        {isAdmin && activeTab === 'maintenance' && (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
           <div className="bg-red-50/50 border border-red-100 p-6 rounded-lg flex flex-col md:flex-row items-center gap-6">
             <div className="w-14 h-14 rounded bg-red-100 text-red-600 flex items-center justify-center shrink-0 border border-red-200">
