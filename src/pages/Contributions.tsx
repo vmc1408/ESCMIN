@@ -20,7 +20,8 @@ import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
-import { isPeriodOverdue, isPeriodFuture, isPeriodCurrent, getStudentContributionPlan, formatContributionMonth, isFirstYearOrStarting } from '../lib/contributionRules';
+import { isPeriodOverdue, getStudentContributionPlan, formatContributionMonth, isFirstYearOrStarting } from '../lib/contributionRules';
+import { isContributionWaived, getExpectedMonthsForStudentUnified } from '../lib/studentFinancialStatus';
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { ReceiptA4Preview, ReceiptDocumentSheet } from '../components/ReceiptDocumentSheet';
@@ -32,176 +33,38 @@ const MONTHS = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
 ];
 
-export const computePeriodDateRange = (period: 'mensal' | 'semestral' | 'anual', m: number, sem: 1 | 2, yr: number) => {
-  let s = '';
-  let e = '';
-  if (period === 'mensal') {
-    const lastDay = new Date(yr, m, 0).getDate();
-    s = `${yr}-${String(m).padStart(2, '0')}-01`;
-    e = `${yr}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-  } else if (period === 'semestral') {
-    if (sem === 1) {
-      s = `${yr}-01-01`;
-      e = `${yr}-06-30`;
-    } else {
-      s = `${yr}-07-01`;
-      e = `${yr}-12-31`;
-    }
-  } else if (period === 'anual') {
-    s = `${yr}-01-01`;
-    e = `${yr}-12-31`;
-  }
-  return { start: s, end: e };
-};
-
-export const renderPaymentMethodBadge = (methodStr?: string, isWaived?: boolean, pixId?: string) => {
-  if (isWaived || methodStr === 'Abono') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[9.5px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
-        <Award size={10} className="text-amber-600" />
-        <span>Abono</span>
-      </span>
-    );
-  }
-
-  const raw = (methodStr || '').trim().toLowerCase();
-  const isPix = Boolean(pixId || raw === 'pix');
-
-  if (isPix) {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[9.5px] font-black uppercase tracking-wider bg-sky-50 text-sky-700 border border-sky-200 shadow-2xs">
-        <span className="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-        <span>{pixId ? 'PIX (Importado)' : 'PIX'}</span>
-      </span>
-    );
-  }
-
-  if (raw.includes('crédito') || raw.includes('credito')) {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[9.5px] font-black uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200 shadow-2xs">
-        <CreditCard size={10} className="text-purple-600" />
-        <span>Cartão Crédito</span>
-      </span>
-    );
-  }
-
-  if (raw.includes('débito') || raw.includes('debito')) {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[9.5px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs">
-        <CreditCard size={10} className="text-indigo-600" />
-        <span>Cartão Débito</span>
-      </span>
-    );
-  }
-
-  if (raw.includes('cartão') || raw.includes('cartao')) {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[9.5px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs">
-        <CreditCard size={10} className="text-indigo-600" />
-        <span>Cartão</span>
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[9.5px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
-      <DollarSign size={10} className="text-emerald-600" />
-      <span>Dinheiro</span>
-    </span>
-  );
-};
-
 export function Contributions() {
   const navigate = useNavigate();
   const location = useLocation();
   const initialStudentId = (location.state as any)?.studentId;
-  const requestedViewMode = (location.state as any)?.viewMode || (location.state as any)?.tab;
+  const requestedYear = Number((location.state as any)?.year) || 0;
   const { selectedUnitId, selectedUnit, activeUnits, getUnitName, isRestricted, canSwitchUnit } = useUnits();
   
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState(() => (requestedYear >= 2000 && requestedYear <= 2100 ? requestedYear : new Date().getFullYear()));
   const [contributions, setContributions] = useState<Contribution[]>([]);
-  const [viewMode, setViewModeState] = useState<'individual' | 'period' | 'unpaid'>(() => {
-    if (requestedViewMode === 'individual' || requestedViewMode === 'period' || requestedViewMode === 'unpaid') {
-      try {
-        localStorage.setItem('contributions_view_mode', requestedViewMode);
-      } catch (e) {}
-      return requestedViewMode;
-    }
-    if (initialStudentId) {
-      return 'individual';
-    }
-    try {
-      const saved = localStorage.getItem('contributions_view_mode');
-      if (saved === 'individual' || saved === 'period' || saved === 'unpaid') {
-        return saved;
-      }
-    } catch (e) {}
-    return 'individual';
-  });
 
-  const setViewMode = useCallback((mode: 'individual' | 'period' | 'unpaid') => {
-    setViewModeState(mode);
-    try {
-      localStorage.setItem('contributions_view_mode', mode);
-    } catch (e) {}
-  }, []);
-
-  // Sincroniza viewMode com o estado de navegação caso o usuário venha do Dashboard ou outros atalhos
+  // Redireciona acessos legados de inadimplência e conferência ao Relatório Financeiro
   useEffect(() => {
     const reqMode = (location.state as any)?.viewMode || (location.state as any)?.tab;
-    const reqStudentId = (location.state as any)?.studentId;
-    if (reqMode === 'individual' || reqMode === 'period' || reqMode === 'unpaid') {
-      setViewMode(reqMode);
-      setReportTarget(reqStudentId ? 'student' : null);
-      setSelectedClassId('');
-      setUnpaidClassFilter('');
+    const reqYear = Number((location.state as any)?.year) || 0;
+    if (reqMode === 'unpaid') {
+      navigate('/financial-report?status=pending&target=class&classId=all', { replace: true });
+      return;
     }
-  }, [location.state, setViewMode]);
-
-  // Estados para seleção de tipo de alvo e periodicidade (sem nenhuma turma ou aluno pré-carregado)
-  const [reportTarget, setReportTarget] = useState<'class' | 'student' | null>(null);
-  const [selectedClassId, setSelectedClassId] = useState<string>('');
-  const [periodOption, setPeriodOption] = useState<'mensal' | 'semestral' | 'anual'>('mensal');
-  const [selectedMonth, setSelectedMonth] = useState<number>(() => new Date().getMonth() + 1);
-  const [selectedSemester, setSelectedSemester] = useState<1 | 2>(() => (new Date().getMonth() + 1 <= 6 ? 1 : 2));
-
-  // Inicialização de datas estritamente alinhada com o período selecionado (padrão: Mês Atual)
-  const [startDate, setStartDate] = useState(() => {
-    const now = new Date();
-    const yr = now.getFullYear();
-    const m = now.getMonth() + 1;
-    const sem: 1 | 2 = m <= 6 ? 1 : 2;
-    return computePeriodDateRange('mensal', m, sem, yr).start;
-  });
-  const [endDate, setEndDate] = useState(() => {
-    const now = new Date();
-    const yr = now.getFullYear();
-    const m = now.getMonth() + 1;
-    const sem: 1 | 2 = m <= 6 ? 1 : 2;
-    return computePeriodDateRange('mensal', m, sem, yr).end;
-  });
-
-  // Estados para ordenação da tabela de lançamentos por período
-  const [periodSortField, setPeriodSortField] = useState<'date' | 'name' | 'amount'>('date');
-  const [periodSortDirection, setPeriodSortDirection] = useState<'asc' | 'desc'>('desc'); // Padrão: mais recente para o mais antigo
-
-  const handlePeriodSort = (field: 'date' | 'name' | 'amount') => {
-    if (periodSortField === field) {
-      setPeriodSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
-    } else {
-      setPeriodSortField(field);
-      setPeriodSortDirection(field === 'name' ? 'asc' : 'desc');
+    if (reqMode === 'period') {
+      navigate('/financial-report?tab=payments', { replace: true });
+      return;
     }
-  };
+    if (reqYear >= 2000 && reqYear <= 2100) {
+      setSelectedYear(reqYear);
+    }
+  }, [location.state, navigate]);
 
-  const [periodData, setPeriodData] = useState<(Contribution & { student?: Student })[]>([]);
   const [recentContributions, setRecentContributions] = useState<(Contribution & { student?: Student })[]>([]);
-  const [filterType, setFilterType] = useState<'payment' | 'created'>('payment');
-  const [searchByName, setSearchByName] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [classes, setClasses] = useState<Class[]>([]);
   const [allEnrollments, setAllEnrollments] = useState<any[]>([]);
@@ -262,21 +125,6 @@ export function Contributions() {
     return undefined;
   }, [classes, allEnrollments]);
 
-  const applyPeriodDates = useCallback((period: 'mensal' | 'semestral' | 'anual', m: number, sem: 1 | 2, yr: number) => {
-    const { start: s, end: e } = computePeriodDateRange(period, m, sem, yr);
-    setStartDate(s);
-    setEndDate(e);
-    setSelectedYear(yr);
-    setUnpaidYear(yr);
-    return { start: s, end: e };
-  }, []);
-  
-  // Scoped Classes to active unit
-  const scopedClasses = useMemo(() => {
-    if (!selectedUnitId || selectedUnitId === 'all') return classes;
-    return classes.filter(c => isItemInUnit(getItemUnitId(c), selectedUnitId, activeUnits));
-  }, [classes, selectedUnitId, activeUnits]);
-
   // Lista dinâmica de exercícios (anos) abrangendo anos históricos, turmas e contribuições
   const availableExerciseYears = useMemo(() => {
     const currentYr = new Date().getFullYear();
@@ -292,12 +140,8 @@ export function Contributions() {
       const y = Number(c.reference_year);
       if (y >= 2000 && y <= 2100) yrSet.add(y);
     });
-    periodData.forEach(c => {
-      const y = Number(c.reference_year);
-      if (y >= 2000 && y <= 2100) yrSet.add(y);
-    });
     return Array.from(yrSet).sort((a, b) => b - a);
-  }, [classes, contributions, periodData]);
+  }, [classes, contributions]);
 
   const isStudentInActiveUnit = useCallback((student: Student | null | undefined, extraClasses?: Class[]) => {
     if (!student) return false;
@@ -308,7 +152,6 @@ export function Contributions() {
     return isItemInUnit(studentUnit, selectedUnitId, activeUnits);
   }, [classes, resolveStudentClass, selectedUnitId, activeUnits]);
   const [institution, setInstitution] = useState<any>(null);
-  const [selectedForPrint, setSelectedForPrint] = useState<Contribution[]>([]);
   const [notification, setNotification] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [deleteConfirmationFor, setDeleteConfirmationFor] = useState<Contribution | null>(null);
@@ -318,10 +161,8 @@ export function Contributions() {
   const [receiptPrintJob, setReceiptPrintJob] = useState<{ items: Contribution[]; copies: 1 | 2 } | null>(null);
   const [isPrintingStatement, setIsPrintingStatement] = useState(false);
   const [statementPrintJob, setStatementPrintJob] = useState(false);
-  const [expandedStudents, setExpandedStudents] = useState<string[]>([]);
   const [academicSettingsList, setAcademicSettingsList] = useState<any[]>([]);
   const [financialSettings, setFinancialSettings] = useState<FinancialSettings | null>(null);
-  const [isResultsCollapsed, setIsResultsCollapsed] = useState(false);
 
   const resolveStudentFeeForPeriod = useCallback((
     student: Student,
@@ -345,40 +186,21 @@ export function Contributions() {
   const { profile, canDelete } = useAuth();
   const [enteredPin, setEnteredPin] = useState('');
   const [pinError, setPinError] = useState('');
-  // Helper to calculate expected months for a student in a specific year
-  const getExpectedMonthsForStudent = (student: Student, year: number, paidMonths: number[] = []) => {
-    const studentClass = resolveStudentClass(student);
-    const classSettings = academicSettingsList.find(s => s.id === student.class_id);
-    const studentUnit = getItemUnitId(student) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
-    const { settings: unitSettings } = resolveAcademicSettingsForUnit(studentUnit, academicSettingsList);
-    const activeSettings = classSettings || unitSettings;
-
-    const plan = getStudentContributionPlan(student, studentClass, year, paidMonths, activeSettings, {
-      enrollments: allEnrollments,
-      classes
+  // Helper único para calcular meses esperados do aluno no exercício (suporta prefixo academic_settings_)
+  const getExpectedMonthsForStudent = useCallback((student: Student, year: number, paidMonths: number[] = []) => {
+    return getExpectedMonthsForStudentUnified({
+      student,
+      year,
+      paidMonths,
+      classes,
+      academicSettingsList,
+      enrollments: allEnrollments
     });
-    return plan.expectedPeriods;
-  };
+  }, [classes, academicSettingsList, allEnrollments]);
 
-  // States for Unpaid (Mensalidades em Aberto) dashboard & full student pool for historical lookup
-  const [unpaidLoading, setUnpaidLoading] = useState(false);
+  // Pool completo de alunos para busca histórica
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [allActiveStudents, setAllActiveStudents] = useState<Student[]>([]);
-  const [unpaidContributions, setUnpaidContributions] = useState<Contribution[]>([]);
-  const [unpaidClassFilter, setUnpaidClassFilter] = useState<string>('');
-  const [unpaidSearchTerm, setUnpaidSearchTerm] = useState<string>('');
-  const [unpaidYear, setUnpaidYear] = useState<number>(new Date().getFullYear());
-  const [hideStudentName, setHideStudentName] = useState<boolean>(false);
-  const [showDateTime, setShowDateTime] = useState<boolean>(true);
-  const [showPendingTotalizer, setShowPendingTotalizer] = useState<boolean>(true);
-
-  const toggleStudentExpansion = (studentId: string) => {
-    setExpandedStudents(prev => 
-      prev.includes(studentId) 
-        ? prev.filter(id => id !== studentId) 
-        : [...prev, studentId]
-    );
-  };
 
   // Estados para o Formulário e Painel Eclesial de Contribuição
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
@@ -498,16 +320,6 @@ export function Contributions() {
   const [individualSubTab, setIndividualSubTab] = useState<'statement' | 'pending' | 'balance'>('statement');
   const [selectedPendingMonths, setSelectedPendingMonths] = useState<number[]>([]);
 
-  const isContributionWaived = (c: Contribution | any): boolean => {
-    if (!c) return false;
-    return Boolean(
-      c.is_waived === true ||
-      c.payment_method === 'Abono' ||
-      c.status === 'abonado' ||
-      (typeof c.observations === 'string' && c.observations.startsWith('[ABONO]'))
-    );
-  };
-
   useEffect(() => {
     if (!notification) return;
     const timer = setTimeout(() => {
@@ -519,12 +331,6 @@ export function Contributions() {
   useEffect(() => {
     fetchInitialData();
     fetchRecentContributions();
-    
-    // Se a aba inicial ativa for period, carrega os dados de período
-    const activeMode = requestedViewMode || (initialStudentId ? 'individual' : (localStorage.getItem('contributions_view_mode') || 'individual'));
-    if (activeMode === 'period') {
-      fetchPeriodContributions();
-    }
 
     const handleSettingsUpdated = (e: any) => {
       if (e.detail) {
@@ -536,19 +342,6 @@ export function Contributions() {
     window.addEventListener('financial_settings_updated', handleSettingsUpdated);
     return () => window.removeEventListener('financial_settings_updated', handleSettingsUpdated);
   }, []); // Only once on mount
-
-  // Filtragem 100% automática e reativa conforme seleção de Alvo (Turma/Aluno) e Período (Mensal/Semestral/Anual)
-  useEffect(() => {
-    if (viewMode === 'period') {
-      fetchPeriodContributions(startDate, endDate);
-    }
-  }, [viewMode, startDate, endDate, reportTarget, selectedClassId, selectedStudent?.id, selectedUnitId]);
-
-  useEffect(() => {
-    if (viewMode === 'unpaid') {
-      fetchUnpaidData(selectedYear);
-    }
-  }, [viewMode, selectedYear, selectedUnitId]);
 
   useEffect(() => {
     // Focus listener for automatic updates
@@ -758,7 +551,6 @@ export function Contributions() {
             setFormRAInput(formatRegistrationNumber(typedStudent.registration_number, ''));
             setFormNameInput(typedStudent.name || '');
             setStudents([typedStudent]);
-            setViewMode('individual');
             fetchContributions(typedStudent.id, selectedYear);
           }
         }
@@ -780,7 +572,6 @@ export function Contributions() {
       return;
     }
 
-    setIsResultsCollapsed(false);
     setIsSearching(true);
     try {
       if (!allStudentsCacheRef.current || allStudentsCacheRef.current.length === 0) {
@@ -820,114 +611,6 @@ export function Contributions() {
     }
   };
 
-  const fetchPeriodContributions = async (start = startDate, end = endDate) => {
-    // Exige escolha explícita de Alvo (Turma ou Aluno) antes de carregar listagens
-    if (!reportTarget) {
-      setPeriodData([]);
-      setLoading(false);
-      return;
-    }
-    if (reportTarget === 'class' && !selectedClassId) {
-      setPeriodData([]);
-      setLoading(false);
-      return;
-    }
-    if (reportTarget === 'student' && !selectedStudent && !searchByName.trim()) {
-      setPeriodData([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const dateField = filterType === 'payment' ? 'payment_date' : 'created_at';
-      const dbStart = parseDateToDB(start);
-      const dbEnd = parseDateToDB(end);
-      
-      const filters = [];
-      if (dbStart) {
-        filters.push({
-          field: dateField,
-          operator: '>=',
-          value: dateField === 'created_at' ? new Date(`${dbStart}T00:00:00.000`).toISOString() : dbStart
-        });
-      }
-      if (dbEnd) {
-        filters.push({
-          field: dateField,
-          operator: '<=',
-          value: dateField === 'created_at' ? new Date(`${dbEnd}T23:59:59.999`).toISOString() : dbEnd + 'z'
-        });
-      }
-      
-      const docsData = await fetchQuery('contributions', filters);
-
-      if (!docsData) {
-        setPeriodData([]);
-        return;
-      }
-      
-      // Batch fetch students
-      const rawStudentIds = docsData.map(c => c.student_id).filter(Boolean);
-      const uniqueStudentIds = Array.from(new Set(rawStudentIds));
-      const studentMap = new Map();
-      
-      if (uniqueStudentIds.length > 0) {
-        const sData = await fetchQuery('students', [
-          { field: 'id', operator: 'in', value: uniqueStudentIds }
-        ]);
-        // Preserva TODOS os contribuintes (ativos e inativos) no histórico financeiro
-        (sData || []).forEach((s: any) => studentMap.set(s.id, s));
-      }
-
-      let data = docsData.map(c => ({
-        ...c,
-        student: studentMap.get(c.student_id) || {
-          id: c.student_id,
-          name: 'Contribuinte Histórico',
-          registration_number: '---',
-          status: 'Inativo'
-        }
-      }));
-
-      if (selectedUnitId && selectedUnitId !== 'all') {
-        data = data.filter(c => {
-          const student = c.student;
-          const studentClass = student ? resolveStudentClass(student) : undefined;
-          const itemUnit = (c as any).unit_id || (student ? getItemUnitId(student) : undefined) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
-          return isItemInUnit(itemUnit, selectedUnitId, activeUnits);
-        });
-      }
-
-      if (reportTarget === 'class' && selectedClassId && selectedClassId !== 'all') {
-        data = data.filter(c => {
-          if (c.student?.class_id === selectedClassId) return true;
-          if (c.student && isStudentInClass(c.student, selectedClassId, allEnrollments)) return true;
-          const sClass = resolveStudentClass(c.student);
-          return sClass?.id === selectedClassId;
-        });
-      }
-
-      if (reportTarget === 'student') {
-        if (selectedStudent) {
-          data = data.filter(c => c.student_id === selectedStudent.id);
-        } else if (searchByName.trim()) {
-          const term = searchByName.trim();
-          data = data.filter(c => matchesStudentSearch(c.student, term));
-        } else {
-          // Quando ALVO é por aluno e nada foi selecionado nem pesquisado, não traz listagem geral
-          data = [];
-        }
-      }
-
-      setPeriodData(data as any);
-    } catch (error: any) {
-      setNotification({ type: 'error', message: 'Erro ao buscar dados: ' + error.message });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const fetchContributions = async (studentId: string | undefined, year: number) => {
     if (!studentId) {
       setContributions([]);
@@ -955,169 +638,8 @@ export function Contributions() {
     }
   };
 
-  // Fetch all active students and contributions of selected year for the unpaid/debtors report
-  const fetchUnpaidData = async (targetYear = unpaidYear) => {
-    setUnpaidLoading(true);
-    try {
-      // 1. Fetch all students and enrollments locally
-      const [allStuds, rawEnrollments] = await Promise.all([
-        fetchAll('students'),
-        fetchAll('enrollments').catch(() => [])
-      ]);
-      setAllEnrollments(rawEnrollments || []);
-
-      const allStudsSorted = ([...(allStuds || [])] as Student[]).sort((a, b) => {
-        const activeDiff = (isStudentActive(a) ? 0 : 1) - (isStudentActive(b) ? 0 : 1);
-        if (activeDiff !== 0) return activeDiff;
-        return (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' });
-      });
-      const studs = allStudsSorted.filter(s => isStudentActive(s));
-
-      // 2. Fetch all contributions for this year (supporting both numeric and string values for reference_year)
-      const [yearContribsNum, yearContribsStr] = await Promise.all([
-        fetchQuery('contributions', [{ field: 'reference_year', operator: '==', value: targetYear }]),
-        fetchQuery('contributions', [{ field: 'reference_year', operator: '==', value: String(targetYear) }])
-      ]);
-      const combinedContribs = [...(yearContribsNum || []), ...(yearContribsStr || [])];
-      const uniqueContribs = Array.from(new Map(combinedContribs.map(c => [c.id, c])).values());
-
-      // 3. Ensure academic settings are loaded
-      await fetchAcademicSettings();
-
-      allStudentsCacheRef.current = allStudsSorted;
-      setAllStudents(allStudsSorted);
-      setAllActiveStudents(studs);
-      setUnpaidContributions(uniqueContribs as Contribution[]);
-    } catch (error: any) {
-      console.error('Error fetching unpaid data:', error);
-      setNotification({ type: 'error', message: 'Erro ao carregar inadimplência: ' + error.message });
-    } finally {
-      setUnpaidLoading(false);
-    }
-  };
-
   // Turma do aluno atualmente selecionado
   const selectedStudentClass = useMemo(() => resolveStudentClass(selectedStudent), [selectedStudent, resolveStudentClass]);
-
-  // Compute list of students with unpaid months
-  const unpaidReportList = useMemo(() => {
-    const activeSearch = (searchTerm || searchByName || unpaidSearchTerm).trim();
-
-    // Exige escolha explícita de Alvo (Turma ou Aluno) antes de carregar inadimplência
-    if (!reportTarget) {
-      return [];
-    }
-
-    // Se o ALVO for "Por Aluno", e nenhum aluno estiver selecionado nem houver termo pesquisado, nunca traz a lista geral!
-    if (reportTarget === 'student' && !selectedStudent && !activeSearch) {
-      return [];
-    }
-
-    const targetClass = reportTarget === 'class' ? (selectedClassId || unpaidClassFilter) : (unpaidClassFilter || 'all');
-    if (reportTarget === 'class' && !targetClass) return [];
-
-    const basePool = allStudents.length > 0 ? allStudents : allActiveStudents;
-    const scopedPool = (!selectedUnitId || selectedUnitId === 'all')
-      ? basePool
-      : basePool.filter(student => {
-          const studentClass = resolveStudentClass(student);
-          const studentUnit = getItemUnitId(student) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
-          return isItemInUnit(studentUnit, selectedUnitId, activeUnits);
-        });
-
-    return scopedPool.map(student => {
-      // Paid months this year
-      const paidMonths = unpaidContributions
-        .filter(c => c.student_id === student.id)
-        .map(c => c.reference_month);
-
-      // Expected months for this student in the selected unpaidYear, aligned with academic settings
-      let expectedMonths = getExpectedMonthsForStudent(student, unpaidYear, paidMonths);
-      
-      // Filtrar conforme periodicidade selecionada
-      if (periodOption === 'mensal') {
-        expectedMonths = expectedMonths.filter(m => m === selectedMonth);
-      } else if (periodOption === 'semestral') {
-        const semMonths = selectedSemester === 1 ? [1, 2, 3, 4, 5, 6] : [7, 8, 9, 10, 11, 12];
-        expectedMonths = expectedMonths.filter(m => semMonths.includes(m));
-      }
-
-      // Unpaid months
-      const unpaidMonths = expectedMonths.filter(m => !paidMonths.includes(m));
-      
-      const feeByMonth: Record<number, number> = {};
-      let estimatedDebt = 0;
-      unpaidMonths.forEach(m => {
-        const mf = resolveStudentFeeForPeriod(student, unpaidYear, m);
-        feeByMonth[m] = mf;
-        estimatedDebt += mf;
-      });
-      const representativeMonth = unpaidMonths[unpaidMonths.length - 1] ?? (periodOption === 'mensal' ? selectedMonth : 1);
-      const studentFee = resolveStudentFeeForPeriod(student, unpaidYear, representativeMonth);
-
-      return {
-        student,
-        expectedMonths,
-        paidMonths,
-        unpaidMonths,
-        pendingCount: unpaidMonths.length,
-        studentFee,
-        feeByMonth,
-        estimatedDebt
-      };
-    })
-    .filter(item => item.pendingCount > 0) // only show if there are outstanding/pending months
-    .filter(item => {
-      // Se alvo for aluno:
-      if (reportTarget === 'student') {
-        if (selectedStudent) {
-          return item.student.id === selectedStudent.id;
-        }
-        if (activeSearch) {
-          return matchesStudentSearch(item.student, activeSearch);
-        }
-        return false;
-      }
-
-      // Se alvo for turma:
-      if (activeSearch && !matchesStudentSearch(item.student, activeSearch)) {
-        return false;
-      }
-      if (!targetClass || targetClass === 'all') return true;
-      return isStudentInClass(item.student, targetClass, allEnrollments);
-    });
-  }, [allStudents, allActiveStudents, allEnrollments, unpaidContributions, unpaidYear, unpaidSearchTerm, searchTerm, searchByName, unpaidClassFilter, selectedClassId, reportTarget, selectedStudent, periodOption, selectedMonth, selectedSemester, selectedUnitId, activeUnits, resolveStudentFeeForPeriod]);
-
-  // Calculate stats breakdown for top overview cards (overdue vs future/to-be-due)
-  const unpaidStats = useMemo(() => {
-    let totalOverdueMonths = 0;
-    let totalFutureMonths = 0;
-    let totalOverdueDebt = 0;
-    let totalFutureDebt = 0;
-    
-    unpaidReportList.forEach(item => {
-      const fallbackFee = item.studentFee || 100;
-      item.unpaidMonths.forEach(m => {
-        const fee = item.feeByMonth?.[m] ?? fallbackFee;
-        const isFuture = isPeriodFuture(m, unpaidYear);
-        if (isFuture) {
-          totalFutureMonths++;
-          totalFutureDebt += fee;
-        } else {
-          totalOverdueMonths++;
-          totalOverdueDebt += fee;
-        }
-      });
-    });
-    
-    return {
-      totalOverdueDebt,
-      totalFutureDebt,
-      totalOverdueMonths,
-      totalFutureMonths,
-      totalUnpaidAmount: totalOverdueDebt + totalFutureDebt
-    };
-  }, [unpaidReportList, unpaidYear]);
 
   const currentExpectedMonths = useMemo(() => {
     if (!selectedStudent) return [];
@@ -1176,193 +698,7 @@ export function Contributions() {
     setManualDate(format(new Date(), 'yyyy-MM-dd'));
   };
 
-  // Generate PDF report and trigger direct print for unpaid fees (Relatório de Inadimplência)
-  const generateUnpaidReport = () => {
-    try {
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.width;
-      const pageHeight = doc.internal.pageSize.height;
-      const margin = 14;
 
-      let currentY = 12;
-
-      // 1. Institutional Header
-      let textStartX = margin;
-      if (institution?.logo_url) {
-        try {
-          doc.addImage(institution.logo_url, 'PNG', margin, currentY, 20, 20);
-          textStartX = margin + 24;
-        } catch (e) {
-          console.error('Error adding logo to PDF', e);
-        }
-      }
-
-      doc.setFontSize(8);
-      doc.setTextColor(100, 100, 100);
-      doc.setFont('helvetica', 'bold');
-      doc.text((institution?.diocese_name || 'DIOCESE DE GUARULHOS').toUpperCase(), textStartX, currentY + 5);
-
-      doc.setFontSize(12);
-      doc.setTextColor(19, 27, 46);
-      doc.setFont('helvetica', 'bold');
-      doc.text((institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, currentY + 11);
-
-      doc.setFontSize(8.5);
-      doc.setTextColor(120, 120, 120);
-      doc.setFont('helvetica', 'bold');
-      doc.text((institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO').toUpperCase(), textStartX, currentY + 16);
-
-      currentY += 22;
-
-      // Divider Line
-      doc.setDrawColor(19, 27, 46);
-      doc.setLineWidth(0.6);
-      doc.line(margin, currentY, pageWidth - margin, currentY);
-
-      currentY += 7;
-
-      // 2. Report Title & Subheader Info
-      doc.setFontSize(11);
-      doc.setTextColor(19, 27, 46);
-      doc.setFont('helvetica', 'bold');
-      doc.text('RELATÓRIO DE INADIMPLÊNCIA / MENSALIDADES EM ABERTO', margin, currentY);
-
-      // Date and Time aligned to the right side (only if showDateTime is enabled)
-      if (showDateTime) {
-        const emissionDateTime = `EMISSÃO: ${new Date().toLocaleDateString('pt-BR')} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-        doc.setFontSize(7.5);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 100, 100);
-        doc.text(emissionDateTime.toUpperCase(), pageWidth - margin, currentY, { align: 'right' });
-      }
-
-      currentY += 6;
-
-      const activeClassFilter = selectedClassId || unpaidClassFilter;
-      const selectedClassName = reportTarget === 'student' && selectedStudent
-        ? `ALUNO: ${selectedStudent.name.toUpperCase()}`
-        : activeClassFilter === 'all'
-          ? 'TODAS AS TURMAS'
-          : (classes.find(c => c.id === activeClassFilter)?.name?.toUpperCase() || 'TURMA SELECIONADA');
-
-      // Prominent Class Title & Academic Reference Year
-      doc.setFontSize(10);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(19, 27, 46);
-      doc.text(`${reportTarget === 'student' && selectedStudent ? '' : 'TURMA: '}${selectedClassName}   •   ANO LETIVO: ${unpaidYear}`, margin, currentY);
-
-      currentY += 5;
-      if (hideStudentName) {
-        doc.setFontSize(7.5);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(180, 40, 40);
-        doc.text('IDENTIFICAÇÃO RESERVADA: EXIBINDO APENAS NÚMERO DE REGISTRO / MATRÍCULA (NOMES OCULTOS)', margin, currentY);
-      } else {
-        doc.setFontSize(7.5);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 100, 100);
-        doc.text('IDENTIFICAÇÃO PADRÃO: NOME COMPLETO E NÚMERO DE REGISTRO ACADÊMICO (RA)', margin, currentY);
-      }
-
-      currentY += 5;
-
-      // 3. Table Rows
-      const tableRows = unpaidReportList.map((item, index) => {
-        const studentName = item.student.name?.toUpperCase() || 'SEM NOME';
-        const studentRA = formatRegistrationNumber(item.student.registration_number, 'S/ RA');
-        const className = classes.find(c => c.id === item.student.class_id)?.name?.toUpperCase() || 'SEM TURMA';
-        const pendingMonthsText = item.unpaidMonths.map(m => formatContributionMonth(m, true).toUpperCase()).join(', ');
-        
-        const identification = hideStudentName 
-          ? `REGISTRO N°: ${studentRA}`
-          : `${studentName}\n(${studentRA})`;
-
-        return [
-          index + 1,
-          identification,
-          className,
-          item.pendingCount,
-          pendingMonthsText,
-          formatCurrency(item.estimatedDebt)
-        ];
-      });
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [[
-          '#', 
-          hideStudentName ? 'N° REGISTRO ACADÊMICO (MATRÍCULA)' : 'ESTUDANTE / REGISTRO ACADÊMICO', 
-          'TURMA VINCULADA', 
-          'MESES DEV.', 
-          'MESES PENDENTES', 
-          'VALOR ESTIMADO'
-        ]],
-        body: tableRows,
-        theme: 'striped',
-        headStyles: {
-          fillColor: [19, 27, 46],
-          textColor: [255, 255, 255],
-          fontSize: 8.5,
-          fontStyle: 'bold'
-        },
-        bodyStyles: {
-          fontSize: 8,
-          textColor: [40, 40, 40]
-        },
-        columnStyles: {
-          0: { cellWidth: 10 },
-          1: { cellWidth: 62 },
-          2: { cellWidth: 38 },
-          3: { cellWidth: 18, halign: 'center' },
-          4: { cellWidth: 32 },
-          5: { cellWidth: 22, halign: 'right' }
-        },
-        margin: { left: margin, right: margin }
-      });
-
-      // Total Summary (Opção de exibição do totalizador de pendentes)
-      if (showPendingTotalizer) {
-        const finalY = (doc as any).lastAutoTable.finalY + 8;
-        if (finalY + 20 < pageHeight - 15) {
-          doc.setFillColor(248, 250, 252);
-          doc.setDrawColor(226, 232, 240);
-          doc.rect(margin, finalY, pageWidth - (margin * 2), 16, 'FD');
-
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(8.5);
-          doc.setTextColor(19, 27, 46);
-
-          const totalStudents = unpaidReportList.length;
-          const totalEstimatedDebt = unpaidReportList.reduce((acc, curr) => acc + curr.estimatedDebt, 0);
-
-          doc.text(`TOTAL DE ALUNOS COM PENDÊNCIA(S): ${totalStudents}`, margin + 4, finalY + 6);
-          doc.text(`VALOR TOTAL PENDENTE ESTIMADO: ${formatCurrency(totalEstimatedDebt)}`, margin + 4, finalY + 11.5);
-        }
-      }
-
-      // Footer with page numbering
-      const totalPages = (doc as any).internal.getNumberOfPages();
-      
-      for (let i = 1; i <= totalPages; i++) {
-        doc.setPage(i);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(120, 120, 120);
-        
-        const footerLeft = `SISTEMA ESCMIN • ${institution?.name || 'Escola Diocesana de Ministérios'} • Relatório de Inadimplência`;
-        
-        doc.text(footerLeft, margin, pageHeight - 8, { align: 'left' });
-        doc.text(`Página ${i} de ${totalPages}`, pageWidth - margin, pageHeight - 8, { align: 'right' });
-      }
-
-      // 4. Download PDF for printing
-      doc.save(`Relatorio_Inadimplencia_${unpaidYear}.pdf`);
-      setNotification({ type: 'success', message: 'Relatório de inadimplência gerado em PDF com sucesso!' });
-    } catch (error) {
-      console.error('Error generating unpaid report:', error);
-      setNotification({ type: 'error', message: 'Erro ao gerar relatório de inadimplência.' });
-    }
-  };
 
   useEffect(() => {
     if (selectedStudent) {
@@ -1379,17 +715,15 @@ export function Contributions() {
       return;
     }
     setSelectedStudent(student);
-    setSelectedForPrint([]);
-    setIsResultsCollapsed(true);
     handleSelectStudentForForm(student);
   };
 
   useEffect(() => {
-    if (viewMode === 'individual' && selectedStudent) {
+    if (selectedStudent) {
       setFormRAInput((prev) => prev || formatRegistrationNumber(selectedStudent.registration_number, ''));
       setFormNameInput((prev) => prev || selectedStudent.name || '');
     }
-  }, [viewMode, selectedStudent?.id]);
+  }, [selectedStudent?.id]);
 
   const handleSelectStudentForForm = useCallback((student: Student, targetYear?: number) => {
     if (!isStudentInActiveUnit(student)) {
@@ -1413,8 +747,6 @@ export function Contributions() {
     setSelectedHistoryIdsForReceipt([]);
     setEditingContributionId(null);
     setOriginalContributionData(null);
-    setViewMode('individual');
-    setReportTarget('student');
 
     // Carrega dados básicos de identificação
     setFormRAInput(formatRegistrationNumber(student.registration_number, ''));
@@ -1537,10 +869,10 @@ export function Contributions() {
   selectedStudentRef.current = selectedStudent;
 
   useEffect(() => {
-    if (viewMode === 'individual' && !selectedStudentRef.current) {
+    if (!selectedStudentRef.current) {
       focusStudentSearchField();
     }
-  }, [readingType, viewMode, focusStudentSearchField]);
+  }, [readingType, focusStudentSearchField]);
 
   // Helper de informações sobre a última contribuição registrada (apenas se aluno estiver identificado)
   const latestContributionInfo = useMemo(() => {
@@ -2037,21 +1369,6 @@ export function Contributions() {
     }
   };
 
-  const togglePrintSelection = (contribution: Contribution) => {
-    setSelectedForPrint(prev => {
-      const isSelected = prev.some(c => c.id === contribution.id);
-      if (isSelected) {
-        return prev.filter(c => c.id !== contribution.id);
-      } else {
-        if (prev.length >= 6) {
-          setNotification({ type: 'error', message: '⚠️ AVISO: Limite máximo de 6 contribuições por recibo para manter a formatação em página única.' });
-          return prev;
-        }
-        return [...prev, contribution];
-      }
-    });
-  };
-
   const handleUnlinkPix = async () => {
     if (!unlinkConfirmationFor) return;
     const contrib = unlinkConfirmationFor;
@@ -2122,9 +1439,6 @@ export function Contributions() {
       await deleteData('contributions', contrib.id);
 
       setContributions(prev => prev.filter(c => c.id !== contrib.id));
-      
-      // Limpa seleção de impressão se estiver nela
-      setSelectedForPrint(prev => prev.filter(c => c.id !== contrib.id));
 
       // Limpar completamente o formulário e desativar modo de alteração (não deixa preenchido com dados do registro excluído)
       setSelectedHistoryId(null);
@@ -2390,25 +1704,6 @@ export function Contributions() {
     }
   };
 
-  const generateSelectedReceipts = (specificBatch?: Contribution[], action: 'save' | 'print' = 'save') => {
-    const currentContribs = specificBatch || selectedForPrint;
-    if (currentContribs.length === 0) return;
-    
-    // Sort by year then month
-    const sortedContribs = [...currentContribs].sort((a, b) => {
-      if (a.reference_year !== b.reference_year) {
-        return a.reference_year - b.reference_year;
-      }
-      return a.reference_month - b.reference_month;
-    });
-    
-    if (sortedContribs.length === 1) {
-      generateReceipt(sortedContribs[0], action);
-    } else {
-      generateMultiReceipt(sortedContribs, action);
-    }
-  };
-
   const generateMultiReceipt = async (selectedContribs: Contribution[], action: 'save' | 'print' = 'save', copies: 1 | 2 = 2) => {
     const student = (selectedContribs[0] as any)?.student || selectedStudent;
     if (!student) return;
@@ -2533,7 +1828,7 @@ export function Contributions() {
       doc.setTextColor(15, 23, 42); // slate-900
       doc.text(`Janeiro a Dezembro de ${selectedYear}`, rightColX, boxY + 10);
 
-      const unpaidExpected = currentExpectedMonths.filter(m => !contributions.some(c => c.reference_month === m));
+      const unpaidExpected = currentExpectedMonths.filter(m => !contributions.some(c => Number(c.reference_month) === Number(m)));
       const situationText = !isStudentActive(selectedStudent)
         ? `Histórico (${getInactiveStudentTag(selectedStudent) || 'Inativo'})`
         : (unpaidExpected.length === 0 ? 'Regularizado' : 'Em Aberto');
@@ -2721,73 +2016,11 @@ export function Contributions() {
     setNameSuggestions([]);
     setIsSuggestionsOpen(false);
     setSearchTerm('');
-    setSearchByName('');
-    setUnpaidSearchTerm('');
     setStudents([]);
-    setSelectedForPrint([]);
-    setPeriodData([]);
-    setReportTarget(null);
-    setSelectedClassId('');
-    setUnpaidClassFilter('');
-    setPeriodOption('mensal');
-    const m = new Date().getMonth() + 1;
     const yr = new Date().getFullYear();
-    const sem: 1 | 2 = m <= 6 ? 1 : 2;
-    setSelectedMonth(m);
-    setSelectedSemester(sem);
     setSelectedYear(yr);
-    applyPeriodDates('mensal', m, sem, yr);
+    setSelectedFormYear(yr);
     focusStudentSearchField();
-  };
-
-  const handleSwitchTab = (nextMode: 'individual' | 'unpaid' | 'period') => {
-    if (nextMode === viewMode) return;
-    const now = new Date();
-    const curMonth = now.getMonth() + 1;
-    const curYear = now.getFullYear();
-    const curSem: 1 | 2 = curMonth <= 6 ? 1 : 2;
-
-    // Limpa todos os filtros, alvos, seleções e resultados ao alternar entre as abas
-    setSelectedStudent(null);
-    setIsFormUnlocked(false);
-    isNewEntryModeRef.current = false;
-    setIsNewEntryMode(false);
-    setContributions([]);
-    setSelectedHistoryId(null);
-    setSelectedHistoryIdsForReceipt([]);
-    setEditingContributionId(null);
-    setOriginalContributionData(null);
-    setHistorySortBy('month');
-    setHistorySortDirection('asc');
-    setFormRAInput('');
-    setFormNameInput('');
-    setNameSuggestions([]);
-    setIsSuggestionsOpen(false);
-    setSearchTerm('');
-    setSearchByName('');
-    setUnpaidSearchTerm('');
-    setStudents([]);
-    setSelectedForPrint([]);
-    setPeriodData([]);
-    setExpandedStudents([]);
-    setIsResultsCollapsed(false);
-
-    setReportTarget(null);
-    setSelectedClassId('');
-    setUnpaidClassFilter('');
-
-    setPeriodOption('mensal');
-    setSelectedMonth(curMonth);
-    setSelectedSemester(curSem);
-    setSelectedYear(curYear);
-    setSelectedFormYear(curYear);
-    setUnpaidYear(curYear);
-    applyPeriodDates('mensal', curMonth, curSem, curYear);
-
-    setViewMode(nextMode);
-    if (nextMode === 'unpaid') {
-      fetchUnpaidData(curYear);
-    }
   };
 
   const filteredStudents = students;
@@ -2799,9 +2032,34 @@ export function Contributions() {
         title="Gestão de Contribuições"
         description="Lançamento e controle de contribuições de uso interno da tesouraria."
         icon={TrendingUp}
-        badge="Tesouraria & Conferência"
+        badge="Tesouraria"
         className="!mb-0 mb-0"
-      />
+      >
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs shadow-2xs">
+          <Calendar size={14} className="text-[#007b8f]" />
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Exercício:</span>
+          <select
+            value={selectedYear}
+            title="Selecionar ano de exercício financeiro"
+            onChange={(e) => {
+              const yr = parseInt(e.target.value);
+              setSelectedYear(yr);
+              setSelectedFormYear(yr);
+              setSelectedHistoryId(null);
+              setSelectedHistoryIdsForReceipt([]);
+              if (selectedStudent) {
+                fetchContributions(selectedStudent.id, yr);
+              }
+            }}
+            className="bg-slate-50 border border-slate-300 rounded-lg px-2 py-0.5 text-xs font-extrabold text-slate-800 cursor-pointer focus:ring-2 focus:ring-cyan-500/20"
+          >
+            {availableExerciseYears.map(y => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+          <span className="text-[10px] text-slate-400 font-mono hidden xl:inline">01/01/{selectedYear} a 31/12/{selectedYear}</span>
+        </div>
+      </PageHeader>
 
       {/* Unit Conflict Banner */}
       <UnitConflictBanner
@@ -2814,882 +2072,10 @@ export function Contributions() {
         selectedItemName={selectedStudent?.name}
       />
 
-      {/* 1. Barra Superior de Módulos (Estilo Eclesial) */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 flex-1 min-w-[320px]">
-          <button
-            type="button"
-            title="Acessar lançamento individual de contribuições do aluno"
-            onClick={() => handleSwitchTab('individual')}
-            className={cn(
-              "flex-1 py-2 px-3 text-center text-xs font-bold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs",
-              viewMode === 'individual'
-                ? "bg-slate-800 text-white ring-2 ring-blue-600/30 shadow-md font-extrabold"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50/80 border border-slate-200/70"
-            )}
-          >
-            <Receipt size={15} className={viewMode === 'individual' ? "text-blue-300" : "text-blue-600"} />
-            <span>Lançamento de Contribuição</span>
-          </button>
-
-          <button
-            type="button"
-            title="Consultar inadimplência e mensalidades em atraso"
-            onClick={() => handleSwitchTab('unpaid')}
-            className={cn(
-              "flex-1 py-2 px-3 text-center text-xs font-bold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs",
-              viewMode === 'unpaid'
-                ? "bg-[#00174b] text-white ring-2 ring-rose-600/40 shadow-md font-extrabold"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50/80 border border-slate-200/70"
-            )}
-          >
-            <AlertCircle size={15} className={viewMode === 'unpaid' ? "text-rose-300" : "text-rose-600"} />
-            <span>Inadimplência / Atrasados</span>
-          </button>
-
-          <button
-            type="button"
-            title="Conferir contribuições lançadas por período ou turma"
-            onClick={() => handleSwitchTab('period')}
-            className={cn(
-              "flex-1 py-2 px-3 text-center text-xs font-bold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs",
-              viewMode === 'period'
-                ? "bg-[#00174b] text-white ring-2 ring-blue-600/40 shadow-md font-extrabold"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 bg-slate-50/80 border border-slate-200/70"
-            )}
-          >
-            <FileText size={15} className={viewMode === 'period' ? "text-blue-300" : "text-blue-600"} />
-            <span>Conferência / Por Período</span>
-          </button>
-        </div>
-
-        {/* Exercício / Período Corrente (Direita) */}
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-xs">
-          <Calendar size={14} className="text-[#007b8f]" />
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Exercício:</span>
-          <select
-            value={selectedYear}
-            title="Selecionar ano de exercício financeiro"
-            onChange={(e) => {
-              const yr = parseInt(e.target.value);
-              setSelectedYear(yr);
-              setSelectedFormYear(yr);
-              setUnpaidYear(yr);
-              setSelectedHistoryId(null);
-              setSelectedHistoryIdsForReceipt([]);
-              if (selectedStudent) {
-                fetchContributions(selectedStudent.id, yr);
-              }
-              if (viewMode === 'unpaid') {
-                fetchUnpaidData(yr);
-              }
-            }}
-            className="bg-white border border-slate-300 rounded-lg px-2 py-0.5 text-xs font-extrabold text-slate-800 cursor-pointer focus:ring-2 focus:ring-cyan-500/20"
-          >
-            {availableExerciseYears.map(y => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-          <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">01/01/{selectedYear} à 31/12/{selectedYear}</span>
-        </div>
-      </div>
-
-      {/* 2. Barra de Filtros (visível apenas nos modos de Inadimplência e Conferência) */}
-      {viewMode !== 'individual' && (
-      <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200/90 shadow-2xs shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        {/* Lado Esquerdo: Alvo (Por Turma vs Por Aluno) + Seleção e Informação da Turma */}
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap min-w-0">
-          <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider shrink-0">
-            Alvo:
-          </span>
-          <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
-            <button
-              type="button"
-              title="Filtrar consulta por turma"
-              onClick={() => {
-                setReportTarget('class');
-                setSelectedClassId('');
-                setUnpaidClassFilter('');
-                setSelectedStudent(null);
-                setSearchTerm('');
-                setSearchByName('');
-                setUnpaidSearchTerm('');
-                setStudents([]);
-                setPeriodData([]);
-              }}
-              className={cn(
-                "px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5",
-                reportTarget === 'class' && (viewMode === 'period' || viewMode === 'unpaid')
-                  ? "bg-[#00174b] text-white shadow-2xs font-extrabold"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <GraduationCap size={13} />
-              <span>Por Turma</span>
-            </button>
-            <button
-              type="button"
-              title="Filtrar consulta por aluno específico"
-              onClick={() => {
-                setReportTarget('student');
-                setSelectedClassId('');
-                setUnpaidClassFilter('');
-                setSelectedStudent(null);
-                setSearchTerm('');
-                setSearchByName('');
-                setUnpaidSearchTerm('');
-                setStudents([]);
-                setPeriodData([]);
-              }}
-              className={cn(
-                "px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5",
-                reportTarget === 'student'
-                  ? "bg-[#00174b] text-white shadow-2xs font-extrabold"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              <UserIcon size={13} />
-              <span>Por Aluno</span>
-            </button>
-          </div>
-
-          {!reportTarget && (
-            <span className="text-[11px] font-semibold text-slate-400 italic px-1">
-              Selecione Por Turma ou Por Aluno
-            </span>
-          )}
-
-          {/* Opção Por Turma: Dropdown de Turmas */}
-          {reportTarget === 'class' && (
-            <div className="flex items-center gap-1.5 min-w-[200px] sm:min-w-[240px]">
-              <select
-                value={selectedClassId}
-                title="Selecionar turma para filtrar contribuições"
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSelectedClassId(val);
-                  setUnpaidClassFilter(val);
-                }}
-                className="w-full h-8.5 px-3 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors"
-              >
-                <option value="">Selecione uma turma...</option>
-                <option value="all">Todas as Turmas ({scopedClasses.length})</option>
-                {scopedClasses.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.code ? `${c.code} - ${c.name}` : c.name}{(c.status === 'Inativo' || c.status === 'Encerrada') ? ' [INATIVA]' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Opção Por Aluno: Aluno Selecionado + Informação da Turma OU Campo de Busca */}
-          {reportTarget === 'student' && (
-            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap min-w-0">
-              {selectedStudent ? (
-                <>
-                  <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 px-3 py-1 rounded-xl">
-                    <UserIcon size={13} className="text-blue-600 shrink-0" />
-                    <span className="text-xs font-extrabold text-blue-950 truncate max-w-[150px] sm:max-w-[200px]">
-                      {selectedStudent.name}
-                    </span>
-                    {!isStudentActive(selectedStudent) && (
-                      <span className="text-[9px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded uppercase">
-                        {getInactiveStudentTag(selectedStudent) || 'INATIVO'}
-                      </span>
-                    )}
-                    <span className="text-[10px] font-bold text-blue-700 bg-blue-100/80 px-1.5 py-0.5 rounded font-mono">
-                      {formatRegistrationNumber(selectedStudent.registration_number)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedStudent(null);
-                        setSearchByName('');
-                        setSearchTerm('');
-                        setUnpaidSearchTerm('');
-                        setStudents([]);
-                        setPeriodData([]);
-                      }}
-                      className="p-0.5 hover:bg-blue-200 rounded-md text-blue-700 hover:text-rose-600 transition-colors cursor-pointer"
-                      title="Trocar aluno"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-
-                  {/* Informação da Turma do Aluno */}
-                  <div className="flex items-center gap-1.5 px-3 py-1 bg-slate-100/90 border border-slate-200/90 rounded-xl text-xs font-bold text-slate-800 shrink-0 shadow-2xs">
-                    <GraduationCap size={14} className="text-blue-600 shrink-0" />
-                    <span className="text-[10px] uppercase font-black text-slate-500 tracking-wider">Turma:</span>
-                    <span className="text-slate-900 font-extrabold truncate max-w-[180px] sm:max-w-[240px]">
-                      {selectedStudentClass ? (
-                        `${selectedStudentClass.code ? `${selectedStudentClass.code} - ` : ''}${selectedStudentClass.name}`
-                      ) : (
-                        (selectedStudent as any).course || 'Sem Turma'
-                      )}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <div className="relative min-w-[220px] sm:min-w-[280px]">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="student-search-input-individual"
-                    type="text"
-                    placeholder="Digite o Nome ou RA do Aluno..."
-                    title="Pesquisar aluno por nome ou número de matrícula (RA)"
-                    value={searchTerm || searchByName}
-                    onChange={(e) => {
-                      setSearchByName(e.target.value);
-                      handleSearchStudents(e.target.value);
-                    }}
-                    className="w-full h-8.5 pl-8 pr-3 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                  />
-                  {students.length > 0 && !selectedStudent && (
-                    <div className="absolute left-0 top-full mt-1 w-full max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-1 space-y-1">
-                      {students.slice(0, 8).map(s => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          title={`Selecionar ${s.name}`}
-                          onClick={() => {
-                            if (!isStudentInActiveUnit(s)) {
-                              setNotification({
-                                type: 'error',
-                                message: 'Acesso restrito: este aluno pertence a outro polo/unidade e não pode ser acessado.'
-                              });
-                              return;
-                            }
-                            setSelectedStudent(s);
-                            setReportTarget('student');
-                            setSearchTerm('');
-                            setSearchByName('');
-                            setStudents([]);
-                          }}
-                          className="w-full text-left p-2 hover:bg-blue-50 rounded-lg text-xs transition-colors flex items-center justify-between cursor-pointer"
-                        >
-                          <div className="min-w-0 pr-2">
-                            <p className="font-bold text-slate-800 truncate flex items-center gap-1.5">
-                              <span>{s.name}</span>
-                              {!isStudentActive(s) && (
-                                <span className="text-[9px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded uppercase shrink-0">
-                                  {getInactiveStudentTag(s) || 'INATIVO'}
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-[10px] text-slate-400 font-mono">RA: {formatRegistrationNumber(s.registration_number)}</p>
-                          </div>
-                          <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded shrink-0">
-                            Selecionar
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Lado Direito: Período (Mensal / Semestral / Anual) com Tamanho Fixo */}
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider shrink-0">
-            Período:
-          </span>
-          <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200 shrink-0">
-            <button
-              type="button"
-              title="Filtrar contribuições por mês"
-              onClick={() => {
-                setPeriodOption('mensal');
-                const dates = applyPeriodDates('mensal', selectedMonth, selectedSemester, selectedYear);
-                if (viewMode === 'period') {
-                  fetchPeriodContributions(dates.start, dates.end);
-                }
-              }}
-              className={cn(
-                "px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
-                periodOption === 'mensal'
-                  ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              Mensal
-            </button>
-            <button
-              type="button"
-              title="Filtrar contribuições por semestre"
-              onClick={() => {
-                setPeriodOption('semestral');
-                const dates = applyPeriodDates('semestral', selectedMonth, selectedSemester, selectedYear);
-                if (viewMode === 'period') {
-                  fetchPeriodContributions(dates.start, dates.end);
-                }
-              }}
-              className={cn(
-                "px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
-                periodOption === 'semestral'
-                  ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              Semestral
-            </button>
-            <button
-              type="button"
-              title="Filtrar contribuições pelo ano completo"
-              onClick={() => {
-                setPeriodOption('anual');
-                const dates = applyPeriodDates('anual', selectedMonth, selectedSemester, selectedYear);
-                if (viewMode === 'period') {
-                  fetchPeriodContributions(dates.start, dates.end);
-                }
-              }}
-              className={cn(
-                "px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
-                periodOption === 'anual'
-                  ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                  : "text-slate-600 hover:text-slate-900"
-              )}
-            >
-              Anual
-            </button>
-          </div>
-
-          {/* Sub-seletores de Mês / Semestre / Ano com Tamanho Fixo */}
-          <div className="w-[275px] shrink-0 h-8.5 flex items-center bg-slate-50 border border-slate-200 rounded-xl px-2.5">
-            {periodOption === 'mensal' && (
-              <div className="w-full flex items-center justify-between">
-                <select
-                  value={selectedMonth}
-                  title="Selecionar mês de referência"
-                  onChange={(e) => {
-                    const m = Number(e.target.value);
-                    setSelectedMonth(m);
-                    const dates = applyPeriodDates('mensal', m, selectedSemester, selectedYear);
-                    if (viewMode === 'period') {
-                      fetchPeriodContributions(dates.start, dates.end);
-                    }
-                  }}
-                  className="bg-transparent text-xs font-bold text-slate-800 cursor-pointer focus:outline-none flex-1 truncate"
-                >
-                  {['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'].map((mName, idx) => (
-                    <option key={idx + 1} value={idx + 1}>{mName}</option>
-                  ))}
-                </select>
-                <span className="text-slate-300 px-2 shrink-0">/</span>
-                <select
-                  value={selectedYear}
-                  title="Selecionar ano de referência"
-                  onChange={(e) => {
-                    const yr = Number(e.target.value);
-                    setSelectedYear(yr);
-                    setUnpaidYear(yr);
-                    const dates = applyPeriodDates('mensal', selectedMonth, selectedSemester, yr);
-                    if (viewMode === 'period') {
-                      fetchPeriodContributions(dates.start, dates.end);
-                    }
-                  }}
-                  className="bg-transparent text-xs font-bold text-slate-800 cursor-pointer focus:outline-none shrink-0"
-                >
-                  {availableExerciseYears.map(yr => (
-                    <option key={yr} value={yr}>{yr}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {periodOption === 'semestral' && (
-              <div className="w-full flex items-center justify-between">
-                <select
-                  value={selectedSemester}
-                  title="Selecionar semestre de referência"
-                  onChange={(e) => {
-                    const sem = Number(e.target.value) as 1 | 2;
-                    setSelectedSemester(sem);
-                    const dates = applyPeriodDates('semestral', selectedMonth, sem, selectedYear);
-                    if (viewMode === 'period') {
-                      fetchPeriodContributions(dates.start, dates.end);
-                    }
-                  }}
-                  className="bg-transparent text-xs font-bold text-slate-800 cursor-pointer focus:outline-none flex-1 truncate pr-1"
-                >
-                  <option value={1}>1º Semestre (Jan a Jun)</option>
-                  <option value={2}>2º Semestre (Jul a Dez)</option>
-                </select>
-                <span className="text-slate-300 px-1.5 shrink-0">/</span>
-                <select
-                  value={selectedYear}
-                  title="Selecionar ano de referência"
-                  onChange={(e) => {
-                    const yr = Number(e.target.value);
-                    setSelectedYear(yr);
-                    setUnpaidYear(yr);
-                    const dates = applyPeriodDates('semestral', selectedMonth, selectedSemester, yr);
-                    if (viewMode === 'period') {
-                      fetchPeriodContributions(dates.start, dates.end);
-                    }
-                  }}
-                  className="bg-transparent text-xs font-bold text-slate-800 cursor-pointer focus:outline-none shrink-0"
-                >
-                  {availableExerciseYears.map(yr => (
-                    <option key={yr} value={yr}>{yr}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {periodOption === 'anual' && (
-              <div className="w-full flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">Exercício:</span>
-                <select
-                  value={selectedYear}
-                  title="Selecionar exercício anual"
-                  onChange={(e) => {
-                    const yr = Number(e.target.value);
-                    setSelectedYear(yr);
-                    setUnpaidYear(yr);
-                    const dates = applyPeriodDates('anual', selectedMonth, selectedSemester, yr);
-                    if (viewMode === 'period') {
-                      fetchPeriodContributions(dates.start, dates.end);
-                    }
-                  }}
-                  className="bg-transparent text-xs font-bold text-slate-800 cursor-pointer focus:outline-none"
-                >
-                  {availableExerciseYears.map(yr => (
-                    <option key={yr} value={yr}>{yr} (Ano Completo)</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {selectedStudent && (
-            <button
-              type="button"
-              onClick={clearSelection}
-              className="h-8.5 px-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-1 active:scale-95 cursor-pointer"
-              title="Limpar seleção do aluno"
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
-      </div>
-      )}
-
       <div className="flex-1 flex flex-col lg:flex-row gap-4 lg:gap-2 lg:overflow-hidden overflow-visible">
-        {/* Sidebar - Aba Resultados com Fundo Bordô Claro */}
-        {viewMode !== 'individual' && students.length > 0 && (
-          isResultsCollapsed ? (
-            /* Collapsed State */
-            <div className="lg:w-12 w-full bg-[#fdf2f4] rounded-2xl border border-rose-200/80 flex lg:flex-col items-center justify-between p-2 shrink-0 transition-all duration-300 lg:order-last shadow-xs">
-              <button
-                onClick={() => setIsResultsCollapsed(false)}
-                className="w-full flex lg:flex-col items-center justify-between lg:justify-center gap-2 text-rose-900 hover:text-rose-950 font-black text-xs cursor-pointer p-1.5 rounded-xl hover:bg-rose-100/80 transition-all group"
-                title="Expandir resultados de busca"
-              >
-                <div className="p-2 bg-rose-200/80 text-rose-950 rounded-xl group-hover:scale-105 transition-transform flex items-center justify-center">
-                  <ChevronLeft size={16} className="hidden lg:block" />
-                  <ChevronDown size={16} className="lg:hidden" />
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-widest [writing-mode:vertical-lr] rotate-180 hidden lg:block py-2">
-                  Resultados ({students.length})
-                </span>
-                <span className="text-xs font-black uppercase tracking-wider lg:hidden">
-                  Ver Resultados ({students.length})
-                </span>
-              </button>
-            </div>
-          ) : (
-            /* Expanded State */
-            <div className="w-full lg:w-80 bg-[#fdf2f4] rounded-2xl shadow-sm border border-rose-200/80 flex flex-col overflow-hidden transition-all duration-300 lg:order-last shrink-0">
-              <div className="p-3.5 sm:p-4 border-b border-rose-200/60 bg-rose-100/50 flex items-center justify-between">
-                <h3 className="text-[10px] font-black text-rose-900 uppercase tracking-widest flex items-center gap-2">
-                  Resultados
-                  <span className="px-2 py-0.5 bg-rose-200 text-rose-950 font-black rounded-lg text-[10px]">{students.length}</span>
-                </h3>
-                <button
-                  onClick={() => setIsResultsCollapsed(true)}
-                  className="px-2 py-1 bg-rose-200/60 hover:bg-rose-200 text-rose-900 hover:text-rose-950 rounded-lg transition-all text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 cursor-pointer"
-                  title="Recolher aba de resultados"
-                >
-                  <span>Recolher</span>
-                  <ChevronRight size={14} className="hidden lg:block" />
-                  <ChevronUp size={14} className="lg:hidden" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto max-h-60 lg:max-h-none p-2 space-y-1">
-                {students.length === 0 && searchTerm.length >= 3 && !isSearching && (
-                  <div className="p-8 text-center space-y-3">
-                    <Search size={32} className="mx-auto text-rose-300" />
-                    <p className="text-xs font-bold text-rose-800/70">Nenhum contribuinte encontrado.</p>
-                  </div>
-                )}
-                {students.map((student) => (
-                  <button
-                    key={student.id}
-                    title={`Abrir lançamentos de ${student.name}`}
-                    onClick={() => { setViewMode('individual'); handleSelectStudent(student); }}
-                    className={cn(
-                      "w-full flex items-center gap-3.5 p-3.5 rounded-xl transition-all text-left cursor-pointer",
-                      selectedStudent?.id === student.id 
-                        ? "bg-[#721c24] text-white shadow-lg shadow-rose-900/20" 
-                        : "bg-white/80 hover:bg-white text-slate-700 border border-rose-100/80 shadow-xs"
-                    )}
-                  >
-                    <div className={cn(
-                      "w-9 h-9 rounded-lg flex items-center justify-center font-black text-[10px] shrink-0",
-                      selectedStudent?.id === student.id ? "bg-white/20 text-white" : "bg-rose-100/70 text-rose-900"
-                    )}>
-                      {formatRegistrationNumber(student.registration_number).split('/')[0]}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-black truncate">{student.name}</p>
-                      <p className={cn(
-                        "text-[10px] font-bold truncate opacity-80",
-                        selectedStudent?.id === student.id ? "text-rose-100" : "text-rose-900/70"
-                      )}>
-                        {formatRegistrationNumber(student.registration_number)}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )
-        )}
-
         {/* Main Workspace */}
         <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
-          {viewMode === 'unpaid' ? (
-            <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/30">
-              {/* Unpaid Filters & Header */}
-              <div className="p-4 sm:p-5 border-b border-slate-100 bg-white flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
-                <div className="space-y-1">
-                  <h3 className="text-base font-black text-[#131b2e] flex items-center gap-2">
-                    <AlertCircle size={18} className="text-[#131b2e]" />
-                    Inadimplência de Mensalidades
-                  </h3>
-                  <p className="text-xs text-slate-500 font-medium">
-                    {!reportTarget ? (
-                      'Aguardando definição de Alvo (Por Turma ou Por Aluno)'
-                    ) : reportTarget === 'class' ? (
-                      !selectedClassId
-                        ? 'Aguardando seleção de turma'
-                        : selectedClassId === 'all'
-                          ? 'Todas as Turmas'
-                          : classes.find(c => c.id === selectedClassId)?.name || 'Turma Selecionada'
-                    ) : (
-                      selectedStudent 
-                        ? selectedStudent.name 
-                        : (searchTerm || searchByName ? `Busca: "${searchTerm || searchByName}"` : 'Aguardando seleção do aluno')
-                    )} • Exercício <strong>{unpaidYear}</strong> ({periodOption === 'mensal' ? `${['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'][selectedMonth - 1]}` : periodOption === 'semestral' ? `${selectedSemester}º Semestre` : '12 Meses'})
-                  </p>
-                </div>
-                
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {/* Opções do Relatório */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <label className="flex items-center gap-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 transition-all select-none border border-slate-200/60" title="Ocultar nomes no relatório">
-                      <input 
-                        type="checkbox" 
-                        checked={hideStudentName} 
-                        onChange={(e) => setHideStudentName(e.target.checked)} 
-                        title="Ocultar nomes no relatório"
-                        className="rounded border-slate-300 text-[#131b2e] focus:ring-slate-400 w-3.5 h-3.5 cursor-pointer accent-[#131b2e]" 
-                      />
-                      <span className="whitespace-nowrap text-[11px]">Ocultar Nome</span>
-                    </label>
-
-                    <label className="flex items-center gap-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 transition-all select-none border border-slate-200/60" title="Exibir totalizador no relatório">
-                      <input 
-                        type="checkbox" 
-                        checked={showPendingTotalizer} 
-                        onChange={(e) => setShowPendingTotalizer(e.target.checked)} 
-                        title="Exibir totalizador no relatório"
-                        className="rounded border-slate-300 text-[#131b2e] focus:ring-slate-400 w-3.5 h-3.5 cursor-pointer accent-[#131b2e]" 
-                      />
-                      <span className="whitespace-nowrap text-[11px]">Totalizador</span>
-                    </label>
-
-                    <label className="flex items-center gap-1.5 cursor-pointer bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-700 transition-all select-none border border-slate-200/60" title="Incluir data e hora no relatório">
-                      <input 
-                        type="checkbox" 
-                        checked={showDateTime} 
-                        onChange={(e) => setShowDateTime(e.target.checked)} 
-                        title="Incluir data e hora no relatório"
-                        className="rounded border-slate-300 text-[#131b2e] focus:ring-slate-400 w-3.5 h-3.5 cursor-pointer accent-[#131b2e]" 
-                      />
-                      <span className="whitespace-nowrap text-[11px]">Data e Hora</span>
-                    </label>
-                  </div>
-
-                  {/* Direct Print Button */}
-                  <button
-                    onClick={generateUnpaidReport}
-                    disabled={unpaidReportList.length === 0}
-                    className="h-9 px-3.5 bg-[#131b2e] text-white hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-md active:scale-95 cursor-pointer"
-                    title="Imprimir relatório de inadimplência"
-                  >
-                    <Printer size={14} />
-                    Imprimir Relatório
-                  </button>
-                </div>
-              </div>
-
-              {/* Unpaid Content Area */}
-              <div className="flex-1 overflow-y-auto p-5">
-                {unpaidLoading ? (
-                  <div className="h-64 flex flex-col items-center justify-center gap-3">
-                    <Loader2 size={36} className="text-blue-600 animate-spin" />
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Processando cruzamento de dados...</p>
-                  </div>
-                ) : !reportTarget ? (
-                  <div className="h-72 flex flex-col items-center justify-center text-slate-400 bg-white border border-slate-100 rounded-3xl p-8 shadow-sm text-center">
-                    <div className="w-16 h-16 bg-slate-100 border border-slate-200 rounded-2xl flex items-center justify-center mb-4 text-[#00174b]">
-                      <Search size={30} />
-                    </div>
-                    <h4 className="text-sm font-black text-[#131b2e] uppercase tracking-wider">Selecione um Alvo para Consultar</h4>
-                    <p className="text-xs text-slate-500 max-w-md mt-2 leading-relaxed">
-                      Escolha acima <strong>Por Turma</strong> ou <strong>Por Aluno</strong> e selecione o filtro desejado para consultar as mensalidades em aberto.
-                    </p>
-                  </div>
-                ) : reportTarget === 'class' && !selectedClassId ? (
-                  <div className="h-72 flex flex-col items-center justify-center text-slate-400 bg-white border border-slate-100 rounded-3xl p-8 shadow-sm text-center">
-                    <div className="w-16 h-16 bg-blue-50 border border-blue-100 rounded-2xl flex items-center justify-center mb-4 text-[#00174b]">
-                      <GraduationCap size={32} />
-                    </div>
-                    <h4 className="text-sm font-black text-[#131b2e] uppercase tracking-wider">Nenhuma Turma Selecionada</h4>
-                    <p className="text-xs text-slate-500 max-w-md mt-2 leading-relaxed">
-                      Selecione uma turma específica ou a opção <strong>Todas as Turmas</strong> no seletor acima para listar as pendências.
-                    </p>
-                  </div>
-                ) : reportTarget === 'student' && !selectedStudent && !(searchTerm || searchByName).trim() ? (
-                  <div className="h-72 flex flex-col items-center justify-center text-slate-400 bg-white border border-slate-100 rounded-3xl p-8 shadow-sm text-center">
-                    <div className="w-16 h-16 bg-blue-50 border border-blue-100 rounded-2xl flex items-center justify-center mb-4 text-[#00174b]">
-                      <UserIcon size={32} />
-                    </div>
-                    <h4 className="text-sm font-black text-[#131b2e] uppercase tracking-wider">Nenhum Aluno Selecionado</h4>
-                    <p className="text-xs text-slate-500 max-w-md mt-2 leading-relaxed">
-                      Você selecionou a consulta <strong>Por Aluno</strong>. Digite o <strong>Nome</strong> ou <strong>RA</strong> no campo de busca acima para verificar a situação de inadimplência e as parcelas pendentes do estudante.
-                    </p>
-                  </div>
-                ) : unpaidReportList.length === 0 ? (
-                  <div className="h-64 flex flex-col items-center justify-center text-slate-400 bg-white border border-slate-100 rounded-3xl p-8 shadow-sm text-center">
-                    <div className="w-16 h-16 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-center mb-4">
-                      <CheckCircle2 size={32} className="text-emerald-500 opacity-80" />
-                    </div>
-                    <h4 className="text-sm font-black text-[#131b2e] uppercase tracking-wider">Tudo Regularizado!</h4>
-                    <p className="text-xs text-center text-slate-400 max-w-sm mt-2 leading-relaxed">
-                      {reportTarget === 'student' && selectedStudent 
-                        ? `O aluno ${selectedStudent.name} não possui mensalidades pendentes para o exercício de ${unpaidYear}.`
-                        : `Nenhum estudante ativo elegível possui mensalidades pendentes para os filtros selecionados neste ano de ${unpaidYear}.`}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {/* Overview Cards */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between">
-                        <div>
-                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Alunos em Aberto</p>
-                          <h4 className="text-2xl font-black text-[#131b2e] mt-1">{unpaidReportList.length} Alunos</h4>
-                        </div>
-                        <div className="w-12 h-12 bg-slate-50 text-slate-600 rounded-2xl flex items-center justify-center">
-                          <UserIcon size={22} />
-                        </div>
-                      </div>
-                      <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between">
-                        <div>
-                          <p className="text-[10px] font-black text-rose-400 uppercase tracking-widest">Total Vencido (Atrasado)</p>
-                          <h4 className="text-2xl font-black text-rose-600 mt-1">
-                            {formatCurrency(unpaidStats.totalOverdueDebt)}
-                          </h4>
-                        </div>
-                        <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center">
-                          <DollarSign size={22} />
-                        </div>
-                      </div>
-                      <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between">
-                        <div>
-                          <p className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Total a Vencer (Projetado)</p>
-                          <h4 className="text-2xl font-black text-blue-600 mt-1">
-                            {formatCurrency(unpaidStats.totalFutureDebt)}
-                          </h4>
-                        </div>
-                        <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
-                          <DollarSign size={22} />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Table List of Debtors */}
-                    <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-                      <div className="overflow-x-auto custom-scrollbar">
-                        <table className="w-full text-left border-collapse min-w-[900px]">
-                        <thead>
-                          <tr className="bg-slate-50 border-b border-slate-100">
-                            <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-widest">Estudante</th>
-                            <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-widest">Turma</th>
-                            <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-widest text-center">Meses Pendentes</th>
-                            <th className="px-6 py-4 text-xs font-black text-slate-400 uppercase tracking-widest">Situação das Mensalidades (Ano Completo)</th>
-                            <th className="px-6 py-4 text-right text-xs font-black text-slate-400 uppercase tracking-widest">Valor Estimado</th>
-                            <th className="px-6 py-4"></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {unpaidReportList.map(item => {
-                            const itemClass = resolveStudentClass(item.student);
-                            const className = itemClass ? (itemClass.code ? `${itemClass.code} - ${itemClass.name}` : itemClass.name) : 'Sem turma';
-                            const currentYear = new Date().getFullYear();
-                            const currentMonth = new Date().getMonth() + 1; // 1-indexed
-
-                            const overdueMonths = item.unpaidMonths.filter(m => isPeriodOverdue(m, unpaidYear));
-                            const hasOverdue = overdueMonths.length > 0;
-
-                            return (
-                              <tr key={item.student.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors group">
-                                <td className="px-6 py-4">
-                                  <div className="flex items-center gap-3">
-                                    <div className={cn(
-                                      "w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm",
-                                      hasOverdue ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-blue-600"
-                                    )}>
-                                      {hideStudentName ? '#' : item.student.name.charAt(0)}
-                                    </div>
-                                    <div>
-                                      <p className="text-sm font-black text-[#131b2e] leading-snug">
-                                        {hideStudentName ? 'ALUNO RESERVADO' : item.student.name}
-                                      </p>
-                                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{formatRegistrationNumber(item.student.registration_number)}</p>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="px-6 py-4">
-                                  <span className="px-3 py-1 bg-slate-100 text-slate-600 rounded-lg text-[10px] font-black uppercase tracking-wider">
-                                    {className}
-                                  </span>
-                                </td>
-                                <td className={cn(
-                                  "px-6 py-4 text-center font-black text-sm",
-                                  hasOverdue ? "text-rose-600" : "text-blue-600"
-                                )}>
-                                  {item.pendingCount}
-                                </td>
-                                <td className="px-6 py-4">
-                                  <div className="flex flex-wrap gap-1 max-w-[340px]">
-                                    {/* Matrícula (Período 0) */}
-                                    {(item.expectedMonths.includes(0) || item.paidMonths.includes(0)) && (() => {
-                                      const isPaidMatr = item.paidMonths.includes(0);
-                                      const isExpectedMatr = item.expectedMonths.includes(0);
-                                      if (isPaidMatr) {
-                                        return (
-                                          <span 
-                                            key="matr-badge" 
-                                            className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-[8.5px] font-black uppercase tracking-wider flex items-center gap-0.5 shadow-sm shadow-emerald-500/5"
-                                            title="Taxa de Matrícula Paga / Liquidada"
-                                          >
-                                            MATR ✓
-                                          </span>
-                                        );
-                                      }
-                                      if (isExpectedMatr) {
-                                        return (
-                                          <span 
-                                            key="matr-badge" 
-                                            className="px-1.5 py-0.5 bg-rose-50 text-rose-600 border border-rose-200 rounded-md text-[8.5px] font-black uppercase tracking-wider flex items-center gap-0.5"
-                                            title="Matrícula Pendente (Obrigatória no 1º Ano)"
-                                          >
-                                            MATR !
-                                          </span>
-                                        );
-                                      }
-                                      return null;
-                                    })()}
-
-                                    {Array.from({ length: 12 }, (_, i) => i + 1).map(m => {
-                                      const isPaid = item.paidMonths.includes(m);
-                                      const isExpected = item.expectedMonths.includes(m);
-                                      const isFuture = isPeriodFuture(m, unpaidYear);
-                                      const monthName = MONTHS[m - 1].substring(0, 3).toUpperCase();
-
-                                      if (isPaid) {
-                                        return (
-                                          <span 
-                                            key={m} 
-                                            className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-[8.5px] font-black uppercase tracking-wider flex items-center gap-0.5 shadow-sm shadow-emerald-500/5"
-                                            title="Mensalidade Paga / Liquidada"
-                                          >
-                                            {monthName} ✓
-                                          </span>
-                                        );
-                                      }
-
-                                      if (isExpected) {
-                                        return (
-                                          <span 
-                                            key={m} 
-                                            className={cn(
-                                              "px-1.5 py-0.5 border rounded-md text-[8.5px] font-black uppercase tracking-wider flex items-center gap-0.5",
-                                              isFuture 
-                                                ? "bg-blue-50 text-blue-600 border-blue-100/50" 
-                                                : "bg-rose-50 text-rose-600 border-rose-100/50"
-                                            )}
-                                            title={isFuture ? 'Mensalidade a vencer' : 'Mensalidade vencida'}
-                                          >
-                                            {monthName}
-                                            {isFuture && <span className="text-[7px]">⏳</span>}
-                                          </span>
-                                        );
-                                      }
-
-                                      // Non-mandatory/Optional
-                                      return (
-                                        <span 
-                                          key={m} 
-                                          className="px-1.5 py-0.5 bg-slate-50 text-slate-400 border border-slate-200/40 border-dashed rounded-md text-[8.5px] font-black uppercase tracking-wider flex items-center gap-0.5"
-                                          title="Facultativo / Dispensado (1º Ano)"
-                                        >
-                                          {monthName}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                </td>
-                                <td className="px-6 py-4 text-right">
-                                  <span className={cn(
-                                    "text-sm font-black px-3 py-1.5 rounded-xl",
-                                    hasOverdue ? "text-rose-600 bg-rose-50" : "text-blue-600 bg-blue-50"
-                                  )}>
-                                    {formatCurrency(item.estimatedDebt)}
-                                  </span>
-                                </td>
-                                <td className="px-6 py-4 text-right">
-                                  <button
-                                    onClick={() => handleSelectStudentForForm(item.student, unpaidYear)}
-                                    title={`Regularizar pendências de ${item.student.name}`}
-                                    className="px-3 py-1.5 bg-blue-50 hover:bg-blue-600 hover:text-white text-blue-600 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
-                                  >
-                                    Regularizar
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : viewMode === 'individual' ? (
-            <div className="flex-1 bg-white rounded-xl shadow-md border border-slate-300 flex flex-col overflow-hidden">
+          <div className="flex-1 bg-white rounded-xl shadow-md border border-slate-300 flex flex-col overflow-hidden">
               {/* 1. Header Titlebar */}
               <div className="bg-slate-800 text-white px-4 py-2.5 flex items-center justify-between shrink-0 shadow-xs">
                 <div className="flex items-center gap-2">
@@ -4665,473 +3051,6 @@ export function Contributions() {
                 )}
               </div>
             </div>
-) : (
-            <div className="flex-1 flex flex-col p-4 overflow-hidden">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <FileText size={16} />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-black text-[#131b2e] leading-tight">Lançamentos de Contribuição</h3>
-                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                      <span className="text-[10px] font-black text-slate-700 uppercase tracking-wider">
-                        {!reportTarget ? (
-                          'Selecione um Alvo'
-                        ) : reportTarget === 'class' ? (
-                          !selectedClassId
-                            ? 'Aguardando seleção de turma'
-                            : selectedClassId === 'all'
-                              ? 'Todas as Turmas'
-                              : classes.find(c => c.id === selectedClassId)?.name || 'Turma Selecionada'
-                        ) : (
-                          selectedStudent ? selectedStudent.name : 'Aguardando seleção do aluno'
-                        )}
-                      </span>
-                      <span className="text-slate-300">•</span>
-                      <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-900 border border-blue-200/80 font-black text-[9.5px] uppercase tracking-wider">
-                        {periodOption === 'mensal' && `Mês de ${MONTHS[selectedMonth - 1]} / ${selectedYear}`}
-                        {periodOption === 'semestral' && `${selectedSemester}º Semestre de ${selectedYear} (${selectedSemester === 1 ? 'Jan a Jun' : 'Jul a Dez'})`}
-                        {periodOption === 'anual' && `Exercício Anual de ${selectedYear}`}
-                      </span>
-                      <span className="text-slate-300">•</span>
-                      <span className="font-mono text-slate-500 font-bold text-[10px]">
-                        {formatDateForDisplay(startDate)} ATÉ {formatDateForDisplay(endDate)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100 flex items-center gap-4">
-                    <div className="flex flex-col items-center">
-                      <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest leading-none mb-0.5">Total</p>
-                      <p className="text-sm md:text-base font-black text-[#131b2e]">{formatCurrency(periodData.reduce((acc, c) => acc + c.amount, 0))}</p>
-                    </div>
-                    <div className="w-px h-6 bg-emerald-200" />
-                    <div className="flex flex-col items-center text-right">
-                      <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest leading-none mb-0.5">Registros</p>
-                      <p className="text-sm md:text-base font-black text-[#131b2e]">{periodData.length}</p>
-                    </div>
-                  </div>
-
-                  {selectedForPrint.length > 0 && (
-                    <div className="flex items-center gap-2 animate-in slide-in-from-right-2">
-                      <button 
-                        title="Visualizar recibos selecionados"
-                        onClick={() => {
-                          triggerDirectPrint(selectedForPrint);
-                        }}
-                        className={cn("px-3 py-2 md:px-4 md:py-2.5 rounded-xl font-black text-[9px] md:text-[10px] uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.doc)}
-                      >
-                        <FileDown size={14} />
-                        Ver ({selectedForPrint.length})
-                      </button>
-                      <button 
-                        title="Imprimir recibos selecionados"
-                        onClick={() => {
-                          generateSelectedReceipts(selectedForPrint, 'print');
-                          setSelectedForPrint([]);
-                        }}
-                        className={cn("px-3 py-2 md:px-4 md:py-2.5 rounded-xl font-black text-[9px] md:text-[10px] uppercase tracking-wider flex items-center gap-1.5", SYS_BTN.printPrimary)}
-                      >
-                        <Printer size={14} />
-                        Imprimir Seleção
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-y-auto rounded-3xl border border-slate-100 shadow-sm bg-white">
-                <div className="overflow-x-auto custom-scrollbar">
-                  <table className="w-full text-left border-collapse min-w-[840px]">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100">
-                      <th className="px-5 py-3.5 w-12 text-center"></th>
-                      
-                      {/* Contribuinte / Matrícula com ordenação */}
-                      <th 
-                        onClick={() => handlePeriodSort('name')}
-                        className="px-5 py-3.5 text-xs font-black text-slate-500 uppercase tracking-widest cursor-pointer hover:text-blue-700 transition-colors select-none group"
-                        title="Clique para ordenar por Nome do Contribuinte"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span>Contribuinte / Matrícula</span>
-                          {periodSortField === 'name' ? (
-                            periodSortDirection === 'asc' ? <ArrowUp size={13} className="text-blue-600 font-black" /> : <ArrowDown size={13} className="text-blue-600 font-black" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-slate-300 group-hover:text-slate-400" />
-                          )}
-                        </div>
-                      </th>
-
-                      {/* Informação do Período */}
-                      <th className="px-5 py-3.5 text-xs font-black text-slate-500 uppercase tracking-widest">
-                        Informação do Período
-                      </th>
-
-                      {/* Método */}
-                      <th className="px-5 py-3.5 text-xs font-black text-slate-500 uppercase tracking-widest">
-                        Método
-                      </th>
-
-                      {/* Data Pagto com ordenação */}
-                      <th 
-                        onClick={() => handlePeriodSort('date')}
-                        className="px-5 py-3.5 text-xs font-black text-slate-500 uppercase tracking-widest cursor-pointer hover:text-blue-700 transition-colors select-none group"
-                        title="Clique para ordenar por Data do Pagamento (Padrão: Mais recente primeiro)"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span>Data Pagto</span>
-                          {periodSortField === 'date' ? (
-                            periodSortDirection === 'asc' ? <ArrowUp size={13} className="text-blue-600 font-black" /> : <ArrowDown size={13} className="text-blue-600 font-black" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-slate-300 group-hover:text-slate-400" />
-                          )}
-                        </div>
-                      </th>
-
-                      {/* Valor Total com ordenação */}
-                      <th 
-                        onClick={() => handlePeriodSort('amount')}
-                        className="px-5 py-3.5 text-right text-xs font-black text-slate-500 uppercase tracking-widest cursor-pointer hover:text-blue-700 transition-colors select-none group"
-                        title="Clique para ordenar por Valor Total"
-                      >
-                        <div className="flex items-center justify-end gap-1.5">
-                          <span>Valor Total</span>
-                          {periodSortField === 'amount' ? (
-                            periodSortDirection === 'asc' ? <ArrowUp size={13} className="text-blue-600 font-black" /> : <ArrowDown size={13} className="text-blue-600 font-black" />
-                          ) : (
-                            <ArrowUpDown size={12} className="text-slate-300 group-hover:text-slate-400" />
-                          )}
-                        </div>
-                      </th>
-
-                      <th className="px-5 py-3.5 w-24"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {periodData.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="px-6 py-24 text-center text-slate-300">
-                          <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-slate-100">
-                            <AlertCircle size={32} className="opacity-20" />
-                          </div>
-                          <p className="font-black text-slate-400 uppercase tracking-widest text-xs">
-                            {!reportTarget
-                              ? 'Selecione um Alvo para Consultar'
-                              : reportTarget === 'class' && !selectedClassId
-                                ? 'Nenhuma Turma Selecionada'
-                                : reportTarget === 'student' && !selectedStudent && !searchByName.trim()
-                                  ? 'Nenhum Aluno Selecionado'
-                                  : 'Nenhum registro encontrado'}
-                          </p>
-                          <p className="text-sm text-slate-400 mt-2">
-                            {!reportTarget
-                              ? 'Escolha acima Por Turma ou Por Aluno para iniciar a conferência.'
-                              : reportTarget === 'class' && !selectedClassId
-                                ? 'Escolha uma turma específica ou "Todas as Turmas" no seletor acima.'
-                                : reportTarget === 'student' && !selectedStudent && !searchByName.trim()
-                                  ? 'Digite o Nome ou RA do aluno no campo de busca acima.'
-                                  : 'Tente ajustar os filtros de período ou alvo acima.'}
-                          </p>
-                        </td>
-                      </tr>
-                    ) : (
-                      (() => {
-                        const grouped = periodData.reduce((acc, curr) => {
-                          const studentId = curr.student_id;
-                          if (!acc[studentId]) {
-                            acc[studentId] = {
-                              student: curr.student,
-                              contributions: [],
-                              total: 0,
-                              latestDate: '',
-                              earliestDate: ''
-                            };
-                          }
-                          acc[studentId].contributions.push(curr);
-                          acc[studentId].total += Number(curr.amount || 0);
-                          const payDate = curr.payment_date || curr.created_at || '';
-                          if (!acc[studentId].latestDate || payDate > acc[studentId].latestDate) {
-                            acc[studentId].latestDate = payDate;
-                          }
-                          if (!acc[studentId].earliestDate || payDate < acc[studentId].earliestDate) {
-                            acc[studentId].earliestDate = payDate;
-                          }
-                          return acc;
-                        }, {} as Record<string, { student?: Student; contributions: (Contribution & { student?: Student })[]; total: number; latestDate: string; earliestDate: string }>);
-
-                        const groupList = Object.values(grouped);
-
-                        // Ordenar lançamentos internos de cada aluno:
-                        // Se as datas de pagamento forem diferentes, segue a ordenação da coluna de data;
-                        // Se a data de pagamento for a mesma (ou na ausência de datas distintas), mantém estritamente a ordem cronológica mensal (ano e mês de referência: Jan -> Dez)
-                        groupList.forEach(group => {
-                          group.contributions.sort((a, b) => {
-                            const da = parseSafeDateOrNull(a.payment_date)?.getTime() ?? 0;
-                            const db = parseSafeDateOrNull(b.payment_date)?.getTime() ?? 0;
-                            if (da !== db) {
-                              return periodSortDirection === 'asc' ? da - db : db - da;
-                            }
-                            // Mesma data de pagamento: ordenar estritamente pelo ano e mês de referência crescente (Janeiro -> Dezembro)
-                            const yDiff = (Number(a.reference_year) || 0) - (Number(b.reference_year) || 0);
-                            if (yDiff !== 0) return yDiff;
-                            return (Number(a.reference_month) || 0) - (Number(b.reference_month) || 0);
-                          });
-                        });
-
-                        // Ordenar lista de contribuintes agrupada conforme seleção do usuário (Padrão: Data mais recente primeiro)
-                        groupList.sort((a, b) => {
-                          if (periodSortField === 'name') {
-                            const nameA = a.student?.name || '';
-                            const nameB = b.student?.name || '';
-                            const cmp = nameA.localeCompare(nameB, 'pt-BR', { sensitivity: 'base' });
-                            return periodSortDirection === 'asc' ? cmp : -cmp;
-                          } else if (periodSortField === 'amount') {
-                            const diff = a.total - b.total;
-                            return periodSortDirection === 'asc' ? diff : -diff;
-                          } else {
-                            // date (mais recente para o mais antigo por padrão)
-                            const da = parseSafeDateOrNull(a.latestDate)?.getTime() ?? 0;
-                            const db = parseSafeDateOrNull(b.latestDate)?.getTime() ?? 0;
-                            const diff = da - db;
-                            if (diff !== 0) return periodSortDirection === 'asc' ? diff : -diff;
-                            return (a.student?.name || '').localeCompare(b.student?.name || '', 'pt-BR', { sensitivity: 'base' });
-                          }
-                        });
-
-                        return groupList.map((group: any) => {
-                          const studentId = group.student?.id || '';
-                          const isExpanded = expandedStudents.includes(studentId);
-                          
-                          return (
-                            <React.Fragment key={studentId}>
-                              <tr 
-                                onClick={(e) => {
-                                  // Don't toggle if clicking a button
-                                  if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input[type="checkbox"]')) return;
-                                  toggleStudentExpansion(studentId);
-                                }}
-                                className={cn(
-                                  "border-b border-slate-50 hover:bg-slate-50 transition-all cursor-pointer group relative",
-                                  isExpanded ? "bg-slate-50/50" : ""
-                                )}
-                              >
-                                <td className="px-5 py-3.5">
-                                  <div className="flex items-center gap-3">
-                                     <input 
-                                      type="checkbox"
-                                      title="Selecionar ou desmarcar todos os recibos deste aluno"
-                                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                      checked={group.contributions.every((c: any) => selectedForPrint.some(s => s.id === c.id))}
-                                      onChange={(e) => {
-                                        e.stopPropagation();
-                                        if (e.target.checked) {
-                                          setSelectedForPrint(prev => {
-                                            const next = [...prev];
-                                            let addedCount = 0;
-                                            group.contributions.forEach((c: any) => {
-                                              if (next.length < 6 && !next.some(s => s.id === c.id)) {
-                                                next.push(c);
-                                                addedCount++;
-                                              }
-                                            });
-                                            if (next.length >= 6 && addedCount < group.contributions.length) {
-                                              setNotification({ type: 'error', message: '⚠️ ATENÇÃO: Apenas 6 itens permitidos por recibo. Nem todos os itens do grupo foram selecionados.' });
-                                            }
-                                            return next;
-                                          });
-                                        } else {
-                                          const groupIds = group.contributions.map((c: any) => c.id);
-                                          setSelectedForPrint(prev => prev.filter(c => !groupIds.includes(c.id)));
-                                        }
-                                      }}
-                                    />
-                                    <div className={cn(
-                                      "p-1.5 rounded-lg transition-all",
-                                      isExpanded ? "bg-blue-600 text-white shadow-lg shadow-blue-500/20" : "bg-slate-100 text-slate-400 group-hover:bg-slate-200"
-                                    )}>
-                                      {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="px-5 py-3.5">
-                                  <div className="flex items-center gap-3">
-                                    <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center font-black text-slate-500 text-xs shrink-0">
-                                      {group.student?.name?.charAt(0) || '?'}
-                                    </div>
-                                    <div>
-                                      <p className="text-sm font-black text-[#131b2e] leading-snug">
-                                        {group.student ? formatStudentDisplayName(group.student, true) : 'Contribuinte Histórico'}
-                                      </p>
-                                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">{formatRegistrationNumber(group.student?.registration_number, 'S/ MATRÍCULA')}</p>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="px-5 py-3.5">
-                                  <div className="flex flex-col gap-1">
-                                    <span className="w-fit px-2.5 py-0.5 bg-blue-50 text-blue-700 rounded-md text-[10px] font-black uppercase tracking-wider border border-blue-200/60">
-                                      {group.contributions.length} {group.contributions.length === 1 ? 'Lançamento' : 'Lançamentos'}
-                                    </span>
-                                    <span className="text-[10px] text-slate-500 font-bold">
-                                      {[...group.contributions]
-                                        .sort((a: any, b: any) => {
-                                          const yDiff = (Number(a.reference_year) || 0) - (Number(b.reference_year) || 0);
-                                          if (yDiff !== 0) return yDiff;
-                                          return (Number(a.reference_month) || 0) - (Number(b.reference_month) || 0);
-                                        })
-                                        .map((c: any) => c.reference_month === 0 ? 'Matrícula' : MONTHS[c.reference_month - 1]?.substring(0, 3))
-                                        .join(', ')}
-                                    </span>
-                                  </div>
-                                </td>
-                                <td className="px-5 py-3.5">
-                                  <div className="flex flex-wrap gap-1.5 items-center">
-                                    {(() => {
-                                      const uniqueTypes = Array.from(new Set(group.contributions.map((c: any) => {
-                                        if (isContributionWaived(c)) return 'abono';
-                                        if (c.pix_id || (c.payment_method || '').toLowerCase() === 'pix') return c.pix_id ? 'pix_import' : 'pix';
-                                        const raw = (c.payment_method || '').toLowerCase();
-                                        if (raw.includes('crédito') || raw.includes('credito')) return 'credit';
-                                        if (raw.includes('débito') || raw.includes('debito')) return 'debit';
-                                        if (raw.includes('cartão') || raw.includes('cartao')) return 'card';
-                                        return 'cash';
-                                      })));
-
-                                      return uniqueTypes.map((mType: any) => {
-                                        if (mType === 'abono') return <React.Fragment key={mType}>{renderPaymentMethodBadge('Abono', true)}</React.Fragment>;
-                                        if (mType === 'pix_import') return <React.Fragment key={mType}>{renderPaymentMethodBadge('PIX', false, 'imp')}</React.Fragment>;
-                                        if (mType === 'pix') return <React.Fragment key={mType}>{renderPaymentMethodBadge('PIX', false)}</React.Fragment>;
-                                        if (mType === 'credit') return <React.Fragment key={mType}>{renderPaymentMethodBadge('Cartão de Crédito', false)}</React.Fragment>;
-                                        if (mType === 'debit') return <React.Fragment key={mType}>{renderPaymentMethodBadge('Cartão de Débito', false)}</React.Fragment>;
-                                        if (mType === 'card') return <React.Fragment key={mType}>{renderPaymentMethodBadge('Cartão', false)}</React.Fragment>;
-                                        return <React.Fragment key={mType}>{renderPaymentMethodBadge('Dinheiro', false)}</React.Fragment>;
-                                      });
-                                    })()}
-                                  </div>
-                                </td>
-                                <td className="px-5 py-3.5">
-                                  <div className="flex items-center gap-1.5">
-                                    <Calendar size={13} className="text-slate-400 shrink-0" />
-                                    <span className="font-mono text-xs font-bold text-slate-800">
-                                      {safeFormat(group.latestDate, 'dd/MM/yyyy')}
-                                    </span>
-                                    {group.contributions.length > 1 && (
-                                      <span className="text-[9px] font-bold text-slate-400 bg-slate-100 px-1 py-0.2 rounded" title={`${group.contributions.length} pagamentos realizados`}>
-                                        +{group.contributions.length - 1}
-                                      </span>
-                                    )}
-                                  </div>
-                                </td>
-                                <td className="px-5 py-3.5 text-right">
-                                  <span className="text-sm font-black text-blue-700 bg-blue-50 px-3 py-1.5 rounded-xl font-mono">{formatCurrency(group.total)}</span>
-                                </td>
-                                <td className="px-5 py-3.5">
-                                  <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button 
-                                      onClick={(e) => { 
-                                        e.stopPropagation(); 
-                                        const studentWithId = group.student ? { id: studentId, ...group.student } : null;
-                                        if (studentWithId) {
-                                          handleSelectStudentForForm(studentWithId as Student, group.contributions[0]?.reference_year);
-                                        }
-                                      }} 
-                                      className="p-2 text-blue-600 hover:bg-blue-600 hover:text-white rounded-xl transition-all shadow-sm border border-blue-100 cursor-pointer" 
-                                      title="Ficha e Extrato do Aluno"
-                                    >
-                                      <FileText size={16} />
-                                    </button>
-                                    <button 
-                                      onClick={(e) => { 
-                                        e.stopPropagation(); 
-                                        triggerDirectPrint(group.contributions);
-                                      }} 
-                                      className="p-2 text-emerald-600 hover:bg-emerald-600 hover:text-white rounded-xl transition-all shadow-sm border border-emerald-100 cursor-pointer" 
-                                      title="Visualizar Recibos Múltiplos"
-                                    >
-                                      <Printer size={16} />
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                              {isExpanded && group.contributions.map((c: any) => (
-                                <tr key={c.id} className="bg-slate-50/20 border-b border-slate-100/60 hover:bg-slate-50/60 transition-colors group/inner">
-                                  <td className="px-5 py-2.5 pl-12">
-                                     <input 
-                                      type="checkbox"
-                                      checked={selectedForPrint.some(s => s.id === c.id)}
-                                      title="Selecionar este lançamento para impressão"
-                                      onChange={() => togglePrintSelection(c)}
-                                      className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                    />
-                                  </td>
-                                  <td className="px-5 py-2.5">
-                                    <div className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                                      <span>
-                                        {c.reference_month === 0 ? 'Taxa de Matrícula' : `Mensalidade de ${MONTHS[c.reference_month - 1]}/${c.reference_year}`}
-                                      </span>
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-2.5">
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-mono font-bold">
-                                      {c.reference_month === 0 ? 'Mês 0' : `Mês ${String(c.reference_month).padStart(2, '0')}/${c.reference_year}`}
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-2.5">
-                                    <div className="flex items-center gap-2">
-                                      {renderPaymentMethodBadge(c.payment_method, isContributionWaived(c), c.pix_id)}
-                                      {c.pix_id && <span title="Registro Conciliado"><Link2Off size={11} className="text-blue-500" /></span>}
-                                      {c.observations && (
-                                        <span className="text-[10px] text-slate-400 italic truncate max-w-[140px]" title={c.observations}>
-                                          • {c.observations}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-2.5">
-                                    <div className="flex items-center gap-1.5 font-mono text-xs font-bold text-slate-700">
-                                      <Clock size={12} className="text-slate-400" />
-                                      <span>{safeFormat(c.payment_date, 'dd/MM/yyyy')}</span>
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-2.5 text-right">
-                                    <span className="text-xs font-mono font-black text-slate-900">
-                                      {isContributionWaived(c) ? 'R$ 0,00' : formatCurrency(c.amount)}
-                                    </span>
-                                  </td>
-                                  <td className="px-5 py-2.5 text-right">
-                                    <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover/inner:opacity-100 transition-opacity">
-                                      <button 
-                                        onClick={(e) => { e.stopPropagation(); setReceiptPreviewData([c]); }} 
-                                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all cursor-pointer" 
-                                        title="Visualizar Recibo"
-                                      >
-                                        <FileText size={15} />
-                                      </button>
-                                      <button 
-                                        onClick={(e) => { e.stopPropagation(); generateSelectedReceipts([c], 'print'); }} 
-                                        className="p-1.5 text-emerald-600 hover:bg-emerald-600 hover:text-white rounded-lg transition-all shadow-xs cursor-pointer" 
-                                        title="Imprimir Agora"
-                                      >
-                                        <Printer size={15} />
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              ))}
-                            </React.Fragment>
-                          );
-                        });
-                      })()
-                    )}
-                  </tbody>
-                </table>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Modais de Confirmação Customizados */}

@@ -32,9 +32,12 @@ import {
   PieChart,
   ShieldCheck,
   Eye,
+  EyeOff,
   Sparkles
 } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
+import { PaymentConferenceTab } from '../components/PaymentConferenceTab';
 import { fetchAll, getInstitutionSettings } from '../lib/database';
 import { financialService } from '../services/financialService';
 import { financialConfigService } from '../services/financialConfigService';
@@ -47,7 +50,15 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { getStudentContributionPlan, formatContributionMonth, isFirstYearOrStarting } from '../lib/contributionRules';
+import { formatContributionMonth, isFirstYearOrStarting } from '../lib/contributionRules';
+import {
+  isContributionWaived,
+  getExpectedMonthsForStudentUnified,
+  resolveStudentMonthlyFee,
+  isPeriodOverdue as isMonthOverdue,
+  isPeriodCurrent as isMonthCurrent,
+  isPeriodFuture as isMonthFuture
+} from '../lib/studentFinancialStatus';
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
 
@@ -65,6 +76,8 @@ type PeriodType = 'mensal' | 'intervalo' | 'trimestral' | 'semestral' | 'anual';
 type FinancialStatusFilter = 'all' | 'paid' | 'partial' | 'pending';
 
 export function FinancialReport() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const { selectedUnitId, selectedUnit, activeUnits, getUnitName } = useUnits();
   const { profile } = useAuth();
 
@@ -110,9 +123,58 @@ export function FinancialReport() {
 
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [hideStudentName, setHideStudentName] = useState<boolean>(false);
   const [isExportingPDF, setIsExportingPDF] = useState(false);
+  const [activeView, setActiveView] = useState<'status' | 'payments'>('status');
   const [sortField, setSortField] = useState<'name' | 'matricula' | 'previsto' | 'efetuado' | 'pendente' | 'status'>('name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+
+  // Suporta abertura pré-filtrada por atalho (?tab=payments ou ?status=pending&target=class&classId=all)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const paramTab = params.get('tab') || params.get('view');
+    const paramTarget = params.get('target');
+    const paramClassId = params.get('classId');
+    const paramStatus = params.get('status');
+    const paramYear = params.get('year');
+    const paramPeriod = params.get('period');
+
+    if (paramTab === 'payments' || paramTab === 'period') {
+      setActiveView('payments');
+      return;
+    }
+    if (paramTab === 'status' || paramStatus || paramClassId) {
+      setActiveView('status');
+    }
+
+    if (paramTarget === 'class' || paramTarget === 'student') {
+      setFilterTarget(paramTarget);
+    }
+    if (paramClassId) {
+      setFilterTarget('class');
+      setSelectedClassId(paramClassId);
+      setStudentSelectionMode('all');
+    }
+    if (paramStatus === 'pending' || paramStatus === 'paid' || paramStatus === 'regular') {
+      setStatusFilter(paramStatus);
+    }
+    if (paramYear && /^\d{4}$/.test(paramYear)) {
+      setSelectedYear(paramYear);
+    } else if (paramClassId === 'all' || paramStatus === 'pending') {
+      setSelectedYear(String(new Date().getFullYear()));
+    }
+    if (
+      paramPeriod === 'mensal' ||
+      paramPeriod === 'intervalo' ||
+      paramPeriod === 'trimestral' ||
+      paramPeriod === 'semestral' ||
+      paramPeriod === 'anual'
+    ) {
+      setPeriodType(paramPeriod);
+    } else if (paramClassId === 'all' || paramStatus === 'pending') {
+      setPeriodType('anual');
+    }
+  }, [location.search]);
 
   const handleToggleSort = (field: 'name' | 'matricula' | 'previsto' | 'efetuado' | 'pendente' | 'status') => {
     if (sortField === field) {
@@ -158,6 +220,7 @@ export function FinancialReport() {
     setSelectedSemester('');
     setStatusFilter('');
     setSearchTerm('');
+    setHideStudentName(false);
     setStudentSelectionMode('all');
     setSelectedStudentIdsInClass([]);
   }, []);
@@ -367,7 +430,7 @@ export function FinancialReport() {
   const isFilterReady = useMemo(() => {
     if (filterTarget === 'class') {
       if (!selectedClassId) return false;
-      if (studentSelectionMode === 'select' && selectedStudentIdsInClass.length === 0) return false;
+      if (selectedClassId !== 'all' && studentSelectionMode === 'select' && selectedStudentIdsInClass.length === 0) return false;
     }
     if (filterTarget === 'student' && !selectedStudentId) return false;
     if (!selectedYear) return false;
@@ -470,106 +533,41 @@ export function FinancialReport() {
     return format(new Date(), "dd/MM/yyyy", { locale: ptBR });
   }, []);
 
-// Helper para verificar se um mês de um determinado ano já está vencido
-// Regra de negócio do usuário:
-// - Meses anteriores ao mês corrente do ano selecionado: VENCIDOS (compõem o saldo pendente se não pagos)
-// - Mês atual: ainda PREVISTO (não conta como vencido/pendente)
-// - Meses futuros: ainda PREVISTO (não contam como vencidos/pendente)
-const isMonthOverdue = (month: number, year: number) => {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1; // 1 a 12
-
-  if (year < currentYear) return true;
-  if (year > currentYear) return false;
-  if (month === 0) return currentMonth >= 2;
-  return month < currentMonth;
-};
-
-const isMonthCurrent = (month: number, year: number) => {
-  const now = new Date();
-  if (year !== now.getFullYear()) return false;
-  if (month === 0) return now.getMonth() + 1 <= 2;
-  return month === (now.getMonth() + 1);
-};
-
-const isMonthFuture = (month: number, year: number) => {
-  const now = new Date();
-  if (year > now.getFullYear()) return true;
-  if (year < now.getFullYear()) return false;
-  if (month === 0) return false;
-  return month > (now.getMonth() + 1);
-};
-
-// Helper para descobrir os meses esperados academicamente para o aluno no ano com base no plano de contribuições
+// Helper único para descobrir os meses esperados academicamente para o aluno no ano
 const getExpectedMonthsForStudent = useCallback((student: Student, year: number, paidMonths: number[] = []) => {
-  const studentClass = classes.find(c => c.id === student.class_id);
-  const classSettings = academicSettingsList.find(s => s && (s.id === student.class_id || s.id === `academic_settings_${student.class_id}`));
-  const studentUnit = getItemUnitId(student) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
-  const { settings: unitSettings } = resolveAcademicSettingsForUnit(studentUnit, academicSettingsList);
-  const activeSettings = classSettings || unitSettings;
-
-  const plan = getStudentContributionPlan(student, studentClass, year, paidMonths, activeSettings, {
-    enrollments,
-    classes
+  return getExpectedMonthsForStudentUnified({
+    student,
+    year,
+    paidMonths,
+    classes,
+    academicSettingsList,
+    enrollments
   });
-  return plan.expectedPeriods;
 }, [academicSettingsList, classes, enrollments]);
 
-// Helper para descobrir o valor da contribuição mensal do aluno:
-// 1. Resolve pelas configurações do sistema por ano letivo e curso/turma (Regra Customizada -> Curso -> Turno/Período -> Ano -> Padrão Geral)
-// 2. Procura histórico recente de contribuições do próprio aluno ou turma
-// 3. Fallback padrão configurado no sistema ou R$ 100,00
+// Helper único para descobrir o valor da contribuição mensal do aluno
 const getStudentFee = useCallback((student: Student, month?: number) => {
-  const studentClass = classes.find(c => 
-    c.id === student.class_id ||
-    ((student as any).enrollments && (student as any).enrollments.some((e: any) => e.class_id === c.id)) ||
-    ((student as any).course && c.course && c.course.trim().toLowerCase() === (student as any).course.trim().toLowerCase()) ||
-    ((student as any).course && c.name && c.name.toLowerCase().includes((student as any).course.toLowerCase()))
-  );
-  const resolved = financialConfigService.resolveFee({
+  return resolveStudentMonthlyFee({
+    student,
     year: Number(selectedYear) || new Date().getFullYear(),
     month,
-    classId: student.class_id || studentClass?.id,
-    className: studentClass?.name,
-    studentClass,
-    student,
-    subjectId: (student as any).subject_id || (student as any).enrollments?.[0]?.subject_id || studentClass?.subject_id,
-    courseName: studentClass?.course || (student as any).course || (studentClass ? detectCourseFromClass(studentClass) : ''),
-    period: (student as any).period || studentClass?.period
-  }, financialSettings);
-
-  if (resolved && resolved > 0) {
-    return resolved;
-  }
-
-  // Procura contribuição recente do aluno
-  const studentContrib = contributions.find(c => c.student_id === student.id && Number(c.amount) > 0);
-  if (studentContrib && Number(studentContrib.amount) > 0) {
-    return Number(studentContrib.amount);
-  }
-  // Procura histórico na turma dentro da unidade ativa
-  const classContrib = contributions.find(c => {
-    const s = scopedStudents.find(st => st.id === c.student_id);
-    return s?.class_id === student.class_id && Number(c.amount) > 0;
+    classes,
+    financialSettings,
+    contributions,
+    scopedStudents
   });
-  if (classContrib && Number(classContrib.amount) > 0) {
-    return Number(classContrib.amount);
-  }
-  // Procura no geral dentro da unidade ativa
-  const anyContrib = contributions.find(c => {
-    const s = scopedStudents.find(st => st.id === c.student_id);
-    return !!s && Number(c.amount) > 0;
-  });
-  if (anyContrib && Number(anyContrib.amount) > 0) {
-    return Number(anyContrib.amount);
-  }
-  return Number(financialSettings?.default_monthly_fee) || 100;
 }, [selectedYear, classes, financialSettings, contributions, scopedStudents]);
 
-// Lista de todos os alunos pertencentes à turma selecionada (ativos + inativos com histórico financeiro na turma)
+// Lista de todos os alunos pertencentes à turma selecionada (ou a todas as turmas da unidade)
 const studentsInSelectedClass = useMemo(() => {
   if (!selectedClassId) return [];
+  if (selectedClassId === 'all') {
+    return [...scopedStudents].sort((a, b) => {
+      const activeDiff = (isStudentActive(a) ? 0 : 1) - (isStudentActive(b) ? 0 : 1);
+      if (activeDiff !== 0) return activeDiff;
+      return (a.name || '').localeCompare(b.name || '', 'pt-BR', { sensitivity: 'base' });
+    });
+  }
   const classContribStudentIds = new Set<string>(
     contributions
       .filter(c => {
@@ -589,7 +587,7 @@ const reportData = useMemo(() => {
 
   const yearNum = Number(selectedYear);
 
-  // Filtragem de alunos por alvo (turma ou aluno individual correspondente)
+  // Filtragem de alunos por alvo (todas as turmas, turma específica ou aluno individual)
   const filteredStudents = filterTarget === 'student'
     ? (() => {
         if (!selectedStudentId) return [];
@@ -598,18 +596,30 @@ const reportData = useMemo(() => {
       })()
     : (() => {
         if (!selectedClassId) return [];
-        const yearContribStudentIds = new Set<string>(
-          contributions
-            .filter(c => {
-              if (Number(c.reference_year || (c as any).year) !== yearNum) return false;
-              const st = scopedStudents.find(s => s.id === c.student_id);
-              return st ? (isStudentInClass(st, selectedClassId, enrollments) || (c as any).class_id === selectedClassId) : false;
-            })
-            .map(c => String(c.student_id))
-        );
-        let classStudents = mergeClassStudentsWithHistory(scopedStudents, selectedClassId, enrollments, yearContribStudentIds);
-        if (studentSelectionMode === 'select') {
-          classStudents = classStudents.filter(student => selectedStudentIdsInClass.includes(student.id));
+        let classStudents: Student[];
+        if (selectedClassId === 'all') {
+          const yearContribStudentIds = new Set<string>(
+            contributions
+              .filter(c => Number(c.reference_year || (c as any).year) === yearNum)
+              .map(c => String(c.student_id))
+          );
+          classStudents = scopedStudents.filter(
+            st => isStudentActive(st) || yearContribStudentIds.has(String(st.id))
+          );
+        } else {
+          const yearContribStudentIds = new Set<string>(
+            contributions
+              .filter(c => {
+                if (Number(c.reference_year || (c as any).year) !== yearNum) return false;
+                const st = scopedStudents.find(s => s.id === c.student_id);
+                return st ? (isStudentInClass(st, selectedClassId, enrollments) || (c as any).class_id === selectedClassId) : false;
+              })
+              .map(c => String(c.student_id))
+          );
+          classStudents = mergeClassStudentsWithHistory(scopedStudents, selectedClassId, enrollments, yearContribStudentIds);
+          if (studentSelectionMode === 'select') {
+            classStudents = classStudents.filter(student => selectedStudentIdsInClass.includes(student.id));
+          }
         }
         if (searchTerm.trim()) {
           return classStudents.filter(student => matchesStudentSearch(student, searchTerm.trim()));
@@ -621,7 +631,7 @@ const reportData = useMemo(() => {
     const isActiveStudent = isStudentActive(student);
     const studentClass = classes.find(c => c.id === student.class_id) ||
       classes.find(c => enrollments.some(e => e.student_id === student.id && e.class_id === c.id)) ||
-      (filterTarget === 'class' && selectedClassId ? classes.find(c => c.id === selectedClassId) : undefined);
+      (filterTarget === 'class' && selectedClassId && selectedClassId !== 'all' ? classes.find(c => c.id === selectedClassId) : undefined);
     // Contribuições deste aluno no ano selecionado
     const studentContribs = contributions.filter(
       c => c.student_id === student.id && Number(c.reference_year) === yearNum
@@ -671,12 +681,7 @@ const reportData = useMemo(() => {
       const amountPaid = paidByMonth.get(m) || 0;
       const monthContribs = contribsInPeriod.filter(c => Number(c.reference_month) === m);
       const latestContrib = [...monthContribs].sort((a, b) => (parseSafeDateOrNull(b.payment_date)?.getTime() ?? 0) - (parseSafeDateOrNull(a.payment_date)?.getTime() ?? 0))[0];
-      const isWaived = monthContribs.some(c => 
-        c.is_waived === true || 
-        c.payment_method === 'Abono' || 
-        (c as any).status === 'abonado' ||
-        (c.observations && typeof c.observations === 'string' && c.observations.startsWith('[ABONO]'))
-      );
+      const isWaived = monthContribs.some(c => isContributionWaived(c));
       const isPaid = !isWaived && (amountPaid >= monthFee || (amountPaid > 0 && isExpected && amountPaid >= monthFee * 0.9));
       const isOverdue = isExpected && !isPaid && !isWaived && isMonthOverdue(m, yearNum);
       const isCurrent = isMonthCurrent(m, yearNum);
@@ -822,6 +827,8 @@ const reportData = useMemo(() => {
   contributions, 
   selectedYear, 
   selectedClassId, 
+  periodType,
+  selectedSemester,
   periodMonths, 
   searchTerm, 
   statusFilter, 
@@ -928,15 +935,25 @@ const totals = useMemo(() => {
     doc.text(titleText, centerX, 37, { align: 'center' });
 
     // 6. Faixa de Parâmetros
+    const selectedClassLabel = selectedClassId === 'all'
+      ? 'Todas as Turmas'
+      : (classes.find(c => c.id === selectedClassId)?.name || 'Turma Selecionada');
     const targetDesc = isSingleStudent
       ? `Aluno: ${selectedStudent ? formatStudentDisplayName(selectedStudent, true) : 'Aluno'} (Matrícula: ${formatRegistrationNumber(selectedStudent?.registration_number, '---')} • Cód. Turma: ${studentClassCode})`
-      : `Turma: ${classes.find(c => c.id === selectedClassId)?.name || 'Turma Selecionada'}`;
-    const statusLabel = !statusFilter || statusFilter === 'all' ? 'Todos' : statusFilter === 'paid' ? 'Adimplentes' : statusFilter === 'partial' ? 'Parciais' : 'Inadimplentes';
+      : `Turma: ${selectedClassLabel}`;
+    const statusLabel = !statusFilter || statusFilter === 'all'
+      ? 'Todos'
+      : statusFilter === 'paid'
+        ? 'Quitados'
+        : statusFilter === 'regular'
+          ? 'Em Dia'
+          : 'Inadimplentes';
+    const privacyNote = (!isSingleStudent && hideStudentName) ? '   •   Identificação Reservada (Nomes Ocultos)' : '';
 
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(70, 70, 70);
-    doc.text(`${targetDesc}   •   Período: ${periodLabel}   •   Filtro de Situação: ${statusLabel}`, centerX, 42, { align: 'center' });
+    doc.text(`${targetDesc}   •   Período: ${periodLabel}   •   Situação: ${statusLabel}${privacyNote}`, centerX, 42, { align: 'center' });
 
     // 7. Quadro de Totais Sintéticos
     doc.setFillColor(241, 245, 249);
@@ -1036,7 +1053,10 @@ const totals = useMemo(() => {
       
       tableBody = reportData.map((item, index) => {
         const classCodeStr = item.studentClass?.code || (item.studentClass?.name ? item.studentClass.name.split(' - ')[0] : '---');
-        const alunoEIdentificacao = `${formatStudentDisplayName(item.student, true) || '---'}\nMatrícula: ${formatRegistrationNumber(item.student.registration_number, '---')} • Cód. Turma: ${classCodeStr}`;
+        const displayName = hideStudentName
+          ? 'REGISTRO RESERVADO'
+          : (formatStudentDisplayName(item.student, true) || '---');
+        const alunoEIdentificacao = `${displayName}\nMatrícula: ${formatRegistrationNumber(item.student.registration_number, '---')} • Cód. Turma: ${classCodeStr}`;
 
         return [
           (index + 1).toString(),
@@ -1132,7 +1152,7 @@ const totals = useMemo(() => {
           doc.setTextColor(100, 116, 139);
           const targetContDesc = isSingleStudent
             ? `Aluno: ${selectedStudent ? formatStudentDisplayName(selectedStudent, true) : 'Aluno'} (Cód. Turma: ${studentClassCode})`
-            : `Turma: ${classes.find(c => c.id === selectedClassId)?.name || 'Turma Selecionada'}`;
+            : `Turma: ${selectedClassId === 'all' ? 'Todas as Turmas' : (classes.find(c => c.id === selectedClassId)?.name || 'Turma Selecionada')}`;
           doc.text(
             `${targetContDesc} • Período: ${periodLabel}`,
             pageWidth - margin,
@@ -1204,7 +1224,7 @@ const totals = useMemo(() => {
 return (
   <div id="financial-report-main-container" className="w-full space-y-3 sm:space-y-3.5 pb-6 print:space-y-3 print:m-0 print:p-0">
     {/* Regras Estritas de Impressão Multi-página, Margens A4 e Continuidade */}
-    {isPrinting && (
+    {isPrinting && activeView === 'status' && (
     <style>{`
       @media print {
         @page {
@@ -1338,28 +1358,85 @@ return (
           <span className="hidden sm:inline">Atualizar</span>
         </button>
 
-        <button
-          onClick={handleExportPDF}
-          disabled={!isFilterReady || isExportingPDF}
-          className={cn("flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold", SYS_BTN.doc)}
-          title={isFilterReady ? "Baixar em formato PDF Oficial" : "Selecione os parâmetros para baixar PDF"}
-        >
-          <Download size={15} className="text-blue-700" />
-          <span className="hidden sm:inline">{isExportingPDF ? 'Gerando...' : 'Baixar PDF'}</span>
-        </button>
+        {activeView === 'status' && (
+          <>
+            <button
+              onClick={handleExportPDF}
+              disabled={!isFilterReady || isExportingPDF}
+              className={cn("flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold", SYS_BTN.doc)}
+              title={isFilterReady ? "Baixar em formato PDF Oficial" : "Selecione os parâmetros para baixar PDF"}
+            >
+              <Download size={15} className="text-blue-700" />
+              <span className="hidden sm:inline">{isExportingPDF ? 'Gerando...' : 'Baixar PDF'}</span>
+            </button>
 
-        <button
-          onClick={handlePrint}
-          disabled={!isFilterReady}
-          className={cn("flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold", SYS_BTN.printPrimary)}
-          title={isFilterReady ? "Imprimir relatório formatado" : "Selecione os parâmetros para imprimir"}
-        >
-          <Printer size={15} />
-          <span>Imprimir Relatório</span>
-        </button>
+            <button
+              onClick={handlePrint}
+              disabled={!isFilterReady}
+              className={cn("flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold", SYS_BTN.printPrimary)}
+              title={isFilterReady ? "Imprimir relatório formatado" : "Selecione os parâmetros para imprimir"}
+            >
+              <Printer size={15} />
+              <span>Imprimir Relatório</span>
+            </button>
+          </>
+        )}
       </div>
     </PageHeader>
 
+    {/* Seletor de Visão do Relatório Financeiro (2 módulos claros) */}
+    <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center gap-1.5 print:hidden">
+      <button
+        type="button"
+        onClick={() => setActiveView('status')}
+        className={cn(
+          "flex-1 min-w-[220px] py-2 px-3.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
+          activeView === 'status'
+            ? "bg-[#00174b] text-white shadow-sm"
+            : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+        )}
+      >
+        <BarChart3 size={15} />
+        <span>Situação & Inadimplência</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setActiveView('payments')}
+        className={cn(
+          "flex-1 min-w-[220px] py-2 px-3.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
+          activeView === 'payments'
+            ? "bg-[#00174b] text-white shadow-sm"
+            : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+        )}
+      >
+        <FileText size={15} />
+        <span>Pagamentos Realizados (Conferência)</span>
+      </button>
+    </div>
+
+    {activeView === 'payments' ? (
+      <PaymentConferenceTab
+        classes={classes}
+        scopedClasses={scopedClasses}
+        scopedStudents={scopedStudents}
+        contributions={contributions}
+        enrollments={enrollments}
+        institution={institution}
+        selectedUnitId={selectedUnitId}
+        activeUnits={activeUnits}
+        availableYears={availableYears}
+        onOpenStudentInContributions={(studentId, year) =>
+          navigate('/contributions', {
+            state: {
+              studentId,
+              year: year || new Date().getFullYear(),
+              viewMode: 'individual'
+            }
+          })
+        }
+      />
+    ) : (
+      <>
     {/* Cabeçalho Oficial de Impressão (visível apenas na impressão) */}
     <div className="hidden print:block mb-2.5 border-b-2 border-slate-800 pb-2 print-avoid-break">
       <div className="flex items-center justify-between gap-4">
@@ -1407,7 +1484,7 @@ return (
           <span className="font-semibold text-slate-900">
             {isSingleStudent && studentItem
               ? `${selectedStudent?.name || studentItem.student.name} (Matrícula: ${formatRegistrationNumber(selectedStudent?.registration_number || studentItem.student.registration_number, '---')} • Cód. Turma: ${studentClassCode})`
-              : (classes.find(c => c.id === selectedClassId)?.name || 'Pendente')}
+              : (selectedClassId === 'all' ? 'Todas as Turmas' : (classes.find(c => c.id === selectedClassId)?.name || 'Pendente'))}
           </span>
         </div>
         <div>
@@ -1415,9 +1492,16 @@ return (
           <span className="font-semibold text-slate-900">{periodLabel}</span>
         </div>
         <div>
-          <span className="font-bold">Filtro de Situação: </span>
+          <span className="font-bold">Situação: </span>
           <span className="font-semibold text-slate-900">
-            {!statusFilter || statusFilter === 'all' ? 'Todos' : statusFilter === 'paid' ? 'Adimplentes' : statusFilter === 'partial' ? 'Parciais' : 'Inadimplentes'}
+            {!statusFilter || statusFilter === 'all'
+              ? 'Todos'
+              : statusFilter === 'paid'
+                ? 'Quitados'
+                : statusFilter === 'regular'
+                  ? 'Em Dia'
+                  : 'Inadimplentes'}
+            {!isSingleStudent && hideStudentName ? ' • Nomes ocultos' : ''}
           </span>
         </div>
       </div>
@@ -1579,17 +1663,23 @@ return (
                   onChange={(e) => {
                     const val = e.target.value;
                     setSelectedClassId(val);
-                    if (val && !selectedYear) {
+                    setStudentSelectionMode('all');
+                    setSelectedStudentIdsInClass([]);
+                    if (val === 'all') {
+                      if (!selectedYear) setSelectedYear(String(new Date().getFullYear()));
+                      if (!periodType) setPeriodType('anual');
+                    } else if (val && !selectedYear) {
                       const targetCls = classes.find(c => c.id === val);
                       if (targetCls?.start_year || targetCls?.academic_year) {
                         setSelectedYear(String(targetCls.start_year || targetCls.academic_year));
                       }
                     }
                   }}
-                  title="Selecionar a turma para emissão do relatório financeiro"
+                  title="Selecionar uma turma específica ou Todas as Turmas para emissão do relatório financeiro"
                   className="w-full h-10 px-3 bg-slate-50/50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs cursor-pointer transition-all"
                 >
                   <option value="">Selecione uma turma para carregar os alunos...</option>
+                  <option value="all">Todas as Turmas ({scopedClasses.length})</option>
                   {scopedClasses.map(c => (
                     <option key={c.id} value={c.id}>
                       {c.code ? `[${c.code}] ` : ''}{c.name} {c.period ? `(${c.period})` : ''}{(c.status === 'Inativo' || c.status === 'Encerrada') ? ' [INATIVA]' : ''}
@@ -1913,8 +2003,8 @@ return (
       {/* Barra Secundária: Quadro de Alunos, Quadro de Situação, Busca Rápida na Tabela e Modo de Exibição */}
       <div className="px-4 py-3 sm:px-5 bg-slate-50/80 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
-          {/* Quadro Alunos (quando Por Turma) */}
-          {filterTarget === 'class' && (
+          {/* Quadro Alunos (quando Por Turma específica) */}
+          {filterTarget === 'class' && selectedClassId !== 'all' && (
             <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200/90 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                 <Users size={13} className="text-blue-700" />
@@ -2008,35 +2098,51 @@ return (
             </div>
           </div>
 
-          {/* Se turma: Busca rápida de aluno dentro da lista */}
+          {/* Se turma: Busca rápida e privacidade de nomes */}
           {filterTarget === 'class' && (
-            <div className="relative w-52">
-              <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Filtrar aluno na tabela..."
-                title="Filtrar alunos exibidos na tabela pelo nome ou matrícula"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full h-8 pl-8 pr-7 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm('')}
-                  title="Limpar filtro de aluno"
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                >
-                  <X size={12} />
-                </button>
-              )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setHideStudentName(prev => !prev)}
+                title={hideStudentName ? 'Exibir nomes completos dos alunos' : 'Ocultar nomes na tabela, impressão e PDF (exibe apenas matrícula)'}
+                className={cn(
+                  "h-8 px-2.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs",
+                  hideStudentName
+                    ? "bg-[#00174b] text-white border-[#00174b]"
+                    : "bg-white text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-50"
+                )}
+              >
+                {hideStudentName ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>Ocultar Nome</span>
+              </button>
+              <div className="relative w-52">
+                <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Filtrar aluno na tabela..."
+                  title="Filtrar alunos exibidos na tabela pelo nome ou matrícula"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full h-8 pl-8 pr-7 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs"
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    title="Limpar filtro de aluno"
+                    className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
       </div>
 
       {/* Painel Expansível de Seleção de Alunos Específicos da Turma */}
-      {filterTarget === 'class' && studentSelectionMode === 'select' && selectedClassId && (
+      {filterTarget === 'class' && studentSelectionMode === 'select' && selectedClassId && selectedClassId !== 'all' && (
         <div className="px-4 py-3 sm:px-5 bg-blue-50/50 border-t border-blue-100/90 space-y-2.5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2">
@@ -2635,6 +2741,10 @@ return (
                         <ArrowUpDown size={12} className={cn("text-slate-400 print:hidden", sortField === 'pendente' && "text-white font-bold")} />
                       </div>
                     </th>
+
+                    <th className="py-2.5 px-2 text-center w-24 text-white print:hidden">
+                      Ação
+                    </th>
                   </tr>
                 )}
               </thead>
@@ -2749,7 +2859,7 @@ return (
                           <td className="py-2.5 px-3 text-left">
                             <div className="min-w-0">
                               <span className="font-bold text-slate-900 block truncate leading-tight text-xs">
-                                {formatStudentDisplayName(item.student, true)}
+                                {hideStudentName ? 'REGISTRO RESERVADO' : formatStudentDisplayName(item.student, true)}
                               </span>
                               <div className="text-[10px] text-slate-500 font-mono mt-0.5">
                                 Matrícula: {formatRegistrationNumber(item.student.registration_number, '---')} • Cód. Turma: {classCodeStr}
@@ -2776,12 +2886,34 @@ return (
                           <td className="py-2.5 px-3 text-right font-bold tabular-nums text-xs text-red-700">
                             {formatCurrency(item.saldoPendente)}
                           </td>
+
+                          {/* Atalho direto para baixa/regularização em Contribuições (somente em tela) */}
+                          <td className="py-2.5 px-2 text-center print:hidden">
+                            {item.saldoPendente > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => navigate('/contributions', {
+                                  state: {
+                                    studentId: item.student.id,
+                                    year: Number(selectedYear) || new Date().getFullYear(),
+                                    viewMode: 'individual'
+                                  }
+                                })}
+                                title={`Abrir lançamentos de ${item.student.name} para regularizar`}
+                                className="px-2 py-1 bg-blue-50 hover:bg-[#00174b] hover:text-white text-blue-700 border border-blue-200 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <span>Regularizar</span>
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-slate-300">—</span>
+                            )}
+                          </td>
                         </tr>
                       );
                     })
                   ) : (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400">
+                      <td colSpan={7} className="py-12 text-center text-slate-400">
                         <div className="flex flex-col items-center justify-center gap-2">
                           <DollarSign size={32} className="text-slate-300" />
                           <p className="text-xs font-bold text-slate-700">Nenhum aluno encontrado para os filtros selecionados.</p>
@@ -2811,6 +2943,9 @@ return (
                     <td className="py-2.5 px-3 text-right font-black text-red-700 tabular-nums">
                       {formatCurrency(totals.totalPendente)}
                     </td>
+                    {!isSingleStudent && (
+                      <td className="py-2.5 px-2 print:hidden" />
+                    )}
                   </tr>
                 )}
               </tbody>
@@ -2833,6 +2968,8 @@ return (
             </span>
           </div>
         </div>
+      </>
+    )}
       </>
     )}
   </div>
