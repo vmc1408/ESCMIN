@@ -28,7 +28,7 @@ import { PageHeader } from '../components/PageHeader';
 import { StandardReportFooter, StandardReportHeader } from '../components/print/StandardPrintLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
-import { deleteData, fetchAll, getInstitutionSettings, saveBatch, saveData } from '../lib/database';
+import { deleteData, fetchAll, getInstitutionSettings, saveData } from '../lib/database';
 import { SYS_BTN } from '../lib/buttonStyles';
 import {
   cn,
@@ -135,6 +135,8 @@ export function ChartOfAccounts() {
   };
   const [isLoading, setIsLoading] = useState(true);
   const [isSeeding, setIsSeeding] = useState(false);
+  const [isSavingModal, setIsSavingModal] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [missingTables, setMissingTables] = useState<string[]>([]);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -218,7 +220,7 @@ export function ChartOfAccounts() {
     setTimeout(() => setNotice(null), 5000);
   }, []);
 
-  const loadData = async () => {
+  const loadData = async (): Promise<FinancialAccount[] | null> => {
     setIsLoading(true);
     try {
       const schemaStatus = await checkTreasuryTablesReady([
@@ -242,13 +244,16 @@ export function ChartOfAccounts() {
         standardEntries: (stdData as StandardEntry[]) || [],
         userId: user?.uid
       });
+      const loadedFinAccounts = (finAccData as FinancialAccount[]) || [];
       setChartAccounts(synced.chartAccounts);
-      setFinancialAccounts((finAccData as FinancialAccount[]) || []);
+      setFinancialAccounts(loadedFinAccounts);
       setStandardEntries(synced.standardEntries);
       setTransactions((txData as FinancialTransaction[]) || []);
       setInstitution(instData);
+      return loadedFinAccounts;
     } catch (err: any) {
       showToast('error', 'Falha ao carregar cadastros contábeis: ' + (err?.message || ''));
+      return null;
     } finally {
       setIsLoading(false);
     }
@@ -443,6 +448,7 @@ export function ChartOfAccounts() {
 
   // CRUD Plano de Contas
   const openNewCoaModal = () => {
+    setModalError(null);
     setEditingCoa(null);
     setCoaForm({
       code: '',
@@ -460,6 +466,7 @@ export function ChartOfAccounts() {
   };
 
   const openEditCoaModal = (acc: ChartOfAccount) => {
+    setModalError(null);
     setEditingCoa(acc);
     setCoaForm({
       code: acc.code || '',
@@ -478,13 +485,14 @@ export function ChartOfAccounts() {
 
   const handleSaveCoa = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     if (!coaForm.code.trim() || !coaForm.name.trim()) {
-      showToast('error', 'Informe o código estrutural e a descrição da conta.');
+      setModalError('Informe o código estrutural e a descrição da conta.');
       return;
     }
     const redNum = coaForm.reduced_code.trim() ? Number(coaForm.reduced_code.trim()) : null;
     if (coaForm.reduced_code.trim() && isNaN(Number(coaForm.reduced_code.trim()))) {
-      showToast('error', 'O código reduzido deve ser numérico.');
+      setModalError('O código reduzido deve ser numérico.');
       return;
     }
 
@@ -503,18 +511,21 @@ export function ChartOfAccounts() {
       is_school_default: coaForm.is_school_default,
       active: coaForm.active,
       unit_id: 'all',
-      user_id: user?.uid || '',
+      user_id: editingCoa?.user_id || user?.uid || '',
       created_at: editingCoa?.created_at || now,
       updated_at: now
     };
 
+    setIsSavingModal(true);
     try {
       await saveData('chart_of_accounts', id, payload);
       setShowCoaModal(false);
       await loadData();
       showToast('success', editingCoa ? 'Conta contábil atualizada!' : 'Conta contábil cadastrada!');
     } catch (err: any) {
-      showToast('error', 'Erro ao salvar conta contábil: ' + (err?.message || ''));
+      setModalError('Erro ao salvar conta contábil: ' + (err?.message || ''));
+    } finally {
+      setIsSavingModal(false);
     }
   };
 
@@ -556,6 +567,7 @@ export function ChartOfAccounts() {
       a => (a.unit_id || 'matriz') === targetUnit && a.origin === 'BNC' && a.is_default_bank
     );
 
+    setModalError(null);
     setEditingFinAcc(null);
     setFinAccForm({
       code: suggestedCode,
@@ -594,6 +606,7 @@ export function ChartOfAccounts() {
         ? 'caixa'
         : 'banco_cc';
 
+    setModalError(null);
     setEditingFinAcc(acc);
     setFinAccForm({
       code: acc.code || '',
@@ -668,10 +681,11 @@ export function ChartOfAccounts() {
 
   const handleSaveFinAcc = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     const trimmedCode = finAccForm.code.trim();
     const trimmedName = finAccForm.name.trim();
     if (!trimmedCode || !trimmedName) {
-      showToast('error', 'Informe o código e o nome da conta financeira.');
+      setModalError('Informe o código e o nome da conta financeira.');
       return;
     }
     const targetUnit = finAccForm.unit_id || 'matriz';
@@ -682,14 +696,13 @@ export function ChartOfAccounts() {
         String(a.code || '').trim().toLowerCase() === trimmedCode.toLowerCase()
     );
     if (duplicate) {
-      showToast(
-        'error',
+      setModalError(
         `Já existe a conta "${duplicate.code} - ${duplicate.name}" nesta unidade. Informe outro código.`
       );
       return;
     }
     if (finAccForm.initial_date && !isValidDateString(finAccForm.initial_date)) {
-      showToast('error', 'Data de saldo inicial inválida.');
+      setModalError('Data de saldo inicial inválida.');
       return;
     }
     const initBal = parseBrazilianCurrency(finAccForm.initial_balance);
@@ -715,34 +728,64 @@ export function ChartOfAccounts() {
       is_default_cash: finAccForm.is_default_cash,
       is_default_bank: finAccForm.is_default_bank,
       unit_id: targetUnit,
-      user_id: user?.uid || '',
+      user_id: editingFinAcc?.user_id || user?.uid || '',
       created_at: editingFinAcc?.created_at || now,
       updated_at: now
     });
 
-    const recordsToSave: FinancialAccount[] = [payload];
-    if (payload.is_default_cash) {
-      financialAccounts
-        .filter(a => a.id !== id && (a.unit_id || 'matriz') === targetUnit && a.is_default_cash)
-        .forEach(a => recordsToSave.push({ ...a, is_default_cash: false, updated_at: now }));
-    }
-    if (payload.is_default_bank) {
-      financialAccounts
-        .filter(a => a.id !== id && (a.unit_id || 'matriz') === targetUnit && a.is_default_bank)
-        .forEach(a => recordsToSave.push({ ...a, is_default_bank: false, updated_at: now }));
-    }
+    // Converte opcionais ausentes para null para garantir limpeza real no UPDATE do Postgres
+    // e evitar erro PGRST102 ("All object keys must match") em lotes.
+    const dbPayload = {
+      ...payload,
+      bank_name: payload.bank_name ?? null,
+      agency: payload.agency ?? null,
+      account_number: payload.account_number ?? null
+    };
 
+    const accountsToUnsetDefaultCash = payload.is_default_cash
+      ? financialAccounts.filter(
+          a => a.id !== id && (a.unit_id || 'matriz') === targetUnit && a.is_default_cash
+        )
+      : [];
+    const accountsToUnsetDefaultBank = payload.is_default_bank
+      ? financialAccounts.filter(
+          a => a.id !== id && (a.unit_id || 'matriz') === targetUnit && a.is_default_bank
+        )
+      : [];
+
+    setIsSavingModal(true);
     try {
-      if (recordsToSave.length > 1) {
-        await saveBatch('financial_accounts', recordsToSave);
-      } else {
-        await saveData('financial_accounts', id, payload);
+      await saveData('financial_accounts', id, dbPayload);
+      for (const other of accountsToUnsetDefaultCash) {
+        await saveData('financial_accounts', other.id, {
+          is_default_cash: false,
+          updated_at: now
+        });
       }
+      for (const other of accountsToUnsetDefaultBank) {
+        await saveData('financial_accounts', other.id, {
+          is_default_bank: false,
+          updated_at: now
+        });
+      }
+
+      const reloaded = await loadData();
+      if (reloaded) {
+        const persisted = reloaded.find(a => a.id === id);
+        if (!persisted || String(persisted.code || '').trim() !== trimmedCode) {
+          setModalError(
+            'A alteração foi enviada, mas o banco de dados não confirmou o novo código. Verifique permissões ou tente novamente.'
+          );
+          return;
+        }
+      }
+
       setShowFinAccModal(false);
-      await loadData();
       showToast('success', editingFinAcc ? 'Conta financeira atualizada!' : 'Conta financeira criada!');
     } catch (err: any) {
-      showToast('error', 'Erro ao salvar conta financeira: ' + (err?.message || ''));
+      setModalError('Erro ao salvar conta financeira: ' + (err?.message || ''));
+    } finally {
+      setIsSavingModal(false);
     }
   };
 
@@ -764,6 +807,7 @@ export function ChartOfAccounts() {
 
   // CRUD Históricos / Lançamentos Padrão
   const openNewStdModal = () => {
+    setModalError(null);
     setEditingStd(null);
     setStdForm({
       code: String(standardEntries.length + 1),
@@ -779,6 +823,7 @@ export function ChartOfAccounts() {
   };
 
   const openEditStdModal = (entry: StandardEntry) => {
+    setModalError(null);
     setEditingStd(entry);
     setStdForm({
       code: entry.code || '',
@@ -798,8 +843,9 @@ export function ChartOfAccounts() {
 
   const handleSaveStd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setModalError(null);
     if (!stdForm.code.trim() || !stdForm.name.trim() || !stdForm.history_template.trim()) {
-      showToast('error', 'Preencha código, título e modelo de histórico padrão.');
+      setModalError('Preencha código, título e modelo de histórico padrão.');
       return;
     }
 
@@ -826,18 +872,21 @@ export function ChartOfAccounts() {
       default_doc_type: stdForm.default_doc_type,
       active: stdForm.active,
       unit_id: 'all',
-      user_id: user?.uid || '',
+      user_id: editingStd?.user_id || user?.uid || '',
       created_at: editingStd?.created_at || now,
       updated_at: now
     };
 
+    setIsSavingModal(true);
     try {
       await saveData('standard_entries', id, payload);
       setShowStdModal(false);
       await loadData();
       showToast('success', editingStd ? 'Lançamento padrão atualizado!' : 'Lançamento padrão criado!');
     } catch (err: any) {
-      showToast('error', 'Erro ao salvar lançamento padrão: ' + (err?.message || ''));
+      setModalError('Erro ao salvar lançamento padrão: ' + (err?.message || ''));
+    } finally {
+      setIsSavingModal(false);
     }
   };
 
@@ -1979,6 +2028,12 @@ export function ChartOfAccounts() {
               </button>
             </div>
             <div className="p-4 space-y-3 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 flex items-start gap-2 font-semibold">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Código Estrutural *</label>
@@ -2090,11 +2145,11 @@ export function ChartOfAccounts() {
               </div>
             </div>
             <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button type="button" onClick={() => setShowCoaModal(false)} className={cn('px-3.5 py-2 text-xs font-bold', SYS_BTN.cancel)}>
+              <button type="button" onClick={() => setShowCoaModal(false)} disabled={isSavingModal} className={cn('px-3.5 py-2 text-xs font-bold', SYS_BTN.cancel)}>
                 Cancelar
               </button>
-              <button type="submit" className={cn('px-4 py-2 text-xs font-bold', SYS_BTN.save)}>
-                Salvar Conta
+              <button type="submit" disabled={isSavingModal} className={cn('px-4 py-2 text-xs font-bold', SYS_BTN.save)}>
+                {isSavingModal ? 'Salvando...' : 'Salvar Conta'}
               </button>
             </div>
           </form>
@@ -2119,6 +2174,12 @@ export function ChartOfAccounts() {
               </button>
             </div>
             <div className="p-4 space-y-3.5 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 flex items-start gap-2 font-semibold">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               {/* 1. Origem e Categoria */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -2353,11 +2414,11 @@ export function ChartOfAccounts() {
               </div>
             </div>
             <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button type="button" onClick={() => setShowFinAccModal(false)} className={cn('px-3.5 py-2 text-xs font-bold', SYS_BTN.cancel)}>
+              <button type="button" onClick={() => setShowFinAccModal(false)} disabled={isSavingModal} className={cn('px-3.5 py-2 text-xs font-bold', SYS_BTN.cancel)}>
                 Cancelar
               </button>
-              <button type="submit" className={cn('px-4 py-2 text-xs font-bold', SYS_BTN.save)}>
-                Salvar Conta
+              <button type="submit" disabled={isSavingModal} className={cn('px-4 py-2 text-xs font-bold', SYS_BTN.save)}>
+                {isSavingModal ? 'Salvando...' : 'Salvar Conta'}
               </button>
             </div>
           </form>
@@ -2375,6 +2436,12 @@ export function ChartOfAccounts() {
               </button>
             </div>
             <div className="p-4 space-y-3 text-xs">
+              {modalError && (
+                <div className="p-2.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-800 flex items-start gap-2 font-semibold">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Código *</label>
@@ -2481,11 +2548,11 @@ export function ChartOfAccounts() {
               </div>
             </div>
             <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
-              <button type="button" onClick={() => setShowStdModal(false)} className={cn('px-3.5 py-2 text-xs font-bold', SYS_BTN.cancel)}>
+              <button type="button" onClick={() => setShowStdModal(false)} disabled={isSavingModal} className={cn('px-3.5 py-2 text-xs font-bold', SYS_BTN.cancel)}>
                 Cancelar
               </button>
-              <button type="submit" className={cn('px-4 py-2 text-xs font-bold', SYS_BTN.save)}>
-                Salvar Padrão
+              <button type="submit" disabled={isSavingModal} className={cn('px-4 py-2 text-xs font-bold', SYS_BTN.save)}>
+                {isSavingModal ? 'Salvando...' : 'Salvar Padrão'}
               </button>
             </div>
           </form>
