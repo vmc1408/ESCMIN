@@ -27,8 +27,8 @@ import {
   DEFAULT_STANDARD_ENTRIES_SEED,
   DIOCESAN_CHART_OF_ACCOUNTS_SEED
 } from '../data/diocesanChartOfAccounts';
+import { StandardReportSheet } from '../components/print/StandardPrintLayout';
 import { SYS_BTN } from '../lib/buttonStyles';
-import { DEFAULT_LOGO } from '../lib/default-logo';
 import { fetchAll, getInstitutionSettings } from '../lib/database';
 import { getItemUnitId, isItemInUnit } from '../lib/unitService';
 import {
@@ -739,438 +739,828 @@ export function PrestacaoContas() {
   const hideBalances = Boolean(appliedFilters.hideBalancesForMural);
   const showDetailedResults = appliedFilters.detailedResults !== false && !hideBalances;
 
-  const renderReportSheetContent = (isModalSheet = false) => {
-    const instName = (
-      institution?.name ||
-      institution?.institution_name ||
-      'ESCOLA DIOCESANA DE MINISTÉRIOS'
-    ).toUpperCase();
-    const instDiocese = (institution?.diocese_name || 'DIOCESE DE GUARULHOS').toUpperCase();
-    const instSubtitle = (institution?.subtitle || '').toUpperCase();
+  const renderReportPages = () => {
     const sigCount = appliedFilters.signatories.length;
+    const reportTitle = isModel2
+      ? 'PRESTAÇÃO DE CONTAS SINTÉTICO'
+      : 'PRESTAÇÃO DE CONTAS AGRUPADO';
+    const originShort =
+      appliedFilters.origin === 'TODOS'
+        ? 'CAIXA E BANCOS'
+        : appliedFilters.origin === 'CAX'
+          ? 'CAIXA (CAX)'
+          : 'BANCOS (BNC)';
+    const extraTags = [
+      originShort,
+      appliedFilters.consolidate ? 'CONSOLIDADO' : '',
+      hideBalances ? 'MODO MURAL' : ''
+    ]
+      .filter(Boolean)
+      .join('  •  ');
+    const headerFilterText = `PERÍODO: ${formatDateForDisplay(appliedFilters.startDate)} A ${formatDateForDisplay(appliedFilters.endDate)}  •  ${appliedUnitLabel}  •  ${extraTags}`;
 
-    return (
-      <div className={cn('space-y-4 text-slate-900 bg-white', isModalSheet ? 'p-6 sm:p-8' : '')}>
-        {/* CABEÇALHO INSTITUCIONAL NO PADRÃO DO MODELO CONTÁBIL */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-4 pb-1.5">
-            <img
-              src={institution?.logo_url || DEFAULT_LOGO}
-              alt="Brasão Institucional"
-              className="w-14 h-14 object-contain shrink-0"
-            />
-            <div className="text-center flex-1 space-y-0.5">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                {instDiocese}
-              </p>
-              <h2 className="text-base sm:text-lg font-black uppercase text-slate-950 leading-tight">
-                {instName}
-              </h2>
-              {instSubtitle && (
-                <p className="text-[11px] font-semibold uppercase text-slate-700">
-                  {instSubtitle}
-                </p>
-              )}
-              {(institution?.email || institution?.phone) && (
-                <p className="text-[10px] text-slate-600">
-                  {[
-                    institution?.email ? `E-mail: ${String(institution.email).toLowerCase()}` : '',
-                    institution?.phone ? `Fone: ${institution.phone}` : ''
-                  ]
-                    .filter(Boolean)
-                    .join('  ·  ')}
-                </p>
-              )}
+    // Altura útil real dentro de StandardReportSheet:
+    // Página 1 (com linha de período/emissão): 297 - 12 - 10 - ~43 header - ~15 footer = 217mm (segurança => 208mm)
+    // Páginas 2+ (sem repetir período/emissão): 297 - 12 - 10 - ~37 header - ~15 footer = 223mm (segurança => 214mm)
+    const getPageBudgetMm = (pageIndex: number) => (pageIndex === 0 ? 208 : 214);
+
+    const estimateLines = (text: string, charsPerLine: number) => {
+      if (!text) return 1;
+      return text
+        .split('\n')
+        .reduce((acc, part) => acc + Math.max(1, Math.ceil(part.length / charsPerLine)), 0);
+    };
+
+    const estimateModel1RowMm = (entName: string, saiName: string) => {
+      // Cada metade tem ~90mm -> Referência ~52mm (~38 caracteres/linha em 9.5px)
+      const entLines = estimateLines(entName, 36);
+      const saiLines = estimateLines(saiName, 36);
+      return Math.max(entLines, saiLines) * 3.5 + 2.1;
+    };
+
+    const estimateModel2RowMm = (name: string) => estimateLines(name, 78) * 3.5 + 2.1;
+    const estimateSummaryLabelLines = (label: string) => estimateLines(label, 58);
+
+    type SectionType = (typeof reportData.sections)[number];
+    type ItemType = SectionType['entradas'][number];
+    type UnitSummaryType = NonNullable<typeof reportData.unitSummaries>[number];
+
+    type PageBlock =
+      | { kind: 'empty' }
+      | {
+          kind: 'model1Section';
+          section: SectionType;
+          showUnitHeader: boolean;
+          isContinuation: boolean;
+          rowIndices: number[];
+          includeTotals: boolean;
+          includeSaldoAtual: boolean;
+        }
+      | {
+          kind: 'model2Header';
+          section: SectionType;
+          showUnitHeader: boolean;
+          isContinuation: boolean;
+        }
+      | {
+          kind: 'model2List';
+          sectionId: string;
+          title: 'ENTRADAS' | 'SAÍDAS';
+          items: ItemType[];
+          isEmptySection: boolean;
+          totalLabel: string;
+          totalVal: number;
+          includeTotal: boolean;
+          isContinuation: boolean;
+        }
+      | {
+          kind: 'model2SaldoAtual';
+          section: SectionType;
+        }
+      | { kind: 'detailedResults' }
+      | { kind: 'unitSummary'; unitSum: UnitSummaryType }
+      | { kind: 'grandSummary' }
+      | { kind: 'signatures' };
+
+    const pages: PageBlock[][] = [];
+    let currentPage: PageBlock[] = [];
+    let usedMm = 0;
+
+    const currentBudget = () => getPageBudgetMm(pages.length);
+
+    const pushNewPage = () => {
+      if (currentPage.length > 0) {
+        pages.push(currentPage);
+      }
+      currentPage = [];
+      usedMm = 0;
+    };
+
+    const ensureSpace = (neededMm: number) => {
+      if (currentPage.length > 0 && usedMm + neededMm > currentBudget()) {
+        pushNewPage();
+      }
+    };
+
+    const getAccountHeaderMm = (showUnit: boolean, isFirstOnPage: boolean) => {
+      let mm = isFirstOnPage ? 0.5 : 4;
+      if (showUnit) mm += 4.6;
+      mm += 4.8; // Linha "Conta: ... Saldo Anterior: ..."
+      return mm;
+    };
+
+    const hasMultipleUnits = (reportData.unitSummaries?.length || 0) > 1;
+
+    if (reportData.sections.length === 0) {
+      currentPage.push({ kind: 'empty' });
+      usedMm = 30;
+    } else {
+      for (let sIdx = 0; sIdx < reportData.sections.length; sIdx++) {
+        const sec = reportData.sections[sIdx];
+        const prevSec = sIdx > 0 ? reportData.sections[sIdx - 1] : undefined;
+        const unitChanged = sIdx > 0 && sec.unitId !== prevSec?.unitId;
+        // Evita repetir "UNIDADE / POLO: MATRIZ - ITAPEGICA" quando já aparece na linha de metadados da Página 1
+        const showUnitHeader =
+          appliedFilters.groupByUnit && (unitChanged || (sIdx === 0 && hasMultipleUnits));
+
+        if (appliedFilters.pageBreakByUnitOrCostCenter && unitChanged && currentPage.length > 0) {
+          pushNewPage();
+        }
+
+        if (!isModel2) {
+          const rowMax = Math.max(sec.entradas.length, sec.saidas.length, 1);
+          const tableHeaderMm = 11; // Duas linhas: ENTRADAS/SAÍDAS + Cód./Referência/Valor
+          const totalsMm = 7;
+          const saldoAtualMm = !hideBalances ? 6.5 : 0;
+
+          const rowHeights = Array.from({ length: rowMax }, (_, i) =>
+            estimateModel1RowMm(sec.entradas[i]?.name || '', sec.saidas[i]?.name || '')
+          );
+          const fullSectionMm =
+            getAccountHeaderMm(showUnitHeader, currentPage.length === 0) +
+            tableHeaderMm +
+            rowHeights.reduce((a, b) => a + b, 0) +
+            totalsMm +
+            saldoAtualMm;
+
+          // Se a conta inteira couber em uma folha e não couber no restante desta, inicia na próxima
+          if (
+            currentPage.length > 0 &&
+            fullSectionMm <= currentBudget() &&
+            usedMm + fullSectionMm > currentBudget()
+          ) {
+            pushNewPage();
+          }
+
+          let activeBlock: Extract<PageBlock, { kind: 'model1Section' }> | null = null;
+          let placedAny = false;
+
+          const openM1Block = (isContinuation: boolean) => {
+            const firstOnPage = currentPage.length === 0;
+            const actualShowUnit = !isContinuation && showUnitHeader;
+            const hdrMm = getAccountHeaderMm(actualShowUnit, firstOnPage) + tableHeaderMm;
+            activeBlock = {
+              kind: 'model1Section',
+              section: sec,
+              showUnitHeader: actualShowUnit,
+              isContinuation,
+              rowIndices: [],
+              includeTotals: false,
+              includeSaldoAtual: false
+            };
+            currentPage.push(activeBlock);
+            usedMm += hdrMm;
+          };
+
+          for (let i = 0; i < rowMax; i++) {
+            const rMm = rowHeights[i];
+            const isLast = i === rowMax - 1;
+            const needed = isLast ? rMm + totalsMm + saldoAtualMm : rMm;
+
+            if (!activeBlock) {
+              const firstHdrMm = getAccountHeaderMm(showUnitHeader, currentPage.length === 0) + tableHeaderMm;
+              if (currentPage.length > 0 && usedMm + firstHdrMm + rMm > currentBudget()) {
+                pushNewPage();
+              }
+              openM1Block(placedAny);
+              placedAny = true;
+            } else if (activeBlock.rowIndices.length > 0 && usedMm + needed > currentBudget()) {
+              pushNewPage();
+              openM1Block(true);
+            }
+
+            activeBlock!.rowIndices.push(i);
+            usedMm += rMm;
+          }
+
+          if (activeBlock) {
+            activeBlock.includeTotals = true;
+            activeBlock.includeSaldoAtual = !hideBalances;
+            usedMm += totalsMm + saldoAtualMm;
+          }
+        } else {
+          // Modelo 2: ENTRADAS e SAÍDAS em sequência vertical
+          const accHdrMm = getAccountHeaderMm(showUnitHeader, currentPage.length === 0);
+          const listHdrMm = 11;
+          const listTotalMm = 7;
+          const saldoAtualMm = !hideBalances ? 6.5 : 0;
+
+          if (currentPage.length > 0 && usedMm + accHdrMm + listHdrMm + 8 > currentBudget()) {
+            pushNewPage();
+          }
+
+          currentPage.push({
+            kind: 'model2Header',
+            section: sec,
+            showUnitHeader,
+            isContinuation: false
+          });
+          usedMm += getAccountHeaderMm(showUnitHeader, currentPage.length === 1);
+
+          const lists: Array<{
+            title: 'ENTRADAS' | 'SAÍDAS';
+            items: ItemType[];
+            totalLabel: string;
+            totalVal: number;
+          }> = [
+            {
+              title: 'ENTRADAS',
+              items: sec.entradas,
+              totalLabel: 'Total das Entradas:',
+              totalVal: sec.totalEntradas
+            },
+            {
+              title: 'SAÍDAS',
+              items: sec.saidas,
+              totalLabel: 'Total das Saídas:',
+              totalVal: sec.totalSaidas
+            }
+          ];
+
+          for (const lst of lists) {
+            if (lst.items.length === 0) {
+              ensureSpace(listHdrMm + 7 + listTotalMm);
+              currentPage.push({
+                kind: 'model2List',
+                sectionId: sec.account.id,
+                title: lst.title,
+                items: [],
+                isEmptySection: true,
+                totalLabel: lst.totalLabel,
+                totalVal: lst.totalVal,
+                includeTotal: true,
+                isContinuation: false
+              });
+              usedMm += listHdrMm + 7 + listTotalMm;
+              continue;
+            }
+
+            let batch: ItemType[] = [];
+            let batchCont = false;
+            usedMm += listHdrMm;
+
+            for (let i = 0; i < lst.items.length; i++) {
+              const it = lst.items[i];
+              const rMm = estimateModel2RowMm(it.name);
+              const isLast = i === lst.items.length - 1;
+              const needed = isLast ? rMm + listTotalMm : rMm;
+
+              if (batch.length > 0 && usedMm + needed > currentBudget()) {
+                currentPage.push({
+                  kind: 'model2List',
+                  sectionId: sec.account.id,
+                  title: lst.title,
+                  items: batch,
+                  isEmptySection: false,
+                  totalLabel: lst.totalLabel,
+                  totalVal: lst.totalVal,
+                  includeTotal: false,
+                  isContinuation: batchCont
+                });
+                pushNewPage();
+                batch = [];
+                batchCont = true;
+                currentPage.push({
+                  kind: 'model2Header',
+                  section: sec,
+                  showUnitHeader: false,
+                  isContinuation: true
+                });
+                usedMm += getAccountHeaderMm(false, true) + listHdrMm;
+              }
+
+              batch.push(it);
+              usedMm += rMm;
+            }
+
+            if (batch.length > 0) {
+              currentPage.push({
+                kind: 'model2List',
+                sectionId: sec.account.id,
+                title: lst.title,
+                items: batch,
+                isEmptySection: false,
+                totalLabel: lst.totalLabel,
+                totalVal: lst.totalVal,
+                includeTotal: true,
+                isContinuation: batchCont
+              });
+              usedMm += listTotalMm;
+            }
+          }
+
+          if (!hideBalances) {
+            ensureSpace(saldoAtualMm);
+            currentPage.push({ kind: 'model2SaldoAtual', section: sec });
+            usedMm += saldoAtualMm;
+          }
+        }
+      }
+
+      // Quadros finais calibrados à altura real
+      const detailedMm =
+        showDetailedResults && reportData.accountSummaries.length > 0
+          ? 15 +
+            reportData.accountSummaries.reduce(
+              (acc, a) => acc + estimateSummaryLabelLines(a.label) * 3.4 + 2.4,
+              0
+            )
+          : 0;
+
+      if (detailedMm > 0) {
+        ensureSpace(detailedMm);
+        currentPage.push({ kind: 'detailedResults' });
+        usedMm += detailedMm;
+      }
+
+      if (
+        !hideBalances &&
+        reportData.unitSummaries &&
+        (appliedFilters.groupByUnit || reportData.unitSummaries.length > 1)
+      ) {
+        for (const unitSum of reportData.unitSummaries) {
+          const unitMm = 20;
+          ensureSpace(unitMm);
+          currentPage.push({ kind: 'unitSummary', unitSum });
+          usedMm += unitMm;
+        }
+      }
+
+      if (!hideBalances && (reportData.accountSummaries.length > 0 || reportData.sections.length > 0)) {
+        const grandMm = 20;
+        ensureSpace(grandMm);
+        currentPage.push({ kind: 'grandSummary' });
+        usedMm += grandMm;
+      }
+    }
+
+    if (appliedFilters.includeSignatures && sigCount > 0) {
+      const sigMm = 23;
+      ensureSpace(sigMm);
+      currentPage.push({ kind: 'signatures' });
+      usedMm += sigMm;
+    }
+
+    if (currentPage.length > 0) {
+      pages.push(currentPage);
+    }
+    if (pages.length === 0) {
+      pages.push([{ kind: 'empty' }]);
+    }
+
+    const totalPages = pages.length;
+
+    const renderAccountHeader = (
+      sec: SectionType,
+      showUnitHeader: boolean,
+      isContinuation: boolean,
+      topPadClass: string
+    ) => {
+      const bankMeta =
+        sec.account.origin === 'BNC' && sec.account.agency && sec.account.account_number
+          ? `${sec.account.agency}/${sec.account.account_number} - ${sec.account.name}`
+          : sec.account.name;
+
+      return (
+        <div className={topPadClass}>
+          {showUnitHeader && (
+            <div className="pb-1 text-[10px] font-bold uppercase text-slate-900">
+              Unidade / Polo: {sec.unitName || 'Matriz'}
             </div>
-            <div className="w-14 shrink-0 hidden sm:block" />
-          </div>
-
-          <div className="border-t-2 border-b border-slate-900 py-1.5 text-center">
-            <p className="text-sm sm:text-base font-bold text-slate-950 tracking-tight">
-              {isModel2 ? 'Prestação de Contas Sintético' : 'Prestação Contas Agrupado'} no Período de{' '}
-              {formatDateForDisplay(appliedFilters.startDate)} a{' '}
-              {formatDateForDisplay(appliedFilters.endDate)}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-800 pt-0.5">
-            <span>Unidade / Polo: {appliedUnitLabel}</span>
-            <span className="text-[10px] font-semibold text-slate-500 uppercase">
-              {appliedFilters.origin === 'TODOS'
-                ? 'Caixa e Bancos'
-                : appliedFilters.origin === 'CAX'
-                  ? 'Somente Caixa (CAX)'
-                  : 'Somente Bancos (BNC)'}
-              {appliedFilters.consolidate ? ' · Consolidado' : ''}
-              {hideBalances ? ' · MODO MURAL (SALDOS OCULTOS)' : ''}
+          )}
+          <div className="flex items-baseline justify-between gap-2 pb-1 text-[10px] font-bold text-slate-950">
+            <span>
+              {sec.isConsolidated
+                ? sec.account.name
+                : `Conta: ${sec.account.code} - ${bankMeta}`}
+              {isContinuation && (
+                <span className="ml-1.5 text-[9px] font-semibold italic text-slate-500">
+                  (continuação)
+                </span>
+              )}
             </span>
+            {!isContinuation && !hideBalances && appliedFilters.includePreviousBalance && (
+              <span className="tabular-nums flex items-baseline gap-3 whitespace-nowrap">
+                <span>Saldo Anterior:</span>
+                <span className="min-w-[20mm] text-right">
+                  {formatCurrency(sec.previousBalance)}
+                </span>
+              </span>
+            )}
           </div>
         </div>
+      );
+    };
 
-        {reportData.sections.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-500 border-t border-b border-slate-200">
+    const renderBlock = (block: PageBlock, bIdx: number) => {
+      if (block.kind === 'empty') {
+        return (
+          <div
+            key={`empty-${bIdx}`}
+            className="py-12 text-center text-xs text-slate-500 border-t border-b border-slate-200"
+          >
             Nenhuma conta ou movimentação encontrada para o período e filtros selecionados.
           </div>
-        ) : (
-          <div className="space-y-5">
-            {reportData.sections.map((sec, sIdx) => {
-              const prevSec = sIdx > 0 ? reportData.sections[sIdx - 1] : undefined;
-              const unitChanged = sIdx > 0 && sec.unitId !== prevSec?.unitId;
-              const showUnitHeader = appliedFilters.groupByUnit && (sIdx === 0 || unitChanged);
-              const bankMeta =
-                sec.account.origin === 'BNC' && sec.account.agency && sec.account.account_number
-                  ? `${sec.account.agency}/${sec.account.account_number} - ${sec.account.name}`
-                  : sec.account.name;
+        );
+      }
 
-              const rowMax = Math.max(sec.entradas.length, sec.saidas.length, 1);
-
-              return (
-                <div
-                  key={sec.account.id}
-                  className={cn(
-                    'space-y-1.5',
-                    appliedFilters.pageBreakByUnitOrCostCenter && unitChanged && 'print:break-before-page'
-                  )}
-                >
-                  {showUnitHeader && (
-                    <div className="pt-1 pb-0.5 text-xs font-bold uppercase text-slate-900 flex items-center justify-between">
-                      <span>Unidade / Polo: {sec.unitName || 'Matriz'}</span>
-                      {appliedFilters.pageBreakByUnitOrCostCenter && unitChanged && (
-                        <span className="text-[10px] font-medium text-slate-400 print:hidden">
-                          Quebra de página na impressão
-                        </span>
+      if (block.kind === 'model1Section') {
+        const { section: sec, showUnitHeader, isContinuation, rowIndices, includeTotals, includeSaldoAtual } =
+          block;
+        return (
+          <div key={`m1-${sec.account.id}-${bIdx}`}>
+            {renderAccountHeader(sec, showUnitHeader, isContinuation, bIdx > 0 ? 'pt-3.5' : 'pt-0.5')}
+            <table className="w-full text-left border-collapse table-fixed text-[9.5px] leading-snug">
+              <colgroup>
+                <col className="w-[10mm]" />
+                <col />
+                <col className="w-[21mm]" />
+                <col className="w-[10mm]" />
+                <col />
+                <col className="w-[21mm]" />
+              </colgroup>
+              <thead>
+                <tr className="border-t-2 border-b border-[#0f2c59] font-bold text-slate-950 text-[9.5px]">
+                  <th colSpan={3} className="py-1 px-1 text-center border-r border-slate-200">
+                    ENTRADAS
+                  </th>
+                  <th colSpan={3} className="py-1 px-1 text-center">
+                    SAÍDAS
+                  </th>
+                </tr>
+                <tr className="border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                  <th className="py-1 px-1 text-center">Cód.</th>
+                  <th className="py-1 px-1">Referência</th>
+                  <th className="py-1 px-1 text-right border-r border-slate-200 whitespace-nowrap">
+                    Valor
+                  </th>
+                  <th className="py-1 px-1 text-center">Cód.</th>
+                  <th className="py-1 px-1">Referência</th>
+                  <th className="py-1 px-1 text-right whitespace-nowrap">Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rowIndices.map(i => {
+                  const ent = sec.entradas[i];
+                  const sai = sec.saidas[i];
+                  return (
+                    <tr
+                      key={i}
+                      className={cn(
+                        appliedFilters.showSeparatorLine && 'border-b border-slate-100',
+                        'align-top'
                       )}
-                    </div>
-                  )}
+                    >
+                      <td className="py-1 px-1 text-center tabular-nums text-slate-800">
+                        {ent ? ent.reducedCode : ''}
+                      </td>
+                      <td className="py-1 px-1 text-slate-900 break-words">
+                        {ent ? (
+                          ent.name
+                        ) : i === 0 && sec.entradas.length === 0 ? (
+                          <span className="text-slate-400 italic">Sem entradas no período</span>
+                        ) : (
+                          ''
+                        )}
+                      </td>
+                      <td className="py-1 px-1 text-right tabular-nums text-slate-900 whitespace-nowrap border-r border-slate-200">
+                        {ent ? formatCurrency(ent.amount) : ''}
+                      </td>
+                      <td className="py-1 px-1 text-center tabular-nums text-slate-800">
+                        {sai ? sai.reducedCode : ''}
+                      </td>
+                      <td className="py-1 px-1 text-slate-900 break-words">
+                        {sai ? (
+                          sai.name
+                        ) : i === 0 && sec.saidas.length === 0 ? (
+                          <span className="text-slate-400 italic">Sem saídas no período</span>
+                        ) : (
+                          ''
+                        )}
+                      </td>
+                      <td className="py-1 px-1 text-right tabular-nums text-slate-900 whitespace-nowrap">
+                        {sai ? formatCurrency(sai.amount) : ''}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              {includeTotals && (
+                <tfoot>
+                  <tr className="border-t border-slate-500 border-b-2 border-[#0f2c59] font-bold text-slate-950 text-[9.5px]">
+                    <td />
+                    <td className="py-1 px-1">Total das Entradas:</td>
+                    <td className="py-1 px-1 text-right tabular-nums whitespace-nowrap border-r border-slate-200">
+                      {formatLedgerNumber(sec.totalEntradas)}
+                    </td>
+                    <td />
+                    <td className="py-1 px-1">Total das Saídas:</td>
+                    <td className="py-1 px-1 text-right tabular-nums whitespace-nowrap">
+                      {formatLedgerNumber(sec.totalSaidas)}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+            {includeSaldoAtual && (
+              <div className="flex items-baseline justify-end gap-5 pt-1 pb-1 border-b border-slate-300 text-[10px] font-bold text-slate-950 tabular-nums">
+                <span>Saldo Atual:</span>
+                <span className="min-w-[21mm] text-right">{formatCurrency(sec.finalBalance)}</span>
+              </div>
+            )}
+          </div>
+        );
+      }
 
-                  {/* Cabeçalho da Conta + Saldo Anterior */}
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 pt-0.5 text-xs font-bold text-slate-950">
-                    <span>
-                      {sec.isConsolidated
-                        ? sec.account.name
-                        : `Conta: ${sec.account.code} - ${bankMeta}`}
-                    </span>
-                    {!hideBalances && appliedFilters.includePreviousBalance && (
-                      <span className="tabular-nums flex items-baseline gap-4">
-                        <span>Saldo Anterior:</span>
-                        <span className="min-w-[86px] text-right">
-                          {formatCurrency(sec.previousBalance)}
-                        </span>
+      if (block.kind === 'model2Header') {
+        return (
+          <React.Fragment key={`m2h-${block.section.account.id}-${bIdx}`}>
+            {renderAccountHeader(
+              block.section,
+              block.showUnitHeader,
+              block.isContinuation,
+              bIdx > 0 ? 'pt-3.5' : 'pt-0.5'
+            )}
+          </React.Fragment>
+        );
+      }
+
+      if (block.kind === 'model2List') {
+        return (
+          <div key={`m2l-${block.sectionId}-${block.title}-${bIdx}`} className="pt-1.5">
+            <table className="w-full text-left border-collapse table-fixed text-[9.5px] leading-snug">
+              <colgroup>
+                <col className="w-[14mm]" />
+                <col />
+                <col className="w-[26mm]" />
+              </colgroup>
+              <thead>
+                <tr className="border-t border-slate-400 text-slate-950 font-bold">
+                  <th colSpan={3} className="py-1 px-1.5">
+                    {block.title}
+                    {block.isContinuation && (
+                      <span className="ml-1.5 text-[8.5px] font-semibold italic text-slate-500">
+                        (continuação)
                       </span>
                     )}
-                  </div>
-
-                  {!isModel2 ? (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-[11px] leading-snug">
-                        <thead>
-                          <tr className="border-t-2 border-b border-[#0f2c59] font-bold text-slate-950 text-[11px]">
-                            <th colSpan={3} className="py-1 px-1.5 text-center border-r border-slate-200">
-                              ENTRADAS
-                            </th>
-                            <th colSpan={3} className="py-1 px-1.5 text-center">
-                              SAÍDAS
-                            </th>
-                          </tr>
-                          <tr className="border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
-                            <th className="py-1 px-1 w-12 text-center">Cód.</th>
-                            <th className="py-1 px-1.5">Referência</th>
-                            <th className="py-1 px-1.5 w-24 text-right border-r border-slate-200">Valor</th>
-                            <th className="py-1 px-1 w-12 text-center">Cód.</th>
-                            <th className="py-1 px-1.5">Referência</th>
-                            <th className="py-1 px-1.5 w-24 text-right">Valor</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {Array.from({ length: rowMax }).map((_, i) => {
-                            const ent = sec.entradas[i];
-                            const sai = sec.saidas[i];
-                            return (
-                              <tr
-                                key={i}
-                                className={cn(
-                                  appliedFilters.showSeparatorLine && 'border-b border-slate-100',
-                                  'align-top'
-                                )}
-                              >
-                                <td className="py-1 px-1 text-center tabular-nums text-slate-800">
-                                  {ent ? ent.reducedCode : ''}
-                                </td>
-                                <td className="py-1 px-1.5 text-slate-900">
-                                  {ent
-                                    ? ent.name
-                                    : i === 0 && sec.entradas.length === 0
-                                      ? <span className="text-slate-400 italic">Sem entradas no período</span>
-                                      : ''}
-                                </td>
-                                <td className="py-1 px-1.5 text-right tabular-nums text-slate-900 whitespace-nowrap border-r border-slate-200">
-                                  {ent ? formatCurrency(ent.amount) : ''}
-                                </td>
-                                <td className="py-1 px-1 text-center tabular-nums text-slate-800">
-                                  {sai ? sai.reducedCode : ''}
-                                </td>
-                                <td className="py-1 px-1.5 text-slate-900">
-                                  {sai
-                                    ? sai.name
-                                    : i === 0 && sec.saidas.length === 0
-                                      ? <span className="text-slate-400 italic">Sem saídas no período</span>
-                                      : ''}
-                                </td>
-                                <td className="py-1 px-1.5 text-right tabular-nums text-slate-900 whitespace-nowrap">
-                                  {sai ? formatCurrency(sai.amount) : ''}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                        <tfoot>
-                          <tr className="border-t border-slate-500 border-b-2 border-[#0f2c59] font-bold text-slate-950 text-xs">
-                            <td />
-                            <td className="py-1.5 px-1.5">Total das Entradas:</td>
-                            <td className="py-1.5 px-1.5 text-right tabular-nums border-r border-slate-200">
-                              {formatLedgerNumber(sec.totalEntradas)}
-                            </td>
-                            <td />
-                            <td className="py-1.5 px-1.5">Total das Saídas:</td>
-                            <td className="py-1.5 px-1.5 text-right tabular-nums">
-                              {formatLedgerNumber(sec.totalSaidas)}
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {[
-                        {
-                          title: 'ENTRADAS',
-                          items: sec.entradas,
-                          totalLabel: 'Total das Entradas:',
-                          totalVal: sec.totalEntradas
-                        },
-                        {
-                          title: 'SAÍDAS',
-                          items: sec.saidas,
-                          totalLabel: 'Total das Saídas:',
-                          totalVal: sec.totalSaidas
-                        }
-                      ].map(block => (
-                        <div key={block.title} className="overflow-x-auto">
-                          <table className="w-full text-left border-collapse text-[11px] leading-snug">
-                            <thead>
-                              <tr className="border-t border-slate-400 text-slate-950 font-bold">
-                                <th colSpan={3} className="py-1 px-1.5">{block.title}</th>
-                              </tr>
-                              <tr className="border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
-                                <th className="py-1 px-1.5 w-16 text-center">Cód.</th>
-                                <th className="py-1 px-2">Referência</th>
-                                <th className="py-1 px-2 w-28 text-right">Valor</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {block.items.length === 0 ? (
-                                <tr>
-                                  <td colSpan={3} className="py-2 px-2 text-center text-slate-400 italic">
-                                    Sem lançamentos no período.
-                                  </td>
-                                </tr>
-                              ) : (
-                                block.items.map((it, idx) => (
-                                  <tr
-                                    key={`${it.reducedCode}-${idx}`}
-                                    className={cn(appliedFilters.showSeparatorLine && 'border-b border-slate-100')}
-                                  >
-                                    <td className="py-1 px-1.5 text-center tabular-nums">{it.reducedCode}</td>
-                                    <td className="py-1 px-2">{it.name}</td>
-                                    <td className="py-1 px-2 text-right tabular-nums whitespace-nowrap">
-                                      {formatCurrency(it.amount)}
-                                    </td>
-                                  </tr>
-                                ))
-                              )}
-                            </tbody>
-                            <tfoot>
-                              <tr className="border-t border-slate-700 border-b border-slate-900 font-bold text-slate-950">
-                                <td />
-                                <td className="py-1.5 px-2">{block.totalLabel}</td>
-                                <td className="py-1.5 px-2 text-right tabular-nums">
-                                  {formatCurrency(block.totalVal)}
-                                </td>
-                              </tr>
-                            </tfoot>
-                          </table>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {!hideBalances && (
-                    <div className="flex items-baseline justify-end gap-6 pt-1 pb-1 border-b border-slate-300 text-xs font-bold text-slate-950 tabular-nums">
-                      <span>Saldo Atual:</span>
-                      <span className="min-w-[86px] text-right">{formatCurrency(sec.finalBalance)}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* QUADRO FINAL: DETALHAMENTO DE RESULTADOS + RESUMO POR UNIDADE + RESUMO GERAL */}
-            {showDetailedResults && reportData.accountSummaries.length > 0 && (
-              <div className="pt-2 space-y-1.5">
-                <h4 className="text-center text-xs font-bold text-slate-950">
-                  Detalhamento de Resultados
-                </h4>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-[11px] border-b border-slate-900">
-                    <thead>
-                      <tr className="font-bold text-slate-950">
-                        <th className="py-1.5 px-2" />
-                        <th className="py-1.5 px-2 text-right w-28">Saldo Anterior</th>
-                        <th className="py-1.5 px-2 text-right w-28">Entradas</th>
-                        <th className="py-1.5 px-2 text-right w-28">Saídas</th>
-                        <th className="py-1.5 px-2 text-right w-28">Saldo Atual</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {reportData.accountSummaries.map(acc => (
-                        <tr key={acc.accountId}>
-                          <td className="py-1 px-2 font-bold text-slate-900">{acc.label}</td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.previousBalance)}
-                          </td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.totalEntries)}
-                          </td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.totalExits)}
-                          </td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.finalBalance)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {!hideBalances &&
-              reportData.unitSummaries &&
-              (appliedFilters.groupByUnit || reportData.unitSummaries.length > 1) &&
-              reportData.unitSummaries.map(unitSum => (
-                <div key={unitSum.unitId} className="pt-2 space-y-1.5">
-                  <h4 className="text-center text-xs font-bold text-slate-950">
-                    Resumo: {unitSum.unitName}
-                  </h4>
-                  <table className="w-full border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-900 font-bold text-slate-950">
-                        <th className="py-1 px-2 text-right">Saldo Anterior</th>
-                        <th className="py-1 px-2 text-right">Entradas</th>
-                        <th className="py-1 px-2 text-right">Saídas</th>
-                        <th className="py-1 px-2 text-right">Saldo Atual</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-b-2 border-slate-950 tabular-nums font-medium">
-                        <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.previousBalance)}</td>
-                        <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.totalEntries)}</td>
-                        <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.totalExits)}</td>
-                        <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.finalBalance)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              ))}
-
-            {!hideBalances && (reportData.accountSummaries.length > 0 || reportData.sections.length > 0) && (
-              <div className="pt-2 space-y-1.5">
-                <h4 className="text-center text-xs font-bold text-slate-950">Resumo Geral</h4>
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-900 font-bold text-slate-950">
-                      <th className="py-1 px-2 text-right">Saldo Anterior</th>
-                      <th className="py-1 px-2 text-right">Entradas</th>
-                      <th className="py-1 px-2 text-right">Saídas</th>
-                      <th className="py-1 px-2 text-right">Saldo Atual</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b-2 border-slate-950 tabular-nums font-medium">
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandPreviousBalance)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandTotalEntries)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandTotalExits)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandFinalBalance)}
+                  </th>
+                </tr>
+                <tr className="border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                  <th className="py-1 px-1.5 text-center">Cód.</th>
+                  <th className="py-1 px-1.5">Referência</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {block.isEmptySection ? (
+                  <tr>
+                    <td colSpan={3} className="py-2 px-2 text-center text-slate-400 italic">
+                      Sem lançamentos no período.
+                    </td>
+                  </tr>
+                ) : (
+                  block.items.map((it, idx) => (
+                    <tr
+                      key={`${it.reducedCode}-${idx}`}
+                      className={cn(appliedFilters.showSeparatorLine && 'border-b border-slate-100')}
+                    >
+                      <td className="py-1 px-1.5 text-center tabular-nums">{it.reducedCode}</td>
+                      <td className="py-1 px-1.5 break-words">{it.name}</td>
+                      <td className="py-1 px-1.5 text-right tabular-nums whitespace-nowrap">
+                        {formatCurrency(it.amount)}
                       </td>
                     </tr>
-                  </tbody>
-                </table>
-              </div>
-            )}
+                  ))
+                )}
+              </tbody>
+              {block.includeTotal && (
+                <tfoot>
+                  <tr className="border-t border-slate-700 border-b border-slate-900 font-bold text-slate-950">
+                    <td />
+                    <td className="py-1 px-1.5">{block.totalLabel}</td>
+                    <td className="py-1 px-1.5 text-right tabular-nums whitespace-nowrap">
+                      {formatCurrency(block.totalVal)}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
           </div>
-        )}
+        );
+      }
 
-        {/* ASSINATURAS GENÉRICAS (SECRETÁRIO(A) E DIRETOR(A) DA ESCOLA) */}
-        {appliedFilters.includeSignatures && sigCount > 0 && (
+      if (block.kind === 'model2SaldoAtual') {
+        return (
           <div
-            className={cn(
-              'pt-12 pb-3 max-w-3xl mx-auto grid gap-10',
-              sigCount === 1
-                ? 'grid-cols-1 max-w-xs'
-                : sigCount === 2
-                  ? 'grid-cols-1 sm:grid-cols-2'
-                  : 'grid-cols-1 sm:grid-cols-3'
-            )}
+            key={`m2s-${block.section.account.id}-${bIdx}`}
+            className="flex items-baseline justify-end gap-5 pt-1 pb-1 border-b border-slate-300 text-[10px] font-bold text-slate-950 tabular-nums"
           >
-            {appliedFilters.signatories.map((sig, i) => {
-              const trimmedName = String(sig.name || '').trim();
-              return (
-                <div key={i} className="text-center pt-6">
-                  <div className="border-t border-slate-900 pt-1.5 space-y-0.5">
-                    {trimmedName && (
-                      <div className="text-xs font-bold uppercase text-slate-950">
-                        {trimmedName}
-                      </div>
+            <span>Saldo Atual:</span>
+            <span className="min-w-[21mm] text-right">
+              {formatCurrency(block.section.finalBalance)}
+            </span>
+          </div>
+        );
+      }
+
+      if (block.kind === 'detailedResults') {
+        return (
+          <div key={`det-${bIdx}`} className={cn('space-y-1', bIdx > 0 ? 'pt-5' : 'pt-1')}>
+            <h4 className="text-center text-[10.5px] font-bold uppercase tracking-wide text-slate-950">
+              Detalhamento de Resultados
+            </h4>
+            <table className="w-full text-left border-collapse table-fixed text-[9.5px]">
+              <colgroup>
+                <col />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+              </colgroup>
+              <thead>
+                <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                  <th className="py-1 px-1.5 text-left">Conta Financeira</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saldo Anterior</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Entradas</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saídas</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saldo Atual</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reportData.accountSummaries.map((acc, idx) => (
+                  <tr
+                    key={acc.accountId}
+                    className={cn(
+                      idx === reportData.accountSummaries.length - 1
+                        ? 'border-b-2 border-slate-950'
+                        : 'border-b border-slate-200'
                     )}
-                    <div className="text-xs font-bold uppercase text-slate-900">
-                      {sig.role || 'Assinatura'}
+                  >
+                    <td className="py-1 px-1.5 font-bold text-slate-900">{acc.label}</td>
+                    <td className="py-1 px-1.5 text-right tabular-nums whitespace-nowrap text-slate-800">
+                      {formatLedgerNumber(acc.previousBalance)}
+                    </td>
+                    <td className="py-1 px-1.5 text-right tabular-nums whitespace-nowrap text-slate-800">
+                      {formatLedgerNumber(acc.totalEntries)}
+                    </td>
+                    <td className="py-1 px-1.5 text-right tabular-nums whitespace-nowrap text-slate-800">
+                      {formatLedgerNumber(acc.totalExits)}
+                    </td>
+                    <td className="py-1 px-1.5 text-right tabular-nums whitespace-nowrap font-bold text-slate-950">
+                      {formatLedgerNumber(acc.finalBalance)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+
+      if (block.kind === 'unitSummary') {
+        const { unitSum } = block;
+        return (
+          <div key={`us-${unitSum.unitId}-${bIdx}`} className="pt-4 space-y-1">
+            <h4 className="text-center text-[10.5px] font-bold uppercase tracking-wide text-slate-950">
+              Resumo: {unitSum.unitName}
+            </h4>
+            <table className="w-full border-collapse table-fixed text-[9.5px]">
+              <colgroup>
+                <col />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+              </colgroup>
+              <thead>
+                <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                  <th className="py-1 px-1.5 text-left">Unidade / Polo</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saldo Anterior</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Entradas</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saídas</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saldo Atual</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b-2 border-slate-950 tabular-nums font-medium text-slate-950">
+                  <td className="py-1 px-1.5 font-bold">{unitSum.unitName}</td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap">
+                    {formatLedgerNumber(unitSum.previousBalance)}
+                  </td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap">
+                    {formatLedgerNumber(unitSum.totalEntries)}
+                  </td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap">
+                    {formatLedgerNumber(unitSum.totalExits)}
+                  </td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap font-bold">
+                    {formatLedgerNumber(unitSum.finalBalance)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+
+      if (block.kind === 'grandSummary') {
+        return (
+          <div key={`gs-${bIdx}`} className="pt-4 space-y-1">
+            <h4 className="text-center text-[10.5px] font-bold uppercase tracking-wide text-slate-950">
+              Resumo Geral
+            </h4>
+            <table className="w-full border-collapse table-fixed text-[9.5px]">
+              <colgroup>
+                <col />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+              </colgroup>
+              <thead>
+                <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                  <th className="py-1 px-1.5 text-left">Consolidado</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saldo Anterior</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Entradas</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saídas</th>
+                  <th className="py-1 px-1.5 text-right whitespace-nowrap">Saldo Atual</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b-2 border-slate-950 tabular-nums font-bold text-slate-950">
+                  <td className="py-1 px-1.5">Total Geral do Período</td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap">
+                    {formatLedgerNumber(reportData.grandPreviousBalance)}
+                  </td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap">
+                    {formatLedgerNumber(reportData.grandTotalEntries)}
+                  </td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap">
+                    {formatLedgerNumber(reportData.grandTotalExits)}
+                  </td>
+                  <td className="py-1 px-1.5 text-right whitespace-nowrap">
+                    {formatLedgerNumber(reportData.grandFinalBalance)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+
+      // Assinaturas ancoradas acima do rodapé institucional
+      return (
+        <div
+          key={`sig-${bIdx}`}
+          className={cn(
+            'mt-auto pt-10 pb-5 w-full max-w-[160mm] mx-auto grid gap-12',
+            sigCount === 1
+              ? 'grid-cols-1 max-w-xs'
+              : sigCount === 2
+                ? 'grid-cols-2'
+                : 'grid-cols-3'
+          )}
+        >
+          {appliedFilters.signatories.map((sig, i) => {
+            const trimmedName = String(sig.name || '').trim();
+            return (
+              <div key={i} className="text-center pt-5">
+                <div className="border-t border-slate-900 pt-1.5 space-y-0.5">
+                  {trimmedName && (
+                    <div className="text-[9.5px] font-bold uppercase text-slate-950">
+                      {trimmedName}
                     </div>
+                  )}
+                  <div className="text-[9.5px] font-bold uppercase text-slate-900">
+                    {sig.role || 'Assinatura'}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* RODAPÉ INSTITUCIONAL ESTILO FOLHA A4 */}
-        <div className="border-t border-slate-900 pt-2 flex flex-wrap items-start justify-between gap-3 text-[10px] text-slate-700 font-medium">
-          <div>
-            <div>{institution?.address || 'Av. Venus, 195 - Itapegica'}</div>
-            <div>
-              {[
-                institution?.city_uf || 'Guarulhos/SP',
-                institution?.cep ? `CEP.: ${institution.cep}` : 'CEP: 07044-170'
-              ].join(', ')}
-            </div>
-          </div>
-          <div className="text-right">
-            <div>Emissão em {new Date().toLocaleDateString('pt-BR')}</div>
-          </div>
+              </div>
+            );
+          })}
         </div>
-      </div>
-    );
+      );
+    };
+
+    return pages.map((pageBlocks, pIdx) => (
+      <StandardReportSheet
+        key={`prestacao-page-${pIdx}`}
+        inst={institution}
+        title={reportTitle}
+        filterText={pIdx === 0 ? headerFilterText : ''}
+        hideEmission={pIdx > 0}
+        pageNumber={pIdx + 1}
+        totalPages={totalPages}
+      >
+        <div className="flex-1 min-h-0 flex flex-col">
+          {pageBlocks.map((block, bIdx) => renderBlock(block, bIdx))}
+        </div>
+      </StandardReportSheet>
+    ));
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 print:space-y-0">
       <div className="print:hidden">
         <PageHeader
           icon={FileCheck2}
@@ -2351,8 +2741,8 @@ export function PrestacaoContas() {
         </div>
       </div>
 
-      {/* VERSÃO IMPRESSÃO NATIVA (VISÍVEL APENAS NA IMPRESSÃO DO NAVEGADOR) */}
-      <div className="hidden print:block">{renderReportSheetContent(false)}</div>
+      {/* VERSÃO IMPRESSÃO NATIVA (FOLHAS A4 PADRONIZADAS 1:1 COM VISUALIZAÇÃO) */}
+      <div className="hidden print:block">{renderReportPages()}</div>
 
       {/* MODAL DE VISUALIZAÇÃO A4 */}
       {showPreviewModal && (
@@ -2393,10 +2783,8 @@ export function PrestacaoContas() {
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-              <div className="max-w-[210mm] mx-auto shadow-md border border-slate-300 rounded-lg overflow-hidden">
-                {renderReportSheetContent(true)}
-              </div>
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-200/80">
+              <div className="max-w-[210mm] mx-auto space-y-6">{renderReportPages()}</div>
             </div>
           </div>
         </div>
