@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -101,7 +101,7 @@ function createInitialFilters(activeUnitId: string): PrestacaoContasFilterOption
     chartToHistory: '',
     chartMultiCodes: [],
     filterByFinancialAccount: false,
-    financialAccountType: 'BNC',
+    financialAccountType: undefined,
     financialSelectionMode: 'todos',
     financialAccountId: 'all',
     financialAccountCode: '',
@@ -141,6 +141,8 @@ export function PrestacaoContas() {
   const [toCodeInput, setToCodeInput] = useState('');
   const [multiChartCodeInput, setMultiChartCodeInput] = useState('');
   const [finCodeInput, setFinCodeInput] = useState('');
+  const [finCodeError, setFinCodeError] = useState<string | null>(null);
+  const finCodeInputRef = useRef<HTMLInputElement | null>(null);
 
   // Modais
   const [showSignatoriesModal, setShowSignatoriesModal] = useState(false);
@@ -428,31 +430,134 @@ export function PrestacaoContas() {
     setMultiChartCodeInput('');
   };
 
-  // Handlers de conta financeira (Caixa / Banco)
-  const handleFinCodeChange = (rawVal: string) => {
-    const trimmed = rawVal.trim();
-    setFinCodeInput(rawVal);
-    if (!trimmed) {
+  const validFinCodes = useMemo(
+    () => scopedFinancialAccounts.map(a => String(a.code || '').trim()).filter(Boolean),
+    [scopedFinancialAccounts]
+  );
+  const allScopedFinCodesNumeric = useMemo(
+    () => validFinCodes.length > 0 && validFinCodes.every(c => /^\d+$/.test(c)),
+    [validFinCodes]
+  );
+
+  const buildInvalidFinCodeMessage = (): string => {
+    const label = draftFilters.financialAccountType === 'CAX' ? 'Caixa' : 'Banco';
+    if (scopedFinancialAccounts.length === 0) {
+      return `Nenhum(a) ${label.toLowerCase()} cadastrado(a) nesta visão.`;
+    }
+    return `Código inválido para ${label}.`;
+  };
+
+  // Mantém o código/conta financeira limpos se deixarem de existir no escopo atual
+  useEffect(() => {
+    if (!draftFilters.filterByFinancialAccount) {
+      setFinCodeError(null);
+      return;
+    }
+    if (
+      draftFilters.financialAccountId &&
+      draftFilters.financialAccountId !== 'all' &&
+      !scopedFinancialAccounts.some(a => a.id === draftFilters.financialAccountId)
+    ) {
+      setFinCodeInput('');
+      setFinCodeError(null);
       setDraftFilters(prev => ({
         ...prev,
+        financialAccountId: 'all',
+        financialAccountCode: ''
+      }));
+    }
+  }, [
+    draftFilters.filterByFinancialAccount,
+    draftFilters.financialAccountId,
+    scopedFinancialAccounts
+  ]);
+
+  // Handlers de conta financeira (Caixa / Banco)
+  const handleFinCodeChange = (rawVal: string) => {
+    const cleaned = allScopedFinCodesNumeric
+      ? rawVal.replace(/\D/g, '')
+      : rawVal.trimStart();
+    const trimmed = cleaned.trim();
+
+    if (!trimmed) {
+      setFinCodeInput('');
+      setFinCodeError(null);
+      setDraftFilters(prev => ({
+        ...prev,
+        financialSelectionMode: prev.financialSelectionMode === 'multi' ? 'multi' : 'todos',
         financialAccountCode: '',
         financialAccountId: 'all'
       }));
       return;
     }
+
+    if (scopedFinancialAccounts.length === 0) {
+      setFinCodeError(buildInvalidFinCodeMessage());
+      return;
+    }
+
+    const lower = trimmed.toLowerCase();
     const matched = scopedFinancialAccounts.find(
-      a => String(a.code || '').trim().toLowerCase() === trimmed.toLowerCase()
+      a => String(a.code || '').trim().toLowerCase() === lower
     );
+    const isPrefix = validFinCodes.some(c => c.toLowerCase().startsWith(lower));
+
+    // Rejeita imediatamente caracteres que não correspondem nem iniciam nenhum código válido
+    if (!matched && !isPrefix) {
+      setFinCodeError(buildInvalidFinCodeMessage());
+      return;
+    }
+
+    setFinCodeError(null);
+    setFinCodeInput(cleaned);
     setDraftFilters(prev => ({
       ...prev,
-      financialAccountCode: trimmed,
+      financialSelectionMode: matched ? 'especifico' : prev.financialSelectionMode,
+      financialAccountCode: matched ? String(matched.code).trim() : '',
       financialAccountId: matched ? matched.id : 'all'
     }));
   };
 
+  const commitFinCodeInput = (clearOnInvalid: boolean): boolean => {
+    if (!draftFilters.filterByFinancialAccount || !draftFilters.financialAccountType || (draftFilters.financialSelectionMode || 'todos') === 'multi') {
+      return true;
+    }
+    const trimmed = finCodeInput.trim();
+    if (!trimmed) {
+      setFinCodeError(null);
+      return true;
+    }
+    const matched = scopedFinancialAccounts.find(
+      a => String(a.code || '').trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (matched) {
+      setFinCodeInput(String(matched.code).trim());
+      setFinCodeError(null);
+      setDraftFilters(prev => ({
+        ...prev,
+        financialSelectionMode: 'especifico',
+        financialAccountCode: String(matched.code).trim(),
+        financialAccountId: matched.id
+      }));
+      return true;
+    }
+    const msg = buildInvalidFinCodeMessage();
+    setFinCodeError(msg);
+    if (clearOnInvalid) {
+      setFinCodeInput('');
+      setDraftFilters(prev => ({
+        ...prev,
+        financialSelectionMode: 'todos',
+        financialAccountCode: '',
+        financialAccountId: 'all'
+      }));
+    }
+    return false;
+  };
+
   const selectedSpecificFinAccount = useMemo(() => {
     if (draftFilters.financialAccountId && draftFilters.financialAccountId !== 'all') {
-      return accounts.find(a => a.id === draftFilters.financialAccountId) || null;
+      return scopedFinancialAccounts.find(a => a.id === draftFilters.financialAccountId) || null;
     }
     if (draftFilters.financialAccountCode?.trim()) {
       const norm = draftFilters.financialAccountCode.trim().toLowerCase();
@@ -461,7 +566,58 @@ export function PrestacaoContas() {
       );
     }
     return null;
-  }, [accounts, scopedFinancialAccounts, draftFilters.financialAccountId, draftFilters.financialAccountCode]);
+  }, [scopedFinancialAccounts, draftFilters.financialAccountId, draftFilters.financialAccountCode]);
+
+  const validateFinancialSelection = (): boolean => {
+    if (!draftFilters.filterByFinancialAccount) return true;
+    if (!draftFilters.financialAccountType) {
+      const msg = 'Selecione Caixa ou Banco para filtrar por caixa/banco.';
+      setFinCodeError(msg);
+      setNotice({ type: 'error', message: msg });
+      return false;
+    }
+    if ((draftFilters.financialSelectionMode || 'todos') !== 'especifico') {
+      if (finCodeInput.trim()) {
+        const matched = scopedFinancialAccounts.find(
+          a => String(a.code || '').trim().toLowerCase() === finCodeInput.trim().toLowerCase()
+        );
+        if (!matched) {
+          const msg = buildInvalidFinCodeMessage();
+          setFinCodeError(msg);
+          setNotice({ type: 'error', message: msg });
+          finCodeInputRef.current?.focus();
+          return false;
+        }
+      }
+      return true;
+    }
+    const label = draftFilters.financialAccountType === 'CAX' ? 'Caixa' : 'Banco';
+    const trimmed = finCodeInput.trim();
+    if (trimmed) {
+      const matched = scopedFinancialAccounts.find(
+        a => String(a.code || '').trim().toLowerCase() === trimmed.toLowerCase()
+      );
+      if (!matched) {
+        const msg = buildInvalidFinCodeMessage();
+        setFinCodeError(msg);
+        setNotice({ type: 'error', message: msg });
+        finCodeInputRef.current?.focus();
+        return false;
+      }
+    }
+    if (!selectedSpecificFinAccount) {
+      const msg =
+        validFinCodes.length > 0
+          ? `Selecione um código de ${label} válido.`
+          : `Nenhum(a) ${label.toLowerCase()} cadastrado(a) nesta visão.`;
+      setFinCodeError(msg);
+      setNotice({ type: 'error', message: msg });
+      finCodeInputRef.current?.focus();
+      return false;
+    }
+    setFinCodeError(null);
+    return true;
+  };
 
   const validateDates = (): boolean => {
     if (!isValidDateString(draftFilters.startDate) || !isValidDateString(draftFilters.endDate)) {
@@ -476,7 +632,7 @@ export function PrestacaoContas() {
   };
 
   const handleGenerate = () => {
-    if (!validateDates()) return;
+    if (!validateDates() || !validateFinancialSelection()) return;
     setAppliedFilters({ ...draftFilters });
     setGeneratedAt(
       new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -488,7 +644,7 @@ export function PrestacaoContas() {
   };
 
   const handleOpenPreview = () => {
-    if (!validateDates()) return;
+    if (!validateDates() || !validateFinancialSelection()) return;
     setAppliedFilters({ ...draftFilters });
     setGeneratedAt(
       new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -497,7 +653,7 @@ export function PrestacaoContas() {
   };
 
   const handleExportPdf = async () => {
-    if (!validateDates()) return;
+    if (!validateDates() || !validateFinancialSelection()) return;
     const filtersToExport = { ...draftFilters };
     setAppliedFilters(filtersToExport);
     setIsExporting(true);
@@ -568,7 +724,15 @@ export function PrestacaoContas() {
     );
   }, [scopedFinancialAccounts, finLookupQuery]);
 
-  const finTypeLabel = draftFilters.financialAccountType === 'CAX' ? 'Caixa' : 'Banco';
+  const hasFinTypeSelected = Boolean(
+    draftFilters.filterByFinancialAccount && draftFilters.financialAccountType
+  );
+  const finTypeLabel =
+    draftFilters.financialAccountType === 'CAX'
+      ? 'Caixa'
+      : draftFilters.financialAccountType === 'BNC'
+        ? 'Banco'
+        : 'Caixa / Banco';
   const chartMode: BoletimAccountSelectionMode = draftFilters.chartSelectionMode || 'todas';
   const finMode: BoletimFinancialSelectionMode = draftFilters.financialSelectionMode || 'todos';
   const isModel2 = (appliedFilters.model || reportData.model) === 'modelo2';
@@ -1079,6 +1243,7 @@ export function PrestacaoContas() {
                   const nextVision = e.target.value;
                   setVisionTouched(true);
                   setFinCodeInput('');
+                  setFinCodeError(null);
                   setDraftFilters(prev => ({
                     ...prev,
                     visionUnitId: nextVision,
@@ -1144,6 +1309,7 @@ export function PrestacaoContas() {
                   onChange={e => {
                     const nextOrigin = e.target.value as 'TODOS' | 'CAX' | 'BNC';
                     setFinCodeInput('');
+                    setFinCodeError(null);
                     setDraftFilters(prev => ({
                       ...prev,
                       origin: nextOrigin,
@@ -1825,13 +1991,20 @@ export function PrestacaoContas() {
                   <input
                     type="checkbox"
                     checked={Boolean(draftFilters.filterByFinancialAccount)}
-                    onChange={e =>
+                    onChange={e => {
+                      const checked = e.target.checked;
+                      setFinCodeInput('');
+                      setFinCodeError(null);
                       setDraftFilters(prev => ({
                         ...prev,
-                        filterByFinancialAccount: e.target.checked,
-                        financialAccountId: e.target.checked ? prev.financialAccountId : 'all'
-                      }))
-                    }
+                        filterByFinancialAccount: checked,
+                        financialAccountType: undefined,
+                        financialSelectionMode: 'todos',
+                        financialAccountId: 'all',
+                        financialAccountCode: '',
+                        financialAccountIds: []
+                      }));
+                    }}
                   />
                   <span>Filtrar por caixa/banco</span>
                 </label>
@@ -1852,15 +2025,18 @@ export function PrestacaoContas() {
                       checked={draftFilters.financialAccountType === 'CAX'}
                       onChange={() => {
                         setFinCodeInput('');
+                        setFinCodeError(null);
                         setDraftFilters(prev => ({
                           ...prev,
                           origin:
                             prev.origin !== 'TODOS' && prev.origin !== 'CAX' ? 'TODOS' : prev.origin,
                           financialAccountType: 'CAX',
+                          financialSelectionMode: 'todos',
                           financialAccountId: 'all',
                           financialAccountCode: '',
                           financialAccountIds: []
                         }));
+                        setTimeout(() => finCodeInputRef.current?.focus(), 0);
                       }}
                     />
                     <span>Caixa</span>
@@ -1878,18 +2054,21 @@ export function PrestacaoContas() {
                       type="radio"
                       name="pc_fin_acc_type"
                       disabled={!draftFilters.filterByFinancialAccount}
-                      checked={(draftFilters.financialAccountType || 'BNC') === 'BNC'}
+                      checked={draftFilters.financialAccountType === 'BNC'}
                       onChange={() => {
                         setFinCodeInput('');
+                        setFinCodeError(null);
                         setDraftFilters(prev => ({
                           ...prev,
                           origin:
                             prev.origin !== 'TODOS' && prev.origin !== 'BNC' ? 'TODOS' : prev.origin,
                           financialAccountType: 'BNC',
+                          financialSelectionMode: 'todos',
                           financialAccountId: 'all',
                           financialAccountCode: '',
                           financialAccountIds: []
                         }));
+                        setTimeout(() => finCodeInputRef.current?.focus(), 0);
                       }}
                     />
                     <span>Banco</span>
@@ -1900,116 +2079,128 @@ export function PrestacaoContas() {
               <div
                 className={cn(
                   'transition-opacity',
-                  !draftFilters.filterByFinancialAccount && 'opacity-50 pointer-events-none'
+                  !hasFinTypeSelected && 'opacity-50 pointer-events-none'
                 )}
               >
                 {finMode !== 'multi' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
-                        {finTypeLabel}
-                      </label>
-                      <select
-                        disabled={!draftFilters.filterByFinancialAccount}
-                        value={finMode}
-                        onChange={e => {
-                          const nextFinMode = e.target.value as BoletimFinancialSelectionMode;
-                          setDraftFilters(prev => ({
-                            ...prev,
-                            financialSelectionMode: nextFinMode
-                          }));
-                        }}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold text-xs"
-                      >
-                        <option value="todos">Todos</option>
-                        <option value="especifico">Específico</option>
-                        <option value="multi">Multi-seleção</option>
-                      </select>
-                    </div>
-
-                    <div className="sm:col-span-3">
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
-                        Código {finMode === 'especifico' && <span className="text-rose-600">*</span>}
-                      </label>
-                      <div className="relative flex items-center">
-                        <input
-                          type="text"
-                          disabled={!draftFilters.filterByFinancialAccount || finMode === 'todos'}
-                          value={finMode === 'todos' ? '' : finCodeInput}
-                          onChange={e => handleFinCodeChange(e.target.value)}
-                          placeholder={
-                            finMode === 'todos'
-                              ? 'Todos'
-                              : `Ex: ${draftFilters.financialAccountType === 'CAX' ? '1' : '10'}`
-                          }
-                          className="w-full px-2 py-1.5 pr-7 border border-slate-300 rounded-lg font-mono text-xs"
-                        />
-                        <button
-                          type="button"
-                          disabled={!draftFilters.filterByFinancialAccount}
-                          onClick={() => {
-                            setFinLookupQuery('');
-                            setShowFinLookupModal(true);
+                  <div className="space-y-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                      <div className="sm:col-span-3">
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                          {finTypeLabel}
+                        </label>
+                        <select
+                          disabled={!hasFinTypeSelected}
+                          value={finMode}
+                          onChange={e => {
+                            const nextFinMode = e.target.value as BoletimFinancialSelectionMode;
+                            setFinCodeError(null);
+                            if (nextFinMode !== 'especifico') {
+                              setFinCodeInput('');
+                            }
+                            setDraftFilters(prev => ({
+                              ...prev,
+                              financialSelectionMode: nextFinMode,
+                              financialAccountId: nextFinMode === 'especifico' ? prev.financialAccountId : 'all',
+                              financialAccountCode: nextFinMode === 'especifico' ? prev.financialAccountCode : ''
+                            }));
+                            if (nextFinMode === 'especifico') {
+                              setTimeout(() => finCodeInputRef.current?.focus(), 0);
+                            }
                           }}
-                          className="absolute right-2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold text-xs"
                         >
-                          <Search size={13} />
-                        </button>
+                          <option value="todos">Todos</option>
+                          <option value="especifico">Específico</option>
+                          <option value="multi">Multi-seleção</option>
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                          Código {finMode === 'especifico' && <span className="text-rose-600">*</span>}
+                        </label>
+                        <div className="relative flex items-center">
+                          <input
+                            ref={finCodeInputRef}
+                            type="text"
+                            inputMode={allScopedFinCodesNumeric ? 'numeric' : 'text'}
+                            disabled={!hasFinTypeSelected}
+                            value={finCodeInput}
+                            onChange={e => handleFinCodeChange(e.target.value)}
+                            onBlur={() => commitFinCodeInput(true)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                commitFinCodeInput(true);
+                              }
+                            }}
+                            aria-invalid={Boolean(finCodeError)}
+                            placeholder=""
+                            className={cn(
+                              'w-full px-2 py-1.5 pr-7 border rounded-lg font-mono text-xs focus:outline-none',
+                              finCodeError
+                                ? 'border-rose-500 bg-rose-50/40 ring-1 ring-rose-300'
+                                : selectedSpecificFinAccount
+                                  ? 'border-emerald-400 bg-emerald-50/30'
+                                  : 'border-slate-300'
+                            )}
+                          />
+                          <button
+                            type="button"
+                            disabled={!hasFinTypeSelected}
+                            onClick={() => {
+                              setFinLookupQuery('');
+                              setShowFinLookupModal(true);
+                            }}
+                            className="absolute right-2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            <Search size={13} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-6">
+                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                          {draftFilters.financialAccountType ? `Conta (${finTypeLabel})` : 'Conta'}{' '}
+                          {finMode === 'especifico' && <span className="text-rose-600">*</span>}
+                        </label>
+                        <select
+                          disabled={!hasFinTypeSelected}
+                          value={selectedSpecificFinAccount?.id || 'all'}
+                          onChange={e => {
+                            const chosenId = e.target.value;
+                            const matched = scopedFinancialAccounts.find(a => a.id === chosenId);
+                            setFinCodeInput(matched ? String(matched.code) : '');
+                            setFinCodeError(null);
+                            setDraftFilters(prev => ({
+                              ...prev,
+                              financialSelectionMode: matched ? 'especifico' : 'todos',
+                              financialAccountId: chosenId,
+                              financialAccountCode: matched ? String(matched.code) : ''
+                            }));
+                          }}
+                          className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold text-xs"
+                        >
+                          <option value="all">
+                            {!hasFinTypeSelected
+                              ? ''
+                              : finMode === 'todos'
+                                ? `Todos (${scopedFinancialAccounts.length})`
+                                : `Selecione o ${finTypeLabel.toLowerCase()}`}
+                          </option>
+                          {scopedFinancialAccounts.map(acc => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.code} - {acc.name}
+                              {acc.bank_name ? ` (${acc.bank_name})` : ''}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
-
-                    <div className="sm:col-span-4">
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
-                        Conta ({finTypeLabel}){' '}
-                        {finMode === 'especifico' && <span className="text-rose-600">*</span>}
-                      </label>
-                      <select
-                        disabled={!draftFilters.filterByFinancialAccount || finMode === 'todos'}
-                        value={
-                          finMode === 'todos'
-                            ? 'all'
-                            : selectedSpecificFinAccount?.id || draftFilters.financialAccountId || 'all'
-                        }
-                        onChange={e => {
-                          const chosenId = e.target.value;
-                          const matched = scopedFinancialAccounts.find(a => a.id === chosenId);
-                          setFinCodeInput(matched ? String(matched.code) : '');
-                          setDraftFilters(prev => ({
-                            ...prev,
-                            financialAccountId: chosenId,
-                            financialAccountCode: matched ? String(matched.code) : ''
-                          }));
-                        }}
-                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-semibold text-xs"
-                      >
-                        <option value="all">
-                          {finMode === 'todos'
-                            ? `Todos (${scopedFinancialAccounts.length})`
-                            : `Selecione o ${finTypeLabel.toLowerCase()}`}
-                        </option>
-                        {scopedFinancialAccounts.map(acc => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.code} - {acc.name}
-                            {acc.bank_name ? ` (${acc.bank_name})` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <button
-                        type="button"
-                        disabled={!draftFilters.filterByFinancialAccount}
-                        onClick={() => {
-                          setFinLookupQuery('');
-                          setShowFinLookupModal(true);
-                        }}
-                        className={cn('w-full px-2.5 py-1.5 text-xs font-bold justify-center', SYS_BTN.doc)}
-                      >
-                        <Search size={13} />
-                        <span>Visualizar</span>
-                      </button>
-                    </div>
+                    {finCodeError && (
+                      <p className="text-[10.5px] font-semibold text-rose-600">{finCodeError}</p>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -2359,6 +2550,7 @@ export function PrestacaoContas() {
                           });
                         } else {
                           setFinCodeInput(String(acc.code || ''));
+                          setFinCodeError(null);
                           setDraftFilters(prev => ({
                             ...prev,
                             financialSelectionMode: 'especifico',
