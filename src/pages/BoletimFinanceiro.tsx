@@ -756,8 +756,10 @@ export function BoletimFinanceiro() {
           : 'BANCOS (BNC)';
     const headerFilterText = `PERÍODO: ${formatDateForDisplay(appliedFilters.startDate)} A ${formatDateForDisplay(appliedFilters.endDate)}  •  ${appliedUnitLabel}  •  ${originShort}`;
 
-    // Altura útil estimada do corpo dentro de StandardReportSheet (297 - 12 - 10 - ~45 header - ~18 footer = 212mm; margem de segurança => 198mm)
-    const PAGE_BODY_BUDGET_MM = 198;
+    // Altura útil real dentro de StandardReportSheet:
+    // Página 1 (com linha de período/emissão): 297 - 12 - 10 - ~43 header - ~15 footer = 217mm (segurança => 208mm)
+    // Páginas 2+ (sem repetir período/emissão): 297 - 12 - 10 - ~37 header - ~15 footer = 223mm (segurança => 214mm)
+    const getPageBudgetMm = (pageIndex: number) => (pageIndex === 0 ? 208 : 214);
 
     const estimateLines = (text: string, charsPerLine: number) => {
       if (!text) return 1;
@@ -778,11 +780,12 @@ export function BoletimFinanceiro() {
       ]
         .filter(Boolean)
         .join(' ');
-      const lines = estimateLines(fullText, 48);
-      return lines * 3.7 + 2.4;
+      // Coluna Descrição tem ~88mm úteis (~64+ caracteres/linha em 9.5px)
+      const lines = estimateLines(fullText, 64);
+      return lines * 3.4 + 2.1;
     };
 
-    const estimateSummaryLabelLines = (label: string) => estimateLines(label, 38);
+    const estimateSummaryLabelLines = (label: string) => estimateLines(label, 58);
 
     type SectionType = (typeof reportData.sections)[number];
     type DayRowType = SectionType['dayGroups'][number]['rows'][number];
@@ -821,6 +824,8 @@ export function BoletimFinanceiro() {
     let currentPage: PageBlock[] = [];
     let usedMm = 0;
 
+    const currentBudget = () => getPageBudgetMm(pages.length);
+
     const pushNewPage = () => {
       if (currentPage.length > 0) {
         pages.push(currentPage);
@@ -830,17 +835,17 @@ export function BoletimFinanceiro() {
     };
 
     const ensureSpace = (neededMm: number) => {
-      if (currentPage.length > 0 && usedMm + neededMm > PAGE_BODY_BUDGET_MM) {
+      if (currentPage.length > 0 && usedMm + neededMm > currentBudget()) {
         pushNewPage();
       }
     };
 
     const getSectionHeaderMm = (showUnit: boolean, showOrigin: boolean, isFirstOnPage: boolean) => {
-      let mm = isFirstOnPage ? 1 : 5;
-      if (showUnit) mm += 5.5;
-      if (showOrigin) mm += 5;
-      mm += 5.8; // Linha "Conta: ... Saldo Anterior: ..."
-      mm += 7; // Cabeçalho de colunas "Data | Código | ..."
+      let mm = isFirstOnPage ? 0.5 : 3.8;
+      if (showUnit) mm += 4.6;
+      if (showOrigin) mm += 4.4;
+      mm += 4.8; // Linha "Conta: ... Saldo Anterior: ..."
+      mm += 6; // Cabeçalho de colunas "Data | Código | ..."
       return mm;
     };
 
@@ -848,15 +853,15 @@ export function BoletimFinanceiro() {
       currentPage.push({ kind: 'empty' });
       usedMm = 30;
     } else if (isModel2) {
-      const m2HeaderMm = 7.5;
-      const m2TotalMm = 9;
+      const m2HeaderMm = 6.5;
+      const m2TotalMm = 7.5;
       let batch: SectionType[] = [];
       usedMm = m2HeaderMm;
 
       for (const sec of reportData.sections) {
         const label = sec.isConsolidated ? sec.account.name : `${sec.account.code} - ${sec.account.name}`;
-        const rowMm = estimateLines(label, 38) * 3.8 + 2.8;
-        if (batch.length > 0 && usedMm + rowMm > PAGE_BODY_BUDGET_MM) {
+        const rowMm = estimateLines(label, 52) * 3.5 + 2.4;
+        if (batch.length > 0 && usedMm + rowMm > currentBudget()) {
           currentPage.push({ kind: 'model2Table', rows: batch, includeTotal: false });
           pushNewPage();
           batch = [];
@@ -867,12 +872,12 @@ export function BoletimFinanceiro() {
       }
 
       if (batch.length > 0) {
-        if (usedMm + m2TotalMm > PAGE_BODY_BUDGET_MM && batch.length > 1) {
+        if (usedMm + m2TotalMm > currentBudget() && batch.length > 1) {
           const last = batch.pop()!;
           currentPage.push({ kind: 'model2Table', rows: batch, includeTotal: false });
           pushNewPage();
           currentPage.push({ kind: 'model2Table', rows: [last], includeTotal: true });
-          usedMm = m2HeaderMm + 8 + m2TotalMm;
+          usedMm = m2HeaderMm + 7 + m2TotalMm;
         } else {
           currentPage.push({ kind: 'model2Table', rows: batch, includeTotal: true });
           usedMm += m2TotalMm;
@@ -894,7 +899,7 @@ export function BoletimFinanceiro() {
         const headerMm = getSectionHeaderMm(showUnitHeader, originChanged, currentPage.length === 0);
 
         if (sec.dayGroups.length === 0) {
-          const needed = headerMm + 9;
+          const needed = headerMm + 8;
           ensureSpace(needed);
           const firstOnPage = currentPage.length === 0;
           const actualHeaderMm = getSectionHeaderMm(showUnitHeader, originChanged, firstOnPage);
@@ -906,7 +911,7 @@ export function BoletimFinanceiro() {
             isContinuation: false,
             entries: [{ type: 'empty' }]
           });
-          usedMm += actualHeaderMm + 9;
+          usedMm += actualHeaderMm + 8;
           continue;
         }
 
@@ -933,19 +938,17 @@ export function BoletimFinanceiro() {
         for (let dIdx = 0; dIdx < sec.dayGroups.length; dIdx++) {
           const day = sec.dayGroups[dIdx];
           const dayRowHeights = day.rows.map(estimateLedgerRowMm);
-          const dayFooterMm = 12.2;
+          const dayFooterMm = 9.5;
           const dayTotalMm = dayRowHeights.reduce((a, b) => a + b, 0) + dayFooterMm;
 
           if (!activeBlock) {
-            // Exige espaço mínimo para cabeçalho + primeira linha (ou o dia inteiro se pequeno)
             const minWithHeader = headerMm + (dayTotalMm <= 45 ? dayTotalMm : dayRowHeights[0] + 4);
-            if (currentPage.length > 0 && usedMm + minWithHeader > PAGE_BODY_BUDGET_MM) {
+            if (currentPage.length > 0 && usedMm + minWithHeader > currentBudget()) {
               pushNewPage();
             }
             openLedgerBlock(hasPlacedAnythingForSection);
             hasPlacedAnythingForSection = true;
-          } else if (dayTotalMm <= 55 && usedMm + dayTotalMm > PAGE_BODY_BUDGET_MM) {
-            // Mantém o dia inteiro junto (linhas + Subtotal + Saldo do dia) evitando linha órfã
+          } else if (dayTotalMm <= 50 && usedMm + dayTotalMm > currentBudget()) {
             pushNewPage();
             openLedgerBlock(true);
           }
@@ -954,10 +957,9 @@ export function BoletimFinanceiro() {
             const row = day.rows[rIdx];
             const rMm = dayRowHeights[rIdx];
             const isLastRowOfDay = rIdx === day.rows.length - 1;
-            // Se for a última linha do dia, evita deixá-la sem o Subtotal/Saldo do dia
             const needed = isLastRowOfDay ? rMm + dayFooterMm : rMm;
 
-            if (activeBlock && activeBlock.entries.length > 0 && usedMm + needed > PAGE_BODY_BUDGET_MM) {
+            if (activeBlock && activeBlock.entries.length > 0 && usedMm + needed > currentBudget()) {
               pushNewPage();
               openLedgerBlock(true);
             }
@@ -966,7 +968,7 @@ export function BoletimFinanceiro() {
             usedMm += rMm;
           }
 
-          if (activeBlock && activeBlock.entries.length > 0 && usedMm + dayFooterMm > PAGE_BODY_BUDGET_MM) {
+          if (activeBlock && activeBlock.entries.length > 0 && usedMm + dayFooterMm > currentBudget()) {
             pushNewPage();
             openLedgerBlock(true);
           }
@@ -981,12 +983,12 @@ export function BoletimFinanceiro() {
         }
       }
 
-      // Quadros finais (com espaçamento superior equilibrado)
+      // Quadros finais calibrados à altura real
       const detailedMm =
         showDetailedResults && reportData.accountSummaries.length > 0
-          ? 18 +
+          ? 15 +
             reportData.accountSummaries.reduce(
-              (acc, a) => acc + estimateSummaryLabelLines(a.label) * 3.8 + 3,
+              (acc, a) => acc + estimateSummaryLabelLines(a.label) * 3.4 + 2.4,
               0
             )
           : 0;
@@ -998,14 +1000,14 @@ export function BoletimFinanceiro() {
       }
 
       for (const unitSum of reportData.unitSummaries) {
-        const unitMm = 24;
+        const unitMm = 20;
         ensureSpace(unitMm);
         currentPage.push({ kind: 'unitSummary', unitSum });
         usedMm += unitMm;
       }
 
       if (reportData.accountSummaries.length > 0 || reportData.sections.length > 0) {
-        const grandMm = 24;
+        const grandMm = 20;
         ensureSpace(grandMm);
         currentPage.push({ kind: 'grandSummary' });
         usedMm += grandMm;
@@ -1013,7 +1015,7 @@ export function BoletimFinanceiro() {
     }
 
     if (appliedFilters.includeSignatures && sigCount > 0) {
-      const sigMm = 32;
+      const sigMm = 23;
       ensureSpace(sigMm);
       currentPage.push({ kind: 'signatures' });
       usedMm += sigMm;
@@ -1446,7 +1448,8 @@ export function BoletimFinanceiro() {
         key={`boletim-page-${pIdx}`}
         inst={institution}
         title={reportTitle}
-        filterText={headerFilterText}
+        filterText={pIdx === 0 ? headerFilterText : ''}
+        hideEmission={pIdx > 0}
         pageNumber={pIdx + 1}
         totalPages={totalPages}
       >
