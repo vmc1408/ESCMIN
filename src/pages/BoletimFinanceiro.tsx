@@ -27,8 +27,11 @@ import {
   DEFAULT_STANDARD_ENTRIES_SEED,
   DIOCESAN_CHART_OF_ACCOUNTS_SEED
 } from '../data/diocesanChartOfAccounts';
+import {
+  StandardReportFooter,
+  StandardReportHeader
+} from '../components/print/StandardPrintLayout';
 import { SYS_BTN } from '../lib/buttonStyles';
-import { DEFAULT_LOGO } from '../lib/default-logo';
 import { fetchAll, getInstitutionSettings } from '../lib/database';
 import { getItemUnitId, isItemInUnit } from '../lib/unitService';
 import {
@@ -744,439 +747,525 @@ export function BoletimFinanceiro() {
   const showDetailedResults = appliedFilters.detailedResults !== false;
 
   const renderReportSheetContent = (isModalSheet = false) => {
-    const instName = (
-      institution?.name ||
-      institution?.institution_name ||
-      'ESCOLA DIOCESANA DE MINISTÉRIOS'
-    ).toUpperCase();
-    const instDiocese = (institution?.diocese_name || 'DIOCESE DE GUARULHOS').toUpperCase();
-    const instSubtitle = (institution?.subtitle || '').toUpperCase();
     const sigCount = appliedFilters.signatories.length;
+    const reportTitle = isModel2
+      ? 'BOLETIM FINANCEIRO SINTÉTICO'
+      : 'BOLETIM FINANCEIRO AGRUPADO';
+    const originShort =
+      appliedFilters.origin === 'TODOS'
+        ? 'CAIXA E BANCOS'
+        : appliedFilters.origin === 'CAX'
+          ? 'CAIXA (CAX)'
+          : 'BANCOS (BNC)';
+    const headerFilterText = `PERÍODO: ${formatDateForDisplay(appliedFilters.startDate)} A ${formatDateForDisplay(appliedFilters.endDate)}  •  ${appliedUnitLabel}  •  ${originShort}`;
 
-    return (
-      <div className={cn('space-y-5 text-slate-900 bg-white', isModalSheet ? 'p-6 sm:p-8' : '')}>
-        {/* CABEÇALHO INSTITUCIONAL LIMPO NO PADRÃO DO MODELO CONTÁBIL */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-4 pb-2">
-            <img
-              src={institution?.logo_url || DEFAULT_LOGO}
-              alt="Brasão Institucional"
-              className="w-14 h-14 object-contain shrink-0"
-            />
-            <div className="text-center flex-1 space-y-0.5">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                {instDiocese}
-              </p>
-              <h2 className="text-base sm:text-lg font-black uppercase text-slate-950 leading-tight">
-                {instName}
-              </h2>
-              {instSubtitle && (
-                <p className="text-[11px] font-semibold uppercase text-slate-700">
-                  {instSubtitle}
-                </p>
-              )}
-              {(institution?.email || institution?.phone) && (
-                <p className="text-[10px] text-slate-600">
-                  {[
-                    institution?.email ? `E-mail: ${String(institution.email).toLowerCase()}` : '',
-                    institution?.phone ? `Fone: ${institution.phone}` : ''
-                  ]
-                    .filter(Boolean)
-                    .join('  ·  ')}
-                </p>
-              )}
+    const renderSummaryTables = () => (
+      <div className="space-y-4">
+        {showDetailedResults && reportData.accountSummaries.length > 0 && (
+          <div className="pt-2 space-y-1.5 print-avoid-break">
+            <h4 className="text-center text-xs font-bold uppercase tracking-wide text-slate-950">
+              Detalhamento de Resultados
+            </h4>
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full text-left border-collapse table-fixed text-[11px]">
+                <colgroup>
+                  <col />
+                  <col className="w-[26mm]" />
+                  <col className="w-[26mm]" />
+                  <col className="w-[26mm]" />
+                  <col className="w-[26mm]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                    <th className="py-1.5 px-2 text-left">Conta Financeira</th>
+                    <th className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Anterior</th>
+                    <th className="py-1.5 px-2 text-right whitespace-nowrap">Entradas</th>
+                    <th className="py-1.5 px-2 text-right whitespace-nowrap">Saídas</th>
+                    <th className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Atual</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reportData.accountSummaries.map((acc, idx) => (
+                    <tr
+                      key={acc.accountId}
+                      className={cn(
+                        idx === reportData.accountSummaries.length - 1
+                          ? 'border-b-2 border-slate-950'
+                          : 'border-b border-slate-200'
+                      )}
+                    >
+                      <td className="py-1.5 px-2 font-bold text-slate-900">{acc.label}</td>
+                      <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap text-slate-800">
+                        {formatLedgerNumber(acc.previousBalance)}
+                      </td>
+                      <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap text-slate-800">
+                        {formatLedgerNumber(acc.totalEntries)}
+                      </td>
+                      <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap text-slate-800">
+                        {formatLedgerNumber(acc.totalExits)}
+                      </td>
+                      <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap font-bold text-slate-950">
+                        {formatLedgerNumber(acc.finalBalance)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div className="w-14 shrink-0 hidden sm:block" />
           </div>
+        )}
 
-          <div className="border-t-2 border-b border-slate-900 py-1.5 text-center">
-            <p className="text-sm sm:text-base font-bold text-slate-950 tracking-tight">
-              {isModel2 ? 'Boletim Financeiro Sintético' : 'Boletim Financeiro Agrupado'} no Período de{' '}
-              {formatDateForDisplay(appliedFilters.startDate)} a{' '}
-              {formatDateForDisplay(appliedFilters.endDate)}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-800 pt-0.5">
-            <span>Unidade / Polo: {appliedUnitLabel}</span>
-            <span className="text-[10px] font-semibold text-slate-500 uppercase">
-              {appliedFilters.origin === 'TODOS'
-                ? 'Caixa e Bancos'
-                : appliedFilters.origin === 'CAX'
-                  ? 'Somente Caixa (CAX)'
-                  : 'Somente Bancos (BNC)'}{' '}
-              · {isCumulative ? 'Acumulativo Caixa' : 'Movimento Diário'}
-            </span>
-          </div>
-        </div>
-
-        {reportData.sections.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-500 border-t border-b border-slate-200">
-            Nenhuma conta ou movimentação encontrada para o período e filtros selecionados.
-          </div>
-        ) : isModel2 ? (
-          <div className="overflow-x-auto print:overflow-visible">
-            <table className="w-full text-left border-collapse text-xs">
+        {reportData.unitSummaries.map(unitSum => (
+          <div key={unitSum.unitId} className="pt-1 space-y-1.5 print-avoid-break">
+            <h4 className="text-center text-xs font-bold uppercase tracking-wide text-slate-950">
+              Resumo: {unitSum.unitName}
+            </h4>
+            <table className="w-full border-collapse table-fixed text-[11px]">
+              <colgroup>
+                <col />
+                <col className="w-[26mm]" />
+                <col className="w-[26mm]" />
+                <col className="w-[26mm]" />
+                <col className="w-[26mm]" />
+              </colgroup>
               <thead>
-                <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] text-[11px] italic font-bold text-[#0f2c59]">
-                  <th className="py-1.5 px-2">{appliedFilters.groupByUnit ? 'Unidade / Polo' : 'Origem'}</th>
-                  <th className="py-1.5 px-2">Conta Financeira</th>
-                  <th className="py-1.5 px-2 text-right">Saldo Anterior</th>
-                  <th className="py-1.5 px-2 text-right">Entradas</th>
-                  <th className="py-1.5 px-2 text-right">Saídas</th>
-                  <th className="py-1.5 px-2 text-right">Saldo Atual</th>
+                <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                  <th className="py-1.5 px-2 text-left">Unidade / Polo</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Anterior</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Entradas</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Saídas</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Atual</th>
                 </tr>
               </thead>
               <tbody>
-                {reportData.sections.map(sec => (
-                  <tr
-                    key={sec.account.id}
-                    className={cn(
-                      appliedFilters.showSeparatorLine && 'border-b border-slate-100',
-                      'hover:bg-slate-50/70'
-                    )}
-                  >
-                    <td className="py-1.5 px-2 font-semibold text-slate-700">
-                      {appliedFilters.groupByUnit ? sec.unitName || 'Matriz' : sec.account.origin}
-                    </td>
-                    <td className="py-1.5 px-2 font-bold text-slate-900">
-                      {sec.isConsolidated ? sec.account.name : `${sec.account.code} - ${sec.account.name}`}
-                    </td>
-                    <td className="py-1.5 px-2 text-right tabular-nums text-slate-800">
-                      {formatLedgerNumber(sec.previousBalance)}
-                    </td>
-                    <td className="py-1.5 px-2 text-right tabular-nums text-slate-800">
-                      {formatLedgerNumber(sec.totalEntries)}
-                    </td>
-                    <td className="py-1.5 px-2 text-right tabular-nums text-slate-800">
-                      {formatLedgerNumber(sec.totalExits)}
-                    </td>
-                    <td className="py-1.5 px-2 text-right tabular-nums font-bold text-slate-950">
-                      {formatLedgerNumber(sec.finalBalance)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-b-2 border-slate-900 font-bold text-slate-950">
-                  <td colSpan={2} className="py-2 px-2 text-right text-[11px]">
-                    Resumo Geral
+                <tr className="border-b-2 border-slate-950 tabular-nums font-medium text-slate-950">
+                  <td className="py-1.5 px-2 font-bold">{unitSum.unitName}</td>
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                    {formatLedgerNumber(unitSum.previousBalance)}
                   </td>
-                  <td className="py-2 px-2 text-right tabular-nums">
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                    {formatLedgerNumber(unitSum.totalEntries)}
+                  </td>
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                    {formatLedgerNumber(unitSum.totalExits)}
+                  </td>
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap font-bold">
+                    {formatLedgerNumber(unitSum.finalBalance)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ))}
+
+        {(reportData.accountSummaries.length > 0 || reportData.sections.length > 0) && (
+          <div className="pt-1 space-y-1.5 print-avoid-break">
+            <h4 className="text-center text-xs font-bold uppercase tracking-wide text-slate-950">
+              Resumo Geral
+            </h4>
+            <table className="w-full border-collapse table-fixed text-[11px]">
+              <colgroup>
+                <col />
+                <col className="w-[26mm]" />
+                <col className="w-[26mm]" />
+                <col className="w-[26mm]" />
+                <col className="w-[26mm]" />
+              </colgroup>
+              <thead>
+                <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
+                  <th className="py-1.5 px-2 text-left">Consolidado</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Anterior</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Entradas</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Saídas</th>
+                  <th className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Atual</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b-2 border-slate-950 tabular-nums font-bold text-slate-950">
+                  <td className="py-1.5 px-2">Total Geral do Período</td>
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
                     {formatLedgerNumber(reportData.grandPreviousBalance)}
                   </td>
-                  <td className="py-2 px-2 text-right tabular-nums">
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
                     {formatLedgerNumber(reportData.grandTotalEntries)}
                   </td>
-                  <td className="py-2 px-2 text-right tabular-nums">
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
                     {formatLedgerNumber(reportData.grandTotalExits)}
                   </td>
-                  <td className="py-2 px-2 text-right tabular-nums">
+                  <td className="py-1.5 px-2 text-right whitespace-nowrap">
                     {formatLedgerNumber(reportData.grandFinalBalance)}
                   </td>
                 </tr>
-              </tfoot>
+              </tbody>
             </table>
           </div>
-        ) : (
-          <div className="space-y-6">
-            {reportData.sections.map((sec, sIdx) => {
-              const prevSec = sIdx > 0 ? reportData.sections[sIdx - 1] : undefined;
-              const prevUnitId = prevSec?.unitId;
-              const unitChanged = sIdx > 0 && sec.unitId !== prevUnitId;
-              const showUnitHeader = appliedFilters.groupByUnit && (sIdx === 0 || unitChanged);
-              const originChanged = sIdx === 0 || unitChanged || sec.account.origin !== prevSec?.account.origin;
-              const bankMeta =
-                sec.account.origin === 'BNC' && sec.account.agency && sec.account.account_number
-                  ? `${sec.account.agency}/${sec.account.account_number} - ${sec.account.name}`
-                  : sec.account.name;
-
-              return (
-                <div
-                  key={sec.account.id}
-                  className={cn(
-                    'space-y-1.5',
-                    appliedFilters.pageBreakByUnitOrCostCenter && unitChanged && 'print:break-before-page'
-                  )}
-                >
-                  {showUnitHeader && (
-                    <div className="pt-1 pb-0.5 text-xs font-bold uppercase text-slate-900 flex items-center justify-between">
-                      <span>Unidade / Polo: {sec.unitName || 'Matriz'}</span>
-                      {appliedFilters.pageBreakByUnitOrCostCenter && unitChanged && (
-                        <span className="text-[10px] font-medium text-slate-400 print:hidden">
-                          Quebra de página na impressão
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {originChanged && (
-                    <div className="pt-1 text-[11px] font-bold text-[#0f2c59] tracking-tight">
-                      {sec.account.origin === 'CAX'
-                        ? 'Demonstrativo e Movimentos — Caixa'
-                        : 'Demonstrativo e Movimentos — Banco (Contas Bancárias)'}
-                    </div>
-                  )}
-
-                  {/* Cabeçalho da Conta + Saldo Anterior limpo à direita (estilo modelo) */}
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 pt-0.5 text-xs font-bold text-slate-950">
-                    <span>
-                      {sec.isConsolidated
-                        ? sec.account.name
-                        : `Conta: ${sec.account.code} - ${bankMeta}`}
-                    </span>
-                    <span className="tabular-nums flex items-baseline gap-4">
-                      <span>Saldo Anterior:</span>
-                      <span className="min-w-[82px] text-right">
-                        {formatLedgerNumber(sec.previousBalance)}
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="overflow-x-auto print:overflow-visible">
-                    <table className="w-full text-left border-collapse text-[11px] leading-snug">
-                      <thead>
-                        <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
-                          <th className="py-1.5 px-1.5 w-20">Data</th>
-                          <th className="py-1.5 px-1.5 w-14 text-center">Código</th>
-                          <th className="py-1.5 px-1.5 w-20">Doc.</th>
-                          <th className="py-1.5 px-2">Descrição</th>
-                          <th className="py-1.5 px-2 w-24 text-right">Entradas</th>
-                          <th className="py-1.5 px-2 w-24 text-right">Saídas</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {sec.dayGroups.length === 0 ? (
-                          <tr className="border-b border-slate-300">
-                            <td colSpan={6} className="py-3 px-2 text-center text-slate-400">
-                              Sem movimentações neste período. Saldo mantido.
-                            </td>
-                          </tr>
-                        ) : (
-                          sec.dayGroups.map(day => (
-                            <React.Fragment key={day.date}>
-                              {day.rows.map(row => (
-                                <tr
-                                  key={row.id}
-                                  className={cn(
-                                    appliedFilters.showSeparatorLine && 'border-b border-slate-100',
-                                    'align-top'
-                                  )}
-                                >
-                                  <td className="py-1 px-1.5 text-slate-800 whitespace-nowrap tabular-nums">
-                                    {row.dateFormatted}
-                                  </td>
-                                  <td className="py-1 px-1.5 text-center tabular-nums text-slate-800">
-                                    {row.reducedCode}
-                                  </td>
-                                  <td className="py-1 px-1.5 text-slate-700">
-                                    {row.docNumber || ''}
-                                  </td>
-                                  <td className="py-1 px-2 text-slate-900">
-                                    {row.accountLabel && (
-                                      <span className="mr-1.5 text-[10px] font-bold text-slate-600">
-                                        [{row.accountLabel}]
-                                      </span>
-                                    )}
-                                    {row.description}
-                                    {row.costCenterLabel && (
-                                      <span className="ml-2 text-[10px] font-semibold text-slate-500">
-                                        [{row.costCenterLabel}]
-                                      </span>
-                                    )}
-                                  </td>
-                                  <td className="py-1 px-2 text-right tabular-nums text-slate-900">
-                                    {row.entryAmount > 0 ? formatLedgerNumber(row.entryAmount) : ''}
-                                  </td>
-                                  <td className="py-1 px-2 text-right tabular-nums text-slate-900">
-                                    {row.exitAmount > 0 ? formatLedgerNumber(row.exitAmount) : ''}
-                                  </td>
-                                </tr>
-                              ))}
-
-                              {/* Subtotal do dia */}
-                              <tr className="font-bold text-slate-950">
-                                <td colSpan={4} className="pt-1.5 pb-0.5 px-2 text-right">
-                                  Subtotal:
-                                </td>
-                                <td className="pt-1.5 pb-0.5 px-2 text-right tabular-nums">
-                                  {formatLedgerNumber(day.subtotalEntries)}
-                                </td>
-                                <td className="pt-1.5 pb-0.5 px-2 text-right tabular-nums">
-                                  {formatLedgerNumber(day.subtotalExits)}
-                                </td>
-                              </tr>
-
-                              {/* Saldo do dia em itálico com linha separadora inferior */}
-                              <tr className="border-b border-slate-700 text-slate-950">
-                                <td colSpan={4} className="pt-0.5 pb-1.5 px-2 text-right italic text-xs">
-                                  {isCumulative ? 'Saldo do dia:' : 'Líquido do dia:'}
-                                </td>
-                                <td
-                                  colSpan={2}
-                                  className="pt-0.5 pb-1.5 px-2 text-right italic font-bold text-[13px] tabular-nums"
-                                >
-                                  {formatLedgerNumber(day.dayEndBalance)}
-                                </td>
-                              </tr>
-                            </React.Fragment>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* QUADRO FINAL: DETALHAMENTO DE RESULTADOS + RESUMO POR UNIDADE + RESUMO GERAL (SEM COMPOSIÇÃO VALES/DINHEIRO) */}
-            {showDetailedResults && reportData.accountSummaries.length > 0 && (
-              <div className="pt-3 space-y-1.5">
-                <h4 className="text-center text-xs font-bold text-slate-950">
-                  Detalhamento de Resultados
-                </h4>
-                <div className="overflow-x-auto print:overflow-visible">
-                  <table className="w-full text-left border-collapse text-[11px] border-b border-slate-900">
-                    <thead>
-                      <tr className="font-bold text-slate-950">
-                        <th className="py-1.5 px-2" />
-                        <th className="py-1.5 px-2 text-right w-28">Saldo Anterior</th>
-                        <th className="py-1.5 px-2 text-right w-28">Entradas</th>
-                        <th className="py-1.5 px-2 text-right w-28">Saídas</th>
-                        <th className="py-1.5 px-2 text-right w-28">Saldo Atual</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {reportData.accountSummaries.map(acc => (
-                        <tr key={acc.accountId}>
-                          <td className="py-1 px-2 font-bold text-slate-900">{acc.label}</td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.previousBalance)}
-                          </td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.totalEntries)}
-                          </td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.totalExits)}
-                          </td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {formatLedgerNumber(acc.finalBalance)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {reportData.unitSummaries.map(unitSum => (
-              <div key={unitSum.unitId} className="pt-2 space-y-1.5">
-                <h4 className="text-center text-xs font-bold text-slate-950">
-                  Resumo: {unitSum.unitName}
-                </h4>
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-900 font-bold text-slate-950">
-                      <th className="py-1 px-2 text-right">Saldo Anterior</th>
-                      <th className="py-1 px-2 text-right">Entradas</th>
-                      <th className="py-1 px-2 text-right">Saídas</th>
-                      <th className="py-1 px-2 text-right">Saldo Atual</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b-2 border-slate-950 tabular-nums font-medium">
-                      <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.previousBalance)}</td>
-                      <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.totalEntries)}</td>
-                      <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.totalExits)}</td>
-                      <td className="py-1.5 px-2 text-right">{formatLedgerNumber(unitSum.finalBalance)}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            ))}
-
-            {(reportData.accountSummaries.length > 0 || reportData.sections.length > 0) && (
-              <div className="pt-2 space-y-1.5">
-                <h4 className="text-center text-xs font-bold text-slate-950">Resumo Geral</h4>
-                <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-900 font-bold text-slate-950">
-                      <th className="py-1 px-2 text-right">Saldo Anterior</th>
-                      <th className="py-1 px-2 text-right">Entradas</th>
-                      <th className="py-1 px-2 text-right">Saídas</th>
-                      <th className="py-1 px-2 text-right">Saldo Atual</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b-2 border-slate-950 tabular-nums font-medium">
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandPreviousBalance)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandTotalEntries)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandTotalExits)}
-                      </td>
-                      <td className="py-1.5 px-2 text-right">
-                        {formatLedgerNumber(reportData.grandFinalBalance)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
         )}
+      </div>
+    );
 
-        {/* ASSINATURAS GENÉRICAS (EXATAMENTE SECRETÁRIO E DIRETOR POR PADRÃO) */}
-        {appliedFilters.includeSignatures && sigCount > 0 && (
-          <div
+    const renderSignaturesBlock = () =>
+      appliedFilters.includeSignatures && sigCount > 0 ? (
+        <div
+          className={cn(
+            'pt-10 pb-2 max-w-3xl mx-auto grid gap-10 print-avoid-break',
+            sigCount === 1
+              ? 'grid-cols-1 max-w-xs'
+              : sigCount === 2
+                ? 'grid-cols-1 sm:grid-cols-2 print:grid-cols-2'
+                : 'grid-cols-1 sm:grid-cols-3 print:grid-cols-3'
+          )}
+        >
+          {appliedFilters.signatories.map((sig, i) => {
+            const trimmedName = String(sig.name || '').trim();
+            return (
+              <div key={i} className="text-center pt-5">
+                <div className="border-t border-slate-900 pt-1.5 space-y-0.5">
+                  {trimmedName && (
+                    <div className="text-[11px] font-bold uppercase text-slate-950">
+                      {trimmedName}
+                    </div>
+                  )}
+                  <div className="text-[10.5px] font-bold uppercase text-slate-900">
+                    {sig.role || 'Assinatura'}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null;
+
+    const renderModel2Rows = () => (
+      <>
+        <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] text-[11px] italic font-bold text-[#0f2c59]">
+          <td className="py-1.5 px-2">{appliedFilters.groupByUnit ? 'Unidade / Polo' : 'Origem'}</td>
+          <td className="py-1.5 px-2">Conta Financeira</td>
+          <td className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Anterior</td>
+          <td className="py-1.5 px-2 text-right whitespace-nowrap">Entradas</td>
+          <td className="py-1.5 px-2 text-right whitespace-nowrap">Saídas</td>
+          <td className="py-1.5 px-2 text-right whitespace-nowrap">Saldo Atual</td>
+        </tr>
+        {reportData.sections.map(sec => (
+          <tr
+            key={sec.account.id}
             className={cn(
-              'pt-14 pb-4 max-w-3xl mx-auto grid gap-10 print-avoid-break',
-              sigCount === 1
-                ? 'grid-cols-1 max-w-xs'
-                : sigCount === 2
-                  ? 'grid-cols-1 sm:grid-cols-2 print:grid-cols-2'
-                  : 'grid-cols-1 sm:grid-cols-3 print:grid-cols-3'
+              appliedFilters.showSeparatorLine ? 'border-b border-slate-200' : 'border-b border-slate-100',
+              'hover:bg-slate-50/70 text-[11px]'
             )}
           >
-            {appliedFilters.signatories.map((sig, i) => {
-              const trimmedName = String(sig.name || '').trim();
-              return (
-                <div key={i} className="text-center pt-6">
-                  <div className="border-t border-slate-900 pt-1.5 space-y-0.5">
-                    {trimmedName && (
-                      <div className="text-xs font-bold uppercase text-slate-950">
-                        {trimmedName}
-                      </div>
-                    )}
-                    <div className="text-xs font-bold uppercase text-slate-900">
-                      {sig.role || 'Assinatura'}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+            <td className="py-1.5 px-2 font-semibold text-slate-700">
+              {appliedFilters.groupByUnit ? sec.unitName || 'Matriz' : sec.account.origin}
+            </td>
+            <td className="py-1.5 px-2 font-bold text-slate-900">
+              {sec.isConsolidated ? sec.account.name : `${sec.account.code} - ${sec.account.name}`}
+            </td>
+            <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap text-slate-800">
+              {formatLedgerNumber(sec.previousBalance)}
+            </td>
+            <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap text-slate-800">
+              {formatLedgerNumber(sec.totalEntries)}
+            </td>
+            <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap text-slate-800">
+              {formatLedgerNumber(sec.totalExits)}
+            </td>
+            <td className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap font-bold text-slate-950">
+              {formatLedgerNumber(sec.finalBalance)}
+            </td>
+          </tr>
+        ))}
+        <tr className="border-t-2 border-b-2 border-slate-900 font-bold text-slate-950 text-[11px]">
+          <td colSpan={2} className="py-2 px-2 text-right">
+            Resumo Geral
+          </td>
+          <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+            {formatLedgerNumber(reportData.grandPreviousBalance)}
+          </td>
+          <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+            {formatLedgerNumber(reportData.grandTotalEntries)}
+          </td>
+          <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+            {formatLedgerNumber(reportData.grandTotalExits)}
+          </td>
+          <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+            {formatLedgerNumber(reportData.grandFinalBalance)}
+          </td>
+        </tr>
+      </>
+    );
 
-        {/* RODAPÉ INSTITUCIONAL ESTILO FOLHA A4 */}
-        <div className="border-t border-slate-900 pt-2 flex flex-wrap items-start justify-between gap-3 text-[10px] text-slate-700 font-medium">
-          <div>
-            <div>{institution?.address || 'Av. Venus, 195 - Itapegica'}</div>
-            <div>
-              {[
-                institution?.city_uf || 'Guarulhos/SP',
-                institution?.cep ? `CEP.: ${institution.cep}` : 'CEP: 07044-170'
-              ].join(', ')}
+    const renderModel1Rows = () =>
+      reportData.sections.map((sec, sIdx) => {
+        const prevSec = sIdx > 0 ? reportData.sections[sIdx - 1] : undefined;
+        const prevUnitId = prevSec?.unitId;
+        const unitChanged = sIdx > 0 && sec.unitId !== prevUnitId;
+        const showUnitHeader = appliedFilters.groupByUnit && (sIdx === 0 || unitChanged);
+        const originChanged =
+          sIdx === 0 || unitChanged || sec.account.origin !== prevSec?.account.origin;
+        const bankMeta =
+          sec.account.origin === 'BNC' && sec.account.agency && sec.account.account_number
+            ? `${sec.account.agency}/${sec.account.account_number} - ${sec.account.name}`
+            : sec.account.name;
+
+        return (
+          <React.Fragment key={sec.account.id}>
+            {/* Cabeçalho da seção e conta (break-after-avoid evita título órfão no fim da página) */}
+            <tr
+              className={cn(
+                'print:break-after-avoid',
+                appliedFilters.pageBreakByUnitOrCostCenter && unitChanged && 'print:break-before-page'
+              )}
+            >
+              <td colSpan={6} className={cn('px-0 pb-1 border-0', sIdx > 0 ? 'pt-5' : 'pt-1')}>
+                {showUnitHeader && (
+                  <div className="pb-1 text-[11px] font-bold uppercase text-slate-900 flex items-center justify-between">
+                    <span>Unidade / Polo: {sec.unitName || 'Matriz'}</span>
+                    {appliedFilters.pageBreakByUnitOrCostCenter && unitChanged && (
+                      <span className="text-[10px] font-medium text-slate-400 print:hidden">
+                        Quebra de página na impressão
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {originChanged && (
+                  <div className="pb-1 text-[11px] font-bold text-[#0f2c59] tracking-tight">
+                    {sec.account.origin === 'CAX'
+                      ? 'Demonstrativo e Movimentos — Caixa'
+                      : 'Demonstrativo e Movimentos — Banco (Contas Bancárias)'}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11px] font-bold text-slate-950">
+                  <span>
+                    {sec.isConsolidated
+                      ? sec.account.name
+                      : `Conta: ${sec.account.code} - ${bankMeta}`}
+                  </span>
+                  <span className="tabular-nums flex items-baseline gap-4 whitespace-nowrap">
+                    <span>Saldo Anterior:</span>
+                    <span className="min-w-[22mm] text-right">
+                      {formatLedgerNumber(sec.previousBalance)}
+                    </span>
+                  </span>
+                </div>
+              </td>
+            </tr>
+
+            {/* Cabeçalho de colunas da conta */}
+            <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59] text-[10.5px] print:break-after-avoid">
+              <td className="py-1.5 px-1.5">Data</td>
+              <td className="py-1.5 px-1.5 text-center">Código</td>
+              <td className="py-1.5 px-1.5">Doc.</td>
+              <td className="py-1.5 px-2">Descrição</td>
+              <td className="py-1.5 px-2 text-right whitespace-nowrap">Entradas</td>
+              <td className="py-1.5 px-2 text-right whitespace-nowrap">Saídas</td>
+            </tr>
+
+            {sec.dayGroups.length === 0 ? (
+              <tr className="border-b border-slate-300 text-[10.5px]">
+                <td colSpan={6} className="py-3 px-2 text-center text-slate-400">
+                  Sem movimentações neste período. Saldo mantido.
+                </td>
+              </tr>
+            ) : (
+              sec.dayGroups.map(day => (
+                <React.Fragment key={day.date}>
+                  {day.rows.map(row => (
+                    <tr
+                      key={row.id}
+                      className={cn(
+                        appliedFilters.showSeparatorLine && 'border-b border-slate-100',
+                        'align-top text-[10.5px] leading-snug'
+                      )}
+                    >
+                      <td className="py-1 px-1.5 text-slate-800 whitespace-nowrap tabular-nums">
+                        {row.dateFormatted}
+                      </td>
+                      <td className="py-1 px-1.5 text-center tabular-nums text-slate-800">
+                        {row.reducedCode}
+                      </td>
+                      <td className="py-1 px-1.5 text-slate-700 break-words">
+                        {row.docNumber || ''}
+                      </td>
+                      <td className="py-1 px-2 text-slate-900">
+                        {row.accountLabel && (
+                          <span className="mr-1.5 text-[9.5px] font-bold text-slate-600">
+                            [{row.accountLabel}]
+                          </span>
+                        )}
+                        {row.description}
+                        {row.costCenterLabel && (
+                          <span className="ml-2 text-[9.5px] font-semibold text-slate-500">
+                            [{row.costCenterLabel}]
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-1 px-2 text-right tabular-nums whitespace-nowrap text-slate-900">
+                        {row.entryAmount > 0 ? formatLedgerNumber(row.entryAmount) : ''}
+                      </td>
+                      <td className="py-1 px-2 text-right tabular-nums whitespace-nowrap text-slate-900">
+                        {row.exitAmount > 0 ? formatLedgerNumber(row.exitAmount) : ''}
+                      </td>
+                    </tr>
+                  ))}
+
+                  {/* Subtotal do dia */}
+                  <tr className="font-bold text-slate-950 text-[10.5px]">
+                    <td colSpan={4} className="pt-1.5 pb-0.5 px-2 text-right">
+                      Subtotal:
+                    </td>
+                    <td className="pt-1.5 pb-0.5 px-2 text-right tabular-nums whitespace-nowrap">
+                      {formatLedgerNumber(day.subtotalEntries)}
+                    </td>
+                    <td className="pt-1.5 pb-0.5 px-2 text-right tabular-nums whitespace-nowrap">
+                      {formatLedgerNumber(day.subtotalExits)}
+                    </td>
+                  </tr>
+
+                  {/* Saldo do dia em itálico com linha separadora inferior */}
+                  <tr className="border-b border-slate-700 text-slate-950">
+                    <td colSpan={4} className="pt-0.5 pb-1.5 px-2 text-right italic text-[11px]">
+                      {isCumulative ? 'Saldo do dia:' : 'Líquido do dia:'}
+                    </td>
+                    <td
+                      colSpan={2}
+                      className="pt-0.5 pb-1.5 px-2 text-right italic font-bold text-[12px] tabular-nums whitespace-nowrap"
+                    >
+                      {formatLedgerNumber(day.dayEndBalance)}
+                    </td>
+                  </tr>
+                </React.Fragment>
+              ))
+            )}
+          </React.Fragment>
+        );
+      });
+
+    // Modo impressão nativa: tabela única com thead/tfoot repetindo cabeçalho e rodapé oficiais em todas as páginas
+    if (!isModalSheet) {
+      return (
+        <table className="w-full border-collapse table-fixed text-slate-900 bg-white">
+          <colgroup>
+            {isModel2 ? (
+              <>
+                <col className="w-[26mm]" />
+                <col />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+              </>
+            ) : (
+              <>
+                <col className="w-[20mm]" />
+                <col className="w-[13mm]" />
+                <col className="w-[16mm]" />
+                <col />
+                <col className="w-[24mm]" />
+                <col className="w-[24mm]" />
+              </>
+            )}
+          </colgroup>
+          <thead>
+            <tr>
+              <td colSpan={6} className="p-0 pb-3 bg-white border-0 align-top">
+                <StandardReportHeader
+                  inst={institution}
+                  title={reportTitle}
+                  filterText={headerFilterText}
+                />
+              </td>
+            </tr>
+          </thead>
+          <tfoot className="print:table-footer-group">
+            <tr>
+              <td colSpan={6} className="p-0 pt-3 bg-white border-0 align-bottom">
+                <StandardReportFooter inst={institution} hidePagination />
+              </td>
+            </tr>
+          </tfoot>
+          <tbody>
+            {reportData.sections.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="py-12 text-center text-xs text-slate-500 border-t border-b border-slate-200"
+                >
+                  Nenhuma conta ou movimentação encontrada para o período e filtros selecionados.
+                </td>
+              </tr>
+            ) : isModel2 ? (
+              renderModel2Rows()
+            ) : (
+              <>
+                {renderModel1Rows()}
+                <tr>
+                  <td colSpan={6} className="px-0 pt-5 pb-0 border-0">
+                    {renderSummaryTables()}
+                  </td>
+                </tr>
+              </>
+            )}
+            {appliedFilters.includeSignatures && sigCount > 0 && (
+              <tr>
+                <td colSpan={6} className="px-0 pt-2 pb-0 border-0">
+                  {renderSignaturesBlock()}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      );
+    }
+
+    // Modo pré-visualização no modal: mesma identidade visual institucional 1:1
+    return (
+      <div className="space-y-4 text-slate-900 bg-white p-6 sm:p-8 flex flex-col justify-between min-h-[270mm]">
+        <div className="space-y-4">
+          <StandardReportHeader
+            inst={institution}
+            title={reportTitle}
+            filterText={headerFilterText}
+          />
+
+          {reportData.sections.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-500 border-t border-b border-slate-200">
+              Nenhuma conta ou movimentação encontrada para o período e filtros selecionados.
             </div>
-          </div>
-          <div className="text-right">
-            <div>Emissão em {new Date().toLocaleDateString('pt-BR')}</div>
-          </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse table-fixed text-slate-900">
+                <colgroup>
+                  {isModel2 ? (
+                    <>
+                      <col className="w-[26mm]" />
+                      <col />
+                      <col className="w-[24mm]" />
+                      <col className="w-[24mm]" />
+                      <col className="w-[24mm]" />
+                      <col className="w-[24mm]" />
+                    </>
+                  ) : (
+                    <>
+                      <col className="w-[20mm]" />
+                      <col className="w-[13mm]" />
+                      <col className="w-[16mm]" />
+                      <col />
+                      <col className="w-[24mm]" />
+                      <col className="w-[24mm]" />
+                    </>
+                  )}
+                </colgroup>
+                <tbody>{isModel2 ? renderModel2Rows() : renderModel1Rows()}</tbody>
+              </table>
+            </div>
+          )}
+
+          {!isModel2 && reportData.sections.length > 0 && renderSummaryTables()}
+          {renderSignaturesBlock()}
         </div>
+
+        <StandardReportFooter inst={institution} hidePagination />
       </div>
     );
   };
