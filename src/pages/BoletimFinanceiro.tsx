@@ -815,7 +815,7 @@ export function BoletimFinanceiro() {
             Nenhuma conta ou movimentação encontrada para o período e filtros selecionados.
           </div>
         ) : isModel2 ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] text-[11px] italic font-bold text-[#0f2c59]">
@@ -933,7 +933,7 @@ export function BoletimFinanceiro() {
                     </span>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto print:overflow-visible">
                     <table className="w-full text-left border-collapse text-[11px] leading-snug">
                       <thead>
                         <tr className="border-t border-slate-400 border-b-2 border-[#0f2c59] italic font-bold text-[#0f2c59]">
@@ -1035,7 +1035,7 @@ export function BoletimFinanceiro() {
                 <h4 className="text-center text-xs font-bold text-slate-950">
                   Detalhamento de Resultados
                 </h4>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto print:overflow-visible">
                   <table className="w-full text-left border-collapse text-[11px] border-b border-slate-900">
                     <thead>
                       <tr className="font-bold text-slate-950">
@@ -1134,12 +1134,12 @@ export function BoletimFinanceiro() {
         {appliedFilters.includeSignatures && sigCount > 0 && (
           <div
             className={cn(
-              'pt-14 pb-4 max-w-3xl mx-auto grid gap-10',
+              'pt-14 pb-4 max-w-3xl mx-auto grid gap-10 print-avoid-break',
               sigCount === 1
                 ? 'grid-cols-1 max-w-xs'
                 : sigCount === 2
-                  ? 'grid-cols-1 sm:grid-cols-2'
-                  : 'grid-cols-1 sm:grid-cols-3'
+                  ? 'grid-cols-1 sm:grid-cols-2 print:grid-cols-2'
+                  : 'grid-cols-1 sm:grid-cols-3 print:grid-cols-3'
             )}
           >
             {appliedFilters.signatories.map((sig, i) => {
@@ -1182,7 +1182,7 @@ export function BoletimFinanceiro() {
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 print:space-y-0">
       <PageHeader
         icon={FileBarChart2}
         title="Boletim Financeiro Agrupado"
@@ -2309,6 +2309,11 @@ export function BoletimFinanceiro() {
             </button>
           </div>
         </div>
+      </div>
+
+      {/* VERSÃO IMPRESSÃO NATIVA (VISÍVEL APENAS NA IMPRESSÃO DO NAVEGADOR) */}
+      <div className="hidden print:block printable-multipage-sheet">
+        {renderReportSheetContent(false)}
       </div>
 
       {/* MODAL DE VISUALIZAÇÃO A4 */}
