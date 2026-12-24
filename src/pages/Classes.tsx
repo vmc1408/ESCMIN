@@ -45,7 +45,8 @@ import {
   DollarSign,
   ShieldAlert,
   ShieldCheck,
-  Info
+  Info,
+  ArrowUpRight
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { motion } from 'motion/react';
@@ -121,6 +122,7 @@ interface Subject {
   semester?: string;
   status?: string;
   teacher_id?: string;
+  workload?: string | number;
   program_content?: string;
 }
 
@@ -334,6 +336,7 @@ export function Classes() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [coursesList, setCoursesList] = useState<Course[]>([]);
+  const [teachersList, setTeachersList] = useState<Array<{ id: string; name: string }>>([]);
   const [inst, setInst] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -711,6 +714,14 @@ export function Classes() {
     return findCourseByName(coursesList, courseName);
   }, [coursesList, selectedClass]);
 
+  const teacherNameById = React.useMemo(() => {
+    const map = new Map<string, string>();
+    teachersList.forEach(t => {
+      if (t?.id && t?.name) map.set(String(t.id), t.name);
+    });
+    return map;
+  }, [teachersList]);
+
   const isNameLocked = React.useMemo(() => {
     if (isCustomNameUnlocked) return false;
     const c = (formData.course || '').trim().toLowerCase();
@@ -954,18 +965,20 @@ export function Classes() {
   const fetchClasses = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [classesData, subjectsData, instData, acadSettingsData, coursesData, studentsData, enrollmentsData] = await Promise.all([
+      const [classesData, subjectsData, instData, acadSettingsData, coursesData, studentsData, enrollmentsData, teachersData] = await Promise.all([
         fetchAll('classes', '*', 'name', true),
-        fetchAll('subjects', 'id, name, code, year, semester, status, program_content', 'name', true),
+        fetchAll('subjects', '*', 'name', true),
         fetchAll('institution_settings'),
         fetchAll('academic_settings').catch(() => []),
         fetchAll('courses').catch(() => []),
         fetchAll('students', '*', 'name', true).catch(() => []),
-        fetchAll('enrollments').catch(() => [])
+        fetchAll('enrollments').catch(() => []),
+        fetchAll('teachers', 'id, name', 'name', true).catch(() => [])
       ]);
 
       if (studentsData) setAllStudents(studentsData);
       if (enrollmentsData) setAllEnrollments(enrollmentsData);
+      if (teachersData) setTeachersList(teachersData);
 
       if (coursesData && coursesData.length > 0) {
         setCoursesList(coursesData);
@@ -3148,1178 +3161,856 @@ export function Classes() {
       >
         {selectedClass || isEditing ? (
           <>
-            <div className="px-8 py-6 border-b border-slate-100 bg-slate-50/20">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedClass(null);
-                  setIsEditing(false);
-                }}
-                title="Fechar ficha atual e voltar à lista completa de turmas"
-                className="mb-4 px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <ArrowLeft size={14} />
-                <span>Ver Lista Completa de Turmas</span>
-              </button>
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="flex items-center gap-5">
-                <div className="w-14 h-14 rounded-lg bg-slate-800 text-white shadow-md flex items-center justify-center flex-shrink-0">
-                  <School size={28} />
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-slate-900 tracking-tight leading-none uppercase">
-                    {isEditing ? (selectedClass ? 'Edição da Turma' : 'Cadastro de Nova Turma') : formData.name}
-                  </h3>
-                  <div className="flex items-center gap-2.5 mt-2.5">
-                    <span className="px-2.5 py-0.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold text-slate-500 uppercase tracking-widest shadow-xs">
-                      ID: {formData.code || '---'}
-                    </span>
-                    <div className={cn(
-                      "flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[9px] font-bold uppercase tracking-widest border shadow-xs",
-                      formData.status === 'Inativo' 
-                        ? "bg-amber-50 text-amber-800 border-amber-300" 
-                        : formData.status === 'Encerrada'
-                          ? "bg-slate-100 text-slate-600 border-slate-300"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    )}>
-                      <div className={cn(
-                        "w-1.5 h-1.5 rounded-full", 
-                        formData.status === 'Inativo' 
-                          ? "bg-amber-500" 
+            {/* Clean Compact Header */}
+            <div className="px-6 py-4 border-b border-slate-200 bg-white">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedClass(null);
+                      setIsEditing(false);
+                    }}
+                    title="Voltar à lista de turmas"
+                    aria-label="Voltar à lista de turmas"
+                    className="mt-0.5 h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-900 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft size={16} />
+                  </button>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-semibold text-slate-900 tracking-tight truncate">
+                      {isEditing
+                        ? (selectedClass ? `Editar turma` : 'Nova turma')
+                        : (formData.name || 'Turma sem nome')}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-slate-500">
+                      <span className="font-mono tabular-nums text-slate-700 font-medium">
+                        {formData.code || 'Sem código'}
+                      </span>
+                      {formData.course && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-slate-600">{formData.course}</span>
+                        </>
+                      )}
+                      {formData.year && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{formData.year}</span>
+                        </>
+                      )}
+                      {hasMultipleUnits && formData.unit_id && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{getUnitName(formData.unit_id)}</span>
+                        </>
+                      )}
+                      <span aria-hidden="true">·</span>
+                      <span className={cn(
+                        "font-medium",
+                        formData.status === 'Inativo'
+                          ? "text-amber-700"
                           : formData.status === 'Encerrada'
-                            ? "bg-slate-400"
-                            : "bg-emerald-500 animate-pulse"
-                      )} />
-                      {formData.status === 'Inativo' ? 'Inativo' : (formData.status || 'Ativo')}
+                            ? "text-slate-600"
+                            : "text-emerald-700"
+                      )}>
+                        {formData.status || 'Ativo'}
+                      </span>
                     </div>
-
-                    {selectedClass && !isEditing && (
-                      <button
-                        type="button"
-                        onClick={() => handleToggleClassStatus(selectedClass)}
-                        className={cn(
-                          "px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider flex items-center gap-1.5",
-                          (selectedClass.status || 'Ativo') === 'Ativo'
-                            ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 cursor-pointer"
-                            : SYS_BTN.save
-                        )}
-                        title={(selectedClass.status || 'Ativo') === 'Ativo' ? "Clique para desativar esta turma" : "Clique para ativar esta turma"}
-                      >
-                        {(selectedClass.status || 'Ativo') === 'Ativo' ? (
-                          <>
-                            <Clock size={11} className="text-amber-700" />
-                            <span>Desativar Turma</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 size={11} className="text-white" />
-                            <span>Ativar Turma</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-
-                    {selectedClass && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenStudentsModal()}
-                        className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[9px] font-extrabold uppercase tracking-widest bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-300 transition-all cursor-pointer shadow-xs group whitespace-nowrap shrink-0"
-                        title="Clique para ver a lista de alunos matriculados nesta turma"
-                      >
-                        <Users size={12} className="text-blue-700 group-hover:scale-110 transition-transform" />
-                        <span className="tabular-nums">{selectedClassStudentCount !== null ? `${selectedClassStudentCount} Alunos Matriculados` : 'Carregando Alunos...'}</span>
-                        <Eye size={12} className="text-blue-600 ml-1 group-hover:translate-x-0.5 transition-transform" />
-                      </button>
-                    )}
-
-                    {selectedClass && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenRestoreStudentsModal(selectedClass)}
-                        className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[9px] font-extrabold uppercase tracking-wider bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 transition-all cursor-pointer shadow-xs whitespace-nowrap shrink-0 tabular-nums"
-                        title="Localizar e restaurar alunos inativos vinculados a esta turma"
-                      >
-                        <RotateCcw size={12} className="text-emerald-700" />
-                        <span>
-                          {restorableTodayCountForSelectedClass > 0
-                            ? `Restaurar Inativos (${restorableTodayCountForSelectedClass} Hoje)`
-                            : restorableAllForSelectedClass.length > 0
-                              ? `Restaurar Inativos (${restorableAllForSelectedClass.length})`
-                              : 'Restaurar Inativos'}
-                        </span>
-                      </button>
-                    )}
                   </div>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:justify-end">
-                {isEditing ? (
-                  <>
-                    {selectedClass && canManipulateClass(selectedClass) && (
-                      canDelete ? (
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleRequestDeleteClass(selectedClass);
-                          }}
-                          className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wide mr-auto", SYS_BTN.delete)}
-                          title="Excluir Turma"
-                        >
-                          <Trash2 size={16} />
-                          <span>Excluir</span>
-                        </button>
-                      ) : (
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleToggleClassStatus(selectedClass, e);
-                          }}
-                          className={cn(
-                            "h-10 px-4 border rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wide mr-auto cursor-pointer",
-                            formData.status === 'Inativo' || formData.status === 'Encerrada'
-                              ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
-                              : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
-                          )}
-                          title={formData.status === 'Inativo' || formData.status === 'Encerrada' ? "Reativar Turma" : "Inativar Turma (Exclusão física vedada para Assistente)"}
-                        >
-                          <UserX size={16} />
-                          <span>{formData.status === 'Inativo' || formData.status === 'Encerrada' ? "Reativar" : "Inativar"}</span>
-                        </button>
-                      )
-                    )}
-                    <button 
-                      onClick={() => setIsEditing(false)}
-                      title="Cancelar edição e descartar alterações"
-                      className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.cancel)}
-                    >
-                      <X size={15} />
-                      <span>Cancelar</span>
-                    </button>
-                    <button 
-                      onClick={handleSave}
-                      title="Salvar alterações no cadastro da turma"
-                      className={cn("h-10 px-6 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.save)}
-                    >
-                      <Save size={16} />
-                      <span>Salvar Cadastro</span>
-                    </button>
-                  </>
-                ) : (
-                  selectedClass && (
-                    <div className="flex gap-2 items-center">
-                      <button 
-                        onClick={() => {
-                          setSelectedClass(null);
-                          setIsEditing(false);
-                        }}
-                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
-                        title="Fechar Ficha (Voltar à lista)"
-                        aria-label="Fechar Ficha"
-                      >
-                        <ArrowLeft size={18} />
-                      </button>
 
-                      <button 
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {isEditing ? (
+                    <>
+                      {selectedClass && canManipulateClass(selectedClass) && (
+                        canDelete ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleRequestDeleteClass(selectedClass);
+                            }}
+                            className={cn("h-9 px-3.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0", SYS_BTN.delete)}
+                            title="Excluir turma"
+                          >
+                            <Trash2 size={14} />
+                            <span>Excluir</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleToggleClassStatus(selectedClass, e);
+                            }}
+                            className="h-9 px-3.5 rounded-lg text-xs font-medium border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                            title={formData.status === 'Inativo' || formData.status === 'Encerrada' ? "Reativar turma" : "Inativar turma"}
+                          >
+                            <UserX size={14} />
+                            <span>{formData.status === 'Inativo' || formData.status === 'Encerrada' ? 'Reativar' : 'Inativar'}</span>
+                          </button>
+                        )
+                      )}
+                      <button
+                        type="button"
                         onClick={() => {
-                          try {
-                            window.print();
-                          } catch (err) {
-                            console.error("Print failed:", err);
-                            setNotification({
-                              type: 'error',
-                              message: 'A impressão direta é bloqueada pelo navegador dentro do painel de visualização. Por favor, abra o sistema em uma nova aba para imprimir.'
-                            });
+                          if (!selectedClass) {
+                            setIsEditing(false);
+                          } else {
+                            handleSelectClass(selectedClass);
                           }
                         }}
-                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
-                        title="Imprimir Ficha"
-                        aria-label="Imprimir Ficha"
+                        className={cn("h-9 px-4 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0", SYS_BTN.cancel)}
                       >
-                        <Printer size={16} />
+                        Cancelar
                       </button>
-
-                      {canManipulateClass(selectedClass) ? (
-                        <button 
-                          onClick={() => setIsEditing(true)}
-                          className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.editSoft)}
-                          title="Editar Turma"
-                          aria-label="Editar Turma"
-                        >
-                          <Edit2 size={16} />
-                        </button>
-                      ) : (
-                        <span className="px-2.5 py-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200">
-                          Somente Leitura (Outra Unidade)
-                        </span>
-                      )}
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 sm:p-10 bg-slate-50/10">
-              <div className="max-w-4xl mx-auto space-y-12 pb-20">
-                {/* Basic Info */}
-                <section className="space-y-6">
-                  <div className="flex items-center gap-4">
-                     <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400">
-                      <School size={20} />
-                     </div>
-                     <h4 className="text-sm font-bold text-slate-900 uppercase tracking-widest">
-                        Informações Principais
-                      </h4>
-                      <div className="flex-1 h-px bg-slate-100" />
-                  </div>
-                  
-                  <div className="grid grid-cols-12 gap-4 md:gap-8">
-                    <div className="col-span-12 space-y-6">
-                      {/* Step 1, Step 2 & Duração do Curso: Course, Start Year & Course Duration */}
-                      <div className="bg-blue-50/30 p-5 border border-blue-100/80 space-y-4">
-                        <div className="flex flex-wrap items-end gap-3 md:gap-5">
-                          {/* Code / ID */}
-                          <div className="w-full sm:w-[130px] space-y-1.5 shrink-0">
-                            <div className="flex items-center justify-between ml-0.5">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1">
-                                <Hash size={12} className="text-blue-900" />
-                                CÓD.
-                              </label>
-                              {isEditing && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const cLower = (formData.course || '').toLowerCase();
-                                    const yrStr = String(formData.start_year || '').trim();
-                                    const yr2 = yrStr.slice(-2);
-                                    let auto = '';
-                                    if (cLower.includes('teologia')) auto = `TEO-${yr2}`;
-                                    else if (cLower.includes('doutrina')) auto = `DSI-${yr2}`;
-                                    else if (cLower.includes('latim')) auto = `LAT-${yr2}`;
-                                    else if (cLower.includes('santos')) auto = `HSN-${yr2}`;
-                                    else auto = `TUR-${yr2}`;
-                                    if (auto) setFormData({ ...formData, code: auto });
-                                  }}
-                                  className="text-[9px] font-bold text-blue-700 hover:text-blue-950 hover:underline cursor-pointer"
-                                  title="Gerar código padrão baseado no curso e ano de início"
-                                >
-                                  🪄 Auto
-                                </button>
-                              )}
-                            </div>
-                            <input 
-                              type="text"
-                              disabled={!isEditing}
-                              value={formData.code || ''}
-                              onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                              placeholder="EX: TEO-23"
-                              title="Código identificador único da turma"
-                              className={cn(
-                                "w-full px-3 py-2.5 border text-xs font-mono font-black text-center outline-none uppercase transition-all h-[42px]",
-                                isEditing 
-                                  ? "bg-white text-blue-950 border-blue-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600" 
-                                  : "bg-slate-100/90 border-slate-300 text-slate-600 cursor-not-allowed"
-                              )}
-                            />
-                          </div>
-
-                          {/* Step 1: Course */}
-                          <div className="flex-1 min-w-[200px] max-w-sm space-y-1.5">
-                            <div className="flex items-center justify-between ml-0.5">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <span className="w-5 h-5 bg-blue-900 text-white flex items-center justify-center text-[10px] font-black shrink-0">1</span>
-                                Curso Escolhido <span className="text-rose-600 font-black">*</span>
-                              </label>
-                              <span className="text-[9px] font-extrabold text-blue-700 uppercase tracking-wider">
-                                OBRIGATÓRIO
-                              </span>
-                            </div>
-                            <select
-                              disabled={!isEditing}
-                              value={formData.course || ''}
-                              onChange={(e) => handleSelectCourseStartYearAndAcademicYear(e.target.value, formData.start_year || '', formData.year || '')}
-                              title="Selecionar o curso ao qual a turma pertence"
-                              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 text-xs font-extrabold text-blue-950 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 outline-none transition-all uppercase"
-                            >
-                              <option value="">-- SELECIONE O CURSO --</option>
-                              {PREDEFINED_COURSES.map(courseName => (
-                                <option key={courseName} value={courseName}>
-                                  {courseName === 'Outros' ? 'OUTROS / PERSONALIZADO' : courseName.toUpperCase()}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          {/* Step 2: Start Year / Reference Academic Year */}
-                          <div className="w-full sm:w-[130px] space-y-1.5 shrink-0 relative">
-                            <div className="flex items-center justify-between ml-0.5">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <span className="w-5 h-5 bg-blue-900 text-white flex items-center justify-center text-[10px] font-black shrink-0">2</span>
-                                Ano Início <span className="text-rose-600 font-black">*</span>
-                              </label>
-                            </div>
-                            <input
-                              type="text"
-                              disabled={!isEditing}
-                              maxLength={4}
-                              placeholder="EX: 2023"
-                              title="Ano de início / referência do ciclo da turma (4 dígitos)"
-                              value={formData.start_year || ''}
-                              onChange={(e) => {
-                                const val = e.target.value.replace(/\D/g, '').slice(0, 4);
-                                handleSelectCourseStartYearAndAcademicYear(formData.course || '', val, formData.year || '');
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  const yrNum = parseInt(formData.start_year || '', 10);
-                                  if (formData.start_year && (isNaN(yrNum) || yrNum < 1999 || yrNum > 2100)) {
-                                    setNotification({ type: 'error', message: 'Ano inválido! O ano deve estar entre 1999 e 2100.' });
-                                    return;
-                                  }
-                                  document.getElementById('class-status-select')?.focus();
-                                }
-                              }}
-                              className={cn(
-                                "w-full px-3.5 py-2.5 bg-white border text-xs font-black outline-none transition-all font-mono placeholder:text-slate-300 uppercase",
-                                formData.start_year && formData.start_year.length === 4 && (parseInt(formData.start_year, 10) < 1999 || parseInt(formData.start_year, 10) > 2100)
-                                  ? "border-rose-500 text-rose-700 focus:ring-4 focus:ring-rose-500/10"
-                                  : "border-slate-300 text-blue-950 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600"
-                              )}
-                            />
-                            {formData.start_year && formData.start_year.length === 4 && (parseInt(formData.start_year, 10) < 1999 || parseInt(formData.start_year, 10) > 2100) && (
-                              <div className="absolute top-full left-0 mt-1 whitespace-nowrap z-20 bg-rose-600 text-white border border-rose-700 px-2 py-1 shadow-md text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-1">
-                                <span>⚠️</span> Ano inválido! (1999-2100)
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Duração do Curso (definida automaticamente pelo curso escolhido) */}
-                          <div className="w-full sm:w-[175px] space-y-1.5 shrink-0">
-                            <div className="flex items-center justify-between ml-0.5">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <Clock size={13} className="text-blue-900 shrink-0" />
-                                Duração
-                              </label>
-                              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
-                                DO CURSO
-                              </span>
-                            </div>
-                            <div
-                              title={selectedCourseObj ? 'Duração definida automaticamente no cadastro do curso' : 'Selecione um curso para visualizar a duração'}
-                              className="w-full px-3.5 py-2.5 bg-slate-100/90 border border-slate-300 text-xs font-extrabold text-slate-800 uppercase h-[42px] flex items-center justify-between gap-2"
-                            >
-                              <span className="truncate">
-                                {selectedCourseDurationLabel || (selectedCourseObj ? 'Não definida' : '---')}
-                              </span>
-                              {selectedCourseObj?.meetings_per_week ? (
-                                <span className="text-[9px] font-bold text-blue-800 whitespace-nowrap">
-                                  {selectedCourseObj.meetings_per_week}x/sem
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-
-                          {/* Status da Turma */}
-                          <div className="w-full sm:w-[150px] space-y-1.5 shrink-0">
-                            <div className="flex items-center justify-between ml-0.5">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <CheckCircle2 size={13} className="text-blue-900 shrink-0" />
-                                Status da Turma
-                              </label>
-                            </div>
-                            <select
-                              id="class-status-select"
-                              disabled={!isEditing}
-                              value={formData.status || 'Ativo'}
-                              onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
-                              title="Definir o status atual da turma"
-                              className={cn(
-                                "w-full px-3 py-2.5 bg-white border text-xs font-extrabold uppercase outline-none transition-all h-[42px]",
-                                formData.status === 'Inativo' 
-                                  ? "border-amber-400 text-amber-900 bg-amber-50/50" 
-                                  : formData.status === 'Encerrada'
-                                    ? "border-slate-400 text-slate-700 bg-slate-100"
-                                    : "border-emerald-500 text-emerald-950 bg-emerald-50/30"
-                              )}
-                            >
-                              <option value="Ativo">ATIVO (NORMAL)</option>
-                              <option value="Inativo">INATIVO</option>
-                              <option value="Encerrada">ENCERRADA</option>
-                            </select>
-                          </div>
-
-                          {/* Polo / Filial de Funcionamento (Quando há múltiplas unidades) */}
-                          {hasMultipleUnits && (
-                            <div className="w-full sm:w-[170px] space-y-1.5 shrink-0">
-                              <div className="flex items-center justify-between ml-0.5">
-                                <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                  <Building2 size={13} className="text-blue-900 shrink-0" />
-                                  Polo / Unidade
-                                </label>
-                                <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
-                                  FILIAL
-                                </span>
-                              </div>
-                              <select
-                                disabled={!isEditing || (!canSwitchUnit && isRestricted)}
-                                value={formData.unit_id || 'matriz'}
-                                onChange={(e) => setFormData({ ...formData, unit_id: e.target.value })}
-                                title="Selecionar a unidade ou polo educacional desta turma"
-                                className="w-full px-3 py-2.5 bg-white border border-slate-300 text-xs font-extrabold text-blue-950 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 outline-none transition-all uppercase h-[42px] disabled:opacity-60"
-                              >
-                                {canSwitchUnit && <option value="all">🌐 Ambos / Todas as Unidades (Geral)</option>}
-                                {activeUnits.map(u => (
-                                  <option key={u.id} value={u.id}>
-                                    {u.name} {u.is_main || u.id === 'matriz' ? '(Matriz)' : ''}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Dias de Aula na Semana */}
-                        <div className="w-full space-y-2 pt-3 border-t border-blue-100/60">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 ml-0.5">
-                            <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                              <Calendar size={13} className="text-blue-900 shrink-0" />
-                              Dias de Aula na Semana
-                            </label>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {selectedCourseNormalizedDays.length > 0 && (() => {
-                                const currentDays = formData.days_of_week || [];
-                                const matchesCourse = currentDays.length === selectedCourseNormalizedDays.length &&
-                                  selectedCourseNormalizedDays.every(d => currentDays.includes(d));
-                                return matchesCourse ? (
-                                  <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider">
-                                    Definido pelo curso
-                                  </span>
-                                ) : isEditing ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => setFormData({ ...formData, days_of_week: selectedCourseNormalizedDays })}
-                                    className="text-[9px] font-bold text-blue-700 hover:text-blue-950 underline uppercase tracking-wider cursor-pointer"
-                                  >
-                                    Restaurar do curso ({selectedCourseNormalizedDays.join(', ')})
-                                  </button>
-                                ) : null;
-                              })()}
-                              <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
-                                {formData.days_of_week && formData.days_of_week.length > 0 
-                                  ? `${formData.days_of_week.length} DIA(S): ${formData.days_of_week.join(', ')}`
-                                  : 'NENHUM DIA SELECIONADO'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {DAYS.map((day) => {
-                              const isSelected = formData.days_of_week?.includes(day.value);
-                              return (
-                                <button
-                                  key={day.value}
-                                  type="button"
-                                  disabled={!isEditing}
-                                  onClick={() => toggleDay(day.value)}
-                                  title={`Alternar dia de aula: ${day.label}`}
-                                  className={cn(
-                                    "px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition-all border flex items-center gap-1.5 cursor-pointer group",
-                                    isSelected
-                                      ? "bg-blue-900 border-blue-900 text-white shadow-xs"
-                                      : "bg-white border-slate-300 text-slate-700 hover:border-slate-400 disabled:opacity-50"
-                                  )}
-                                >
-                                  <div className={cn(
-                                    "w-2.5 h-2.5 rounded-xs transition-all shrink-0",
-                                    day.dotColor,
-                                    isSelected ? "ring-2 ring-white/60 scale-110" : "opacity-75 group-hover:opacity-100"
-                                  )} />
-                                  {day.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Step 3: Academic Year */}
-                        <div className="w-full space-y-2 pt-3 border-t border-blue-100/60">
-                          <div className="flex items-center justify-between ml-0.5">
-                            <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-2">
-                              <span className="w-5 h-5 bg-blue-900 text-white flex items-center justify-center text-[10px] font-black shrink-0 shadow-xs">3</span>
-                              Ano Acadêmico <span className="text-rose-600 font-black">*</span>
-                            </label>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {selectedCourseDurationLabel && (
-                                <span className="text-[9px] font-bold text-slate-600 uppercase tracking-wider">
-                                  Duração do curso: {selectedCourseDurationLabel}
-                                </span>
-                              )}
-                              <span className="text-[9px] font-extrabold text-blue-800 bg-blue-100/80 px-2 py-0.5 border border-blue-200 uppercase tracking-wider">
-                                {formData.year ? `SELECIONADO: ${formData.year}` : 'CLIQUE EM UMA OPÇÃO ABAIXO'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-100/80 p-2 border border-slate-300/80">
-                            {['1º Ano', '2º Ano', '3º Ano', '4º Ano', 'Curso Extra'].map((year) => {
-                              const isSelected = formData.year === year;
-                              const yearNumMatch = year.match(/^(\d)º Ano$/);
-                              const isOutsideCourseDuration = Boolean(
-                                yearNumMatch &&
-                                selectedCourseDurationYears &&
-                                parseInt(yearNumMatch[1], 10) > selectedCourseDurationYears
-                              );
-                              return (
-                                <button
-                                  key={year}
-                                  type="button"
-                                  disabled={!isEditing}
-                                  onClick={() => handleSelectCourseStartYearAndAcademicYear(formData.course || '', formData.start_year || '', year)}
-                                  title={
-                                    isOutsideCourseDuration
-                                      ? `${year} está acima da duração configurada para este curso (${selectedCourseDurationLabel})`
-                                      : `Selecionar ano/módulo acadêmico: ${year}`
-                                  }
-                                  className={cn(
-                                    "group relative flex items-center justify-center gap-2 py-3 px-3.5 text-xs font-black uppercase tracking-wider transition-all duration-150 border-2 cursor-pointer outline-none select-none active:scale-[0.98]",
-                                    isSelected 
-                                      ? "bg-gradient-to-r from-blue-900 via-blue-950 to-indigo-950 text-white border-blue-900 shadow-md ring-2 ring-blue-500/30 z-10" 
-                                      : isOutsideCourseDuration
-                                        ? "bg-slate-50 text-slate-400 border-slate-200 hover:border-blue-400 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
-                                        : "bg-white text-slate-700 border-slate-300 hover:border-blue-500 hover:bg-blue-50/70 hover:text-blue-900 shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
-                                  )}
-                                >
-                                  {isSelected ? (
-                                    <CheckCircle2 size={15} className="text-amber-400 shrink-0 animate-in zoom-in-75 duration-150" />
-                                  ) : (
-                                    <span className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 group-hover:border-blue-500 group-hover:bg-blue-100/50 shrink-0 transition-colors" />
-                                  )}
-                                  <span className="truncate">{year}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Step 4, Sala, Data Início & Alunos Ativos in a harmonized, perfectly aligned 12-col grid */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5 items-start pt-3 border-t border-blue-100/60">
-                          {/* Field 1: Nome / Identificador da Turma */}
-                          <div className="sm:col-span-1 lg:col-span-3 space-y-1.5">
-                            <div className="flex items-center justify-between ml-0.5 h-6">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <span className="w-5 h-5 bg-blue-900 text-white flex items-center justify-center text-[10px] font-black shrink-0 shadow-xs">4</span>
-                                Nome da Turma
-                                <span className="text-rose-600 font-black">*</span>
-                              </label>
-                              {isEditing && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const autoName = generateAutoClassName(formData.course || '', formData.start_year || '', formData.year || '');
-                                    if (autoName) {
-                                      setFormData({ ...formData, name: autoName });
-                                      setNotification({ type: 'success', message: `Nome padrão aplicado: ${autoName}` });
-                                    } else {
-                                      setNotification({ type: 'error', message: 'Selecione o Curso e o Ano para sugerir o nome padrão.' });
-                                    }
-                                  }}
-                                  className="text-[9px] font-extrabold px-2 py-0.5 uppercase tracking-wider text-blue-900 bg-blue-100 hover:bg-blue-200 border border-blue-300 flex items-center gap-1 cursor-pointer transition-all shadow-2xs shrink-0"
-                                  title="Preencher com o nome padrão automático do curso e ano"
-                                >
-                                  <Sparkles size={11} className="text-blue-700" />
-                                  <span>Sugerir Nome</span>
-                                </button>
-                              )}
-                            </div>
-                            <input 
-                              type="text"
-                              disabled={!isEditing}
-                              placeholder="EX: TEOLOGIA 2027, LATIM 2026..."
-                              title="Nome oficial ou identificador da turma"
-                              value={formData.name || ''}
-                              onChange={(e) => setFormData({...formData, name: e.target.value.toUpperCase()})}
-                              onKeyDown={handleKeyDown}
-                              className={cn(
-                                "w-full px-3.5 py-2.5 border text-xs font-black outline-none transition-all uppercase placeholder:text-slate-300 h-[42px]",
-                                isEditing
-                                  ? "bg-white text-blue-950 border-blue-400 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600"
-                                  : "bg-slate-100/90 text-slate-600 border-slate-300 cursor-not-allowed"
-                              )}
-                              tabIndex={1}
-                            />
-                            <p className="text-[9px] font-medium text-slate-400 italic ml-0.5 leading-tight truncate">
-                              {isEditing ? "Nome oficial ou código identificador" : "Identificador oficial da turma."}
-                            </p>
-                          </div>
-
-                          {/* Field 2: Sala / Local das Aulas */}
-                          <div className="sm:col-span-1 lg:col-span-2 space-y-1.5">
-                            <div className="flex items-center justify-between ml-0.5 h-6">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <DoorClosed size={13} className="text-blue-900 shrink-0" />
-                                Sala / Local
-                              </label>
-                              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                                Espaço
-                              </span>
-                            </div>
-                            <input 
-                              type="text"
-                              list="class-rooms-list"
-                              disabled={!isEditing}
-                              placeholder="EX: SALA 01 / AUDITÓRIO"
-                              title="Informar a sala ou local físico das aulas"
-                              value={formData.room || ''}
-                              onChange={(e) => setFormData({...formData, room: e.target.value})}
-                              onKeyDown={handleKeyDown}
-                              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 text-xs font-bold text-slate-700 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 outline-none transition-all h-[42px] uppercase placeholder:text-slate-300"
-                              tabIndex={2}
-                            />
-                            <datalist id="class-rooms-list">
-                              <option value="Auditório Principal" />
-                              <option value="Sala 01" />
-                              <option value="Sala 02" />
-                              <option value="Sala 03" />
-                              <option value="Sala 04" />
-                              <option value="Salão Paroquial" />
-                              <option value="Laboratório" />
-                              <option value="Online / Google Meet" />
-                            </datalist>
-                            <p className="text-[9px] font-medium text-slate-400 italic ml-0.5 leading-tight truncate">
-                              Ambiente das aulas
-                            </p>
-                          </div>
-
-                          {/* Field 3: Data de Início */}
-                          <div className="sm:col-span-1 lg:col-span-2 space-y-1.5">
-                            <div className="flex items-center justify-between ml-0.5 h-6">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <Calendar size={13} className="text-blue-900 shrink-0" />
-                                Data Início
-                              </label>
-                              {formData && (() => {
-                                const schedDate = getClassStartDateFromSchedule(formData, acadSettings ? [acadSettings] : []);
-                                if (schedDate) {
-                                  return (
-                                    <button
-                                      type="button"
-                                      disabled={!isEditing}
-                                      onClick={() => {
-                                        if (isEditing) {
-                                          setFormData(prev => ({ ...prev, start_date: formatDateForDisplay(schedDate) }));
-                                          setNotification({ type: 'success', message: `Data do cronograma inserida: ${formatDateForDisplay(schedDate)}` });
-                                        }
-                                      }}
-                                      className="text-[9px] font-extrabold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 px-1.5 py-0.5 uppercase tracking-wider transition-colors flex items-center gap-1 cursor-pointer shadow-2xs shrink-0"
-                                      title="Clique para preencher com a data oficial do cronograma acadêmico"
-                                    >
-                                      <CalendarCheck size={10} className="text-emerald-700" />
-                                      <span>Sugerir</span>
-                                    </button>
-                                  );
-                                }
-                                return (
-                                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                                    Letivo
-                                  </span>
-                                );
-                              })()}
-                            </div>
-                            <div className="relative flex items-center">
-                              <input 
-                                type="text"
-                                disabled={!isEditing}
-                                placeholder="DD/MM/AAAA"
-                                title="Informar a data do primeiro dia letivo da turma"
-                                maxLength={10}
-                                value={formData.start_date || ''}
-                                onChange={(e) => setFormData({...formData, start_date: maskDate(e.target.value)})}
-                                onKeyDown={handleKeyDown}
-                                className={cn(
-                                  "w-full pl-3 pr-8 py-2 bg-white border text-xs font-bold text-slate-700 focus:ring-4 outline-none transition-all h-[42px] font-mono placeholder:text-slate-300",
-                                  formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)
-                                    ? "border-rose-500 bg-rose-50/40 focus:ring-rose-500/10 focus:border-rose-600"
-                                    : "border-slate-300 focus:ring-blue-500/10 focus:border-blue-600"
-                                )}
-                                tabIndex={3}
-                              />
-                              <input
-                                type="date"
-                                min={DATE_INPUT_MIN}
-                                max={DATE_INPUT_MAX}
-                                disabled={!isEditing}
-                                tabIndex={-1}
-                                value={(() => {
-                                  if (!formData.start_date) return '';
-                                  return parseDateToDB(formData.start_date) || '';
-                                })()}
-                                onChange={(e) => {
-                                  const cleaned = sanitizeDateInput(e.target.value);
-                                  if (cleaned && isValidDateString(cleaned)) {
-                                    const [y, m, d] = cleaned.split('-');
-                                    setFormData({ ...formData, start_date: `${d}/${m}/${y}` });
-                                  }
-                                }}
-                                className="absolute right-1 opacity-0 w-6 h-6 cursor-pointer z-10"
-                                title="Escolher data no calendário"
-                              />
-                              <div className="absolute right-2.5 pointer-events-none text-slate-400">
-                                <Calendar size={13} />
-                              </div>
-                            </div>
-                            <p className={cn(
-                              "text-[9px] font-medium italic ml-0.5 leading-tight truncate",
-                              formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)
-                                ? "text-rose-600 font-bold not-italic"
-                                : "text-slate-400"
-                            )}>
-                              {formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)
-                                ? 'Data inválida (use DD/MM/AAAA, ano 1900–2100)'
-                                : 'Data do 1º dia letivo'}
-                            </p>
-                          </div>
-
-                          {/* Field: Mensalidade Específica da Turma */}
-                          <div className="sm:col-span-1 lg:col-span-2 space-y-1.5">
-                            <div className="flex items-center justify-between ml-0.5 h-6">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <DollarSign size={13} className="text-emerald-700 shrink-0" />
-                                Mensalidade
-                              </label>
-                              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                                (R$)
-                              </span>
-                            </div>
-                            <div className="relative flex items-center">
-                              <span className="absolute left-3 text-xs font-bold text-slate-400 pointer-events-none">R$</span>
-                              <input 
-                                type="number"
-                                min="0"
-                                step="5"
-                                disabled={!isEditing}
-                                placeholder="Padrão"
-                                title="Valor específico da mensalidade desta turma (deixe vazio para usar o padrão)"
-                                value={formData.monthly_fee !== undefined && formData.monthly_fee !== null ? formData.monthly_fee : ''}
-                                onChange={(e) => setFormData({...formData, monthly_fee: e.target.value === '' ? undefined : Number(e.target.value)})}
-                                onKeyDown={handleKeyDown}
-                                className={cn(
-                                  "w-full pl-9 pr-3 py-2 border text-xs font-bold outline-none transition-all h-[42px]",
-                                  isEditing
-                                    ? "bg-white text-emerald-950 border-slate-300 focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-600 font-black"
-                                    : "bg-slate-100/90 text-slate-600 border-slate-300 cursor-not-allowed"
-                                )}
-                                tabIndex={4}
-                              />
-                            </div>
-                            <p className="text-[9px] font-medium text-slate-400 italic ml-0.5 leading-tight truncate" title="Vazio para herdar do curso ou ano">
-                              Vazio = herda do curso/ano
-                            </p>
-                          </div>
-
-                          {/* Field 4: Alunos Ativos */}
-                          <div className="sm:col-span-1 lg:col-span-3 space-y-1.5">
-                            <div className="flex items-center justify-between ml-0.5 h-6">
-                              <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
-                                <Users size={13} className="text-blue-900 shrink-0" />
-                                Alunos Ativos
-                              </label>
-                              <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
-                                Enturmação
-                              </span>
-                            </div>
-                            {selectedClass ? (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenStudentsModal()}
-                                className="w-full flex items-center justify-between px-3 bg-white hover:bg-blue-50/70 border border-slate-300 hover:border-blue-500 transition-all h-[42px] text-left cursor-pointer group shadow-2xs rounded-lg"
-                                title="Clique para gerenciar ou visualizar os alunos matriculados nesta turma"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <div className="w-6 h-6 bg-blue-900 text-white flex items-center justify-center font-bold text-xs shrink-0 group-hover:bg-blue-950 transition-colors shadow-2xs">
-                                    <Users size={12} />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <span className="text-xs font-black text-slate-900 uppercase block leading-none truncate">
-                                      {selectedClassStudentCount !== null ? `${selectedClassStudentCount} Aluno(s)` : '0 Alunos'}
-                                    </span>
-                                    <span className="text-[8px] font-bold text-emerald-700 uppercase tracking-wider block mt-0.5">
-                                      Matriculados
-                                    </span>
-                                  </div>
-                                </div>
-                                <span className="text-[9px] font-black text-blue-800 bg-blue-100 group-hover:bg-blue-900 group-hover:text-white px-2 py-1 uppercase tracking-wider transition-all border border-blue-200 shrink-0 flex items-center gap-1">
-                                  <Eye size={10} />
-                                  Ver
-                                </span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNotification({
-                                    type: 'error',
-                                    message: 'Salve a nova turma primeiro no botão "Salvar Cadastro" para poder matricular e gerenciar alunos.'
-                                  });
-                                }}
-                                className="w-full flex items-center justify-between px-3 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 transition-all h-[42px] text-left cursor-pointer group shadow-2xs rounded-lg"
-                                title="Disponível após salvar o cadastro da nova turma"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <div className="w-6 h-6 bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-xs shrink-0">
-                                    <Users size={12} />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <span className="text-xs font-bold text-slate-500 uppercase block leading-none truncate">
-                                      0 Alunos
-                                    </span>
-                                    <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider block mt-0.5">
-                                      Nova Turma
-                                    </span>
-                                  </div>
-                                </div>
-                                <span className="text-[8px] font-extrabold text-slate-500 bg-slate-200/80 px-1.5 py-0.5 uppercase tracking-wider shrink-0 border border-slate-300">
-                                  Após Salvar
-                                </span>
-                              </button>
-                            )}
-                            <p className="text-[9px] font-medium text-slate-400 italic ml-0.5 leading-tight truncate">
-                              {selectedClass ? "Visualizar lista de estudantes" : "Disponível após salvar cadastro"}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Matriz Curricular Ativa (2 Disciplinas por Semestre - 1º e 2º Horário) */}
-                    <div className="col-span-12 space-y-5 pt-2">
-                      <div className="flex items-baseline justify-between ml-1 pb-1 border-b border-slate-100">
-                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                          <BookOpen size={14} className="text-slate-400" />
-                          Matriz Curricular Ativa
-                        </label>
-                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">
-                          Definição de Horários e Matérias
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        {/* 1º SEMESTRE */}
-                        <div className="p-4 bg-blue-50/40 border border-blue-100/80 rounded-lg space-y-4">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-blue-800 bg-blue-100/90 px-2 py-0.5 uppercase tracking-wider border border-blue-200/60">
-                              1º Semestre
-                            </span>
-                            <span className="text-[9px] font-bold text-blue-600/80 uppercase tracking-tight">
-                              {[sem1H1SubjectId, sem1H2SubjectId].filter(Boolean).length} de 2 Definidas
-                            </span>
-                          </div>
-
-                          {/* 1º Horário */}
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold text-blue-900/70 uppercase tracking-wider flex items-center gap-1.5">
-                              <Clock size={12} className="text-blue-500" />
-                              1º Horário (1ª Matéria)
-                            </label>
-                            <div className="relative group">
-                              <select 
-                                disabled={!isEditing}
-                                value={sem1H1SubjectId}
-                                onChange={(e) => handleSetSemesterSubject(1, 1, e.target.value)}
-                                title="Selecionar disciplina do 1º horário do 1º semestre"
-                                className="w-full pl-4 pr-10 py-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 disabled:opacity-70 disabled:cursor-not-allowed outline-none transition-all shadow-xs appearance-none group-hover:border-slate-300"
-                              >
-                                <option value="">Selecionar 1º Horário (1º Semestre)...</option>
-                                {getSemOptions(1, sem1H1SubjectId).map((subject, idx) => (
-                                  <option 
-                                    key={`s1h1-${subject.id}-${idx}`} 
-                                    value={subject.id}
-                                    disabled={[sem1H2SubjectId, sem2H1SubjectId, sem2H2SubjectId].includes(subject.id)}
-                                  >
-                                    [{subject.code}] {subject.name.toUpperCase()}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:rotate-180 transition-transform pointer-events-none" />
-                            </div>
-                          </div>
-
-                          {/* 2º Horário */}
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold text-blue-900/70 uppercase tracking-wider flex items-center gap-1.5">
-                              <Clock size={12} className="text-blue-500" />
-                              2º Horário (2ª Matéria)
-                            </label>
-                            <div className="relative group">
-                              <select 
-                                disabled={!isEditing}
-                                value={sem1H2SubjectId}
-                                onChange={(e) => handleSetSemesterSubject(1, 2, e.target.value)}
-                                title="Selecionar disciplina do 2º horário do 1º semestre"
-                                className="w-full pl-4 pr-10 py-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 disabled:opacity-70 disabled:cursor-not-allowed outline-none transition-all shadow-xs appearance-none group-hover:border-slate-300"
-                              >
-                                <option value="">Selecionar 2º Horário (1º Semestre)...</option>
-                                {getSemOptions(1, sem1H2SubjectId).map((subject, idx) => (
-                                  <option 
-                                    key={`s1h2-${subject.id}-${idx}`} 
-                                    value={subject.id}
-                                    disabled={[sem1H1SubjectId, sem2H1SubjectId, sem2H2SubjectId].includes(subject.id)}
-                                  >
-                                    [{subject.code}] {subject.name.toUpperCase()}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:rotate-180 transition-transform pointer-events-none" />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 2º SEMESTRE */}
-                        <div className="p-4 bg-emerald-50/40 border border-emerald-100/80 rounded-lg space-y-4">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 uppercase tracking-wider border border-emerald-200/60">
-                              2º Semestre
-                            </span>
-                            <span className="text-[9px] font-bold text-emerald-600/80 uppercase tracking-tight">
-                              {[sem2H1SubjectId, sem2H2SubjectId].filter(Boolean).length} de 2 Definidas
-                            </span>
-                          </div>
-
-                          {/* 1º Horário */}
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold text-emerald-900/70 uppercase tracking-wider flex items-center gap-1.5">
-                              <Clock size={12} className="text-emerald-500" />
-                              1º Horário (1ª Matéria)
-                            </label>
-                            <div className="relative group">
-                              <select 
-                                disabled={!isEditing}
-                                value={sem2H1SubjectId}
-                                onChange={(e) => handleSetSemesterSubject(2, 1, e.target.value)}
-                                title="Selecionar disciplina do 1º horário do 2º semestre"
-                                className="w-full pl-4 pr-10 py-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-400 disabled:opacity-70 disabled:cursor-not-allowed outline-none transition-all shadow-xs appearance-none group-hover:border-slate-300"
-                              >
-                                <option value="">Selecionar 1º Horário (2º Semestre)...</option>
-                                {getSemOptions(2, sem2H1SubjectId).map((subject, idx) => (
-                                  <option 
-                                    key={`s2h1-${subject.id}-${idx}`} 
-                                    value={subject.id}
-                                    disabled={[sem1H1SubjectId, sem1H2SubjectId, sem2H2SubjectId].includes(subject.id)}
-                                  >
-                                    [{subject.code}] {subject.name.toUpperCase()}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:rotate-180 transition-transform pointer-events-none" />
-                            </div>
-                          </div>
-
-                          {/* 2º Horário */}
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold text-emerald-900/70 uppercase tracking-wider flex items-center gap-1.5">
-                              <Clock size={12} className="text-emerald-500" />
-                              2º Horário (2ª Matéria)
-                            </label>
-                            <div className="relative group">
-                              <select 
-                                disabled={!isEditing}
-                                value={sem2H2SubjectId}
-                                onChange={(e) => handleSetSemesterSubject(2, 2, e.target.value)}
-                                title="Selecionar disciplina do 2º horário do 2º semestre"
-                                className="w-full pl-4 pr-10 py-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-400 disabled:opacity-70 disabled:cursor-not-allowed outline-none transition-all shadow-xs appearance-none group-hover:border-slate-300"
-                              >
-                                <option value="">Selecionar 2º Horário (2º Semestre)...</option>
-                                {getSemOptions(2, sem2H2SubjectId).map((subject, idx) => (
-                                  <option 
-                                    key={`s2h2-${subject.id}-${idx}`} 
-                                    value={subject.id}
-                                    disabled={[sem1H1SubjectId, sem1H2SubjectId, sem2H1SubjectId].includes(subject.id)}
-                                  >
-                                    [{subject.code}] {subject.name.toUpperCase()}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:rotate-180 transition-transform pointer-events-none" />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-
-
-                    {/* Status da Turma: Ativo vs Inativo (Planejada) vs Encerrada */}
-                    <div className="col-span-12 pt-2 space-y-2">
-                      <div className="flex items-center justify-between ml-1 pb-1 border-b border-slate-100">
-                        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                          <SlidersHorizontal size={14} className="text-slate-400" />
-                          Status Operacional da Turma
-                        </label>
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">
-                          Ativação Manual / Pré-Cadastro
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {/* Option 1: Ativo */}
-                        <button
-                          type="button"
-                          disabled={!isEditing}
-                          onClick={() => setFormData({ ...formData, status: 'Ativo' })}
-                          title="Definir turma como Ativa (em funcionamento no período letivo)"
-                          className={cn(
-                            "p-3.5 border text-left flex items-start gap-3 transition-all outline-none select-none",
-                            isEditing ? "cursor-pointer" : "cursor-default",
-                            (formData.status || 'Ativo') === 'Ativo'
-                              ? "bg-emerald-50/90 border-emerald-500 text-emerald-950 shadow-sm ring-1 ring-emerald-500/30"
-                              : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                          )}
-                        >
-                          <div className={cn(
-                            "w-4 h-4 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0",
-                            (formData.status || 'Ativo') === 'Ativo'
-                              ? "border-emerald-600 bg-emerald-600 text-white"
-                              : "border-slate-300 bg-white"
-                          )}>
-                            {(formData.status || 'Ativo') === 'Ativo' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </div>
-                          <div className="space-y-0.5 min-w-0">
-                            <p className="text-xs font-black uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
-                              <span>Ativo</span>
-                              <span className="text-[8px] font-black bg-emerald-200/80 text-emerald-950 px-1 py-0.2">Vigente</span>
-                            </p>
-                            <p className="text-[9.5px] text-slate-500 font-medium leading-tight">
-                              Turma em funcionamento ativo no período letivo (aulas e diários liberados).
-                            </p>
-                          </div>
-                        </button>
-
-                        {/* Option 2: Inativo / Pré-cadastro */}
-                        <button
-                          type="button"
-                          disabled={!isEditing}
-                          onClick={() => setFormData({ ...formData, status: 'Inativo' })}
-                          title="Definir turma como Inativa ou em planejamento"
-                          className={cn(
-                            "p-3.5 border text-left flex items-start gap-3 transition-all outline-none select-none",
-                            isEditing ? "cursor-pointer" : "cursor-default",
-                            formData.status === 'Inativo'
-                              ? "bg-amber-50/90 border-amber-500 text-amber-950 shadow-sm ring-1 ring-amber-500/30"
-                              : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                          )}
-                        >
-                          <div className={cn(
-                            "w-4 h-4 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0",
-                            formData.status === 'Inativo'
-                              ? "border-amber-600 bg-amber-600 text-white"
-                              : "border-slate-300 bg-white"
-                          )}>
-                            {formData.status === 'Inativo' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </div>
-                          <div className="space-y-0.5 min-w-0">
-                            <p className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                              <span>Inativo</span>
-                            </p>
-                            <p className="text-[9.5px] text-slate-500 font-medium leading-tight">
-                              Turma temporariamente inativa ou em planejamento para ciclo posterior.
-                            </p>
-                          </div>
-                        </button>
-
-                        {/* Option 3: Encerrada */}
-                        <button
-                          type="button"
-                          disabled={!isEditing}
-                          onClick={() => setFormData({ ...formData, status: 'Encerrada' })}
-                          title="Definir turma como Encerrada (ciclo finalizado)"
-                          className={cn(
-                            "p-3.5 border text-left flex items-start gap-3 transition-all outline-none select-none",
-                            isEditing ? "cursor-pointer" : "cursor-default",
-                            formData.status === 'Encerrada'
-                              ? "bg-slate-100 border-slate-500 text-slate-900 shadow-sm ring-1 ring-slate-400"
-                              : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                          )}
-                        >
-                          <div className={cn(
-                            "w-4 h-4 rounded-full border-2 mt-0.5 flex items-center justify-center shrink-0",
-                            formData.status === 'Encerrada'
-                              ? "border-slate-600 bg-slate-600 text-white"
-                              : "border-slate-300 bg-white"
-                          )}>
-                            {formData.status === 'Encerrada' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                          </div>
-                          <div className="space-y-0.5 min-w-0">
-                            <p className="text-xs font-black uppercase tracking-wider text-slate-800">Encerrada</p>
-                            <p className="text-[9.5px] text-slate-500 font-medium leading-tight">
-                              Ciclo letivo finalizado e arquivado para registro histórico.
-                            </p>
-                          </div>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Regime do Curso / Turma Especial Option */}
-                    <div className="col-span-12 pt-2">
-                      <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest ml-1 block mb-3">Características Acadêmicas</label>
                       <button
                         type="button"
-                        disabled={!isEditing}
-                        onClick={() => setFormData({ ...formData, is_special: !formData.is_special })}
-                        title="Alternar regime de turma especial / curta duração"
-                        className={cn(
-                          "w-full p-4 border rounded-lg text-left flex items-start gap-4 transition-all shadow-sm outline-none",
-                          formData.is_special
-                            ? "bg-amber-50/50 border-amber-300 text-amber-900"
-                            : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                        )}
+                        onClick={handleSave}
+                        className={cn("h-9 px-5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0", SYS_BTN.save)}
                       >
-                        <div className={cn(
-                          "w-5 h-5 border mt-0.5 rounded-lg flex items-center justify-center flex-shrink-0 transition-all",
-                          formData.is_special
-                            ? "bg-amber-600 border-amber-600 text-white"
-                            : "border-slate-300 bg-white"
-                        )}>
-                          {formData.is_special && <CheckCircle2 size={13} className="stroke-[3px]" />}
-                        </div>
-                        <div className="space-y-1">
-                          <p className="text-xs font-bold uppercase tracking-wider text-slate-900">Turma Especial (Ex: Doutrina Social - Curta Duração)</p>
-                          <p className="text-[10px] text-slate-500 font-semibold leading-normal">
-                            Marque esta opção para cursos estruturados em curta duração (como 1 ou 2 anos). 
-                            Isso autoriza a emissão excepcional de <strong>Diploma de Conclusão</strong> ao completar apenas <strong>1 ano letivo</strong> de curso, dispensando a exigência padrão de 4 anos aplicável a turmas regulares.
-                          </p>
-                        </div>
+                        <Save size={14} />
+                        <span>Salvar</span>
                       </button>
+                    </>
+                  ) : (
+                    selectedClass && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleClassStatus(selectedClass)}
+                          className="h-9 px-3.5 rounded-lg text-xs font-medium border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {(selectedClass.status || 'Ativo') === 'Ativo' ? 'Desativar' : 'Ativar'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              window.print();
+                            } catch (err) {
+                              console.error("Print failed:", err);
+                              setNotification({
+                                type: 'error',
+                                message: 'A impressão direta é bloqueada pelo navegador dentro do painel de visualização. Por favor, abra o sistema em uma nova aba para imprimir.'
+                              });
+                            }
+                          }}
+                          className={cn("h-9 px-3.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0", SYS_BTN.doc)}
+                          title="Imprimir ficha da turma"
+                        >
+                          <Printer size={14} />
+                          <span>Imprimir</span>
+                        </button>
+                        {canManipulateClass(selectedClass) ? (
+                          <button
+                            type="button"
+                            onClick={() => setIsEditing(true)}
+                            className={cn("h-9 px-4 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0", SYS_BTN.editSoft)}
+                          >
+                            <Edit2 size={14} />
+                            <span>Editar</span>
+                          </button>
+                        ) : (
+                          <span className="text-xs text-amber-700 font-medium">
+                            Somente leitura (outra unidade)
+                          </span>
+                        )}
+                      </>
+                    )
+                  )}
+                </div>
+              </div>
+
+              {/* Interconnected Module Quick Bar */}
+              {selectedClass && (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 mt-3 pt-3 border-t border-slate-100 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenStudentsModal()}
+                    className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer whitespace-nowrap tabular-nums"
+                  >
+                    <Users size={13} />
+                    <span>{selectedClassStudentCount !== null ? `${selectedClassStudentCount} alunos matriculados` : 'Alunos'}</span>
+                  </button>
+                  {(restorableTodayCountForSelectedClass > 0 || restorableAllForSelectedClass.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRestoreStudentsModal(selectedClass)}
+                      className="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer whitespace-nowrap tabular-nums"
+                    >
+                      <RotateCcw size={13} />
+                      <span>
+                        {restorableTodayCountForSelectedClass > 0
+                          ? `Restaurar inativos (${restorableTodayCountForSelectedClass} hoje)`
+                          : `Restaurar inativos (${restorableAllForSelectedClass.length})`}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/attendance', { state: { classId: selectedClass.id } })}
+                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Frequência</span>
+                    <ArrowUpRight size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/grades', { state: { classId: selectedClass.id } })}
+                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Notas</span>
+                    <ArrowUpRight size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/courses')}
+                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Cursos</span>
+                    <ArrowUpRight size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/subjects')}
+                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Disciplinas</span>
+                    <ArrowUpRight size={12} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/calendar')}
+                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Calendário</span>
+                    <ArrowUpRight size={12} />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Clean Single-Elevation Form Canvas */}
+            <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 bg-white">
+              <div className="max-w-4xl mx-auto space-y-8 pb-12">
+                {/* 1. Identificação & Curso */}
+                <section className="space-y-5">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <h4 className="text-sm font-semibold text-slate-900">Identificação e curso</h4>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/courses')}
+                      className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+                    >
+                      <span>Gerenciar cursos</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    {/* Curso */}
+                    <div className="md:col-span-5 space-y-1.5">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Curso <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        disabled={!isEditing}
+                        value={formData.course || ''}
+                        onChange={(e) => handleSelectCourseStartYearAndAcademicYear(e.target.value, formData.start_year || '', formData.year || '')}
+                        className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
+                      >
+                        <option value="">Selecione um curso...</option>
+                        {PREDEFINED_COURSES.map(courseName => (
+                          <option key={courseName} value={courseName}>
+                            {courseName === 'Outros' ? 'Outros / Personalizado' : courseName}
+                          </option>
+                        ))}
+                      </select>
                     </div>
 
+                    {/* Ano de Início */}
+                    <div className="md:col-span-2 space-y-1.5 relative">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Ano início <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!isEditing}
+                        maxLength={4}
+                        placeholder="2026"
+                        value={formData.start_year || ''}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                          handleSelectCourseStartYearAndAcademicYear(formData.course || '', val, formData.year || '');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const yrNum = parseInt(formData.start_year || '', 10);
+                            if (formData.start_year && (isNaN(yrNum) || yrNum < 1999 || yrNum > 2100)) {
+                              setNotification({ type: 'error', message: 'Ano inválido! O ano deve estar entre 1999 e 2100.' });
+                              return;
+                            }
+                            document.getElementById('class-name-input')?.focus();
+                          }
+                        }}
+                        className={cn(
+                          "w-full h-10 px-3 bg-white border rounded-lg text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 disabled:bg-slate-50 disabled:text-slate-600 transition-colors",
+                          formData.start_year && formData.start_year.length === 4 && (parseInt(formData.start_year, 10) < 1999 || parseInt(formData.start_year, 10) > 2100)
+                            ? "border-rose-500 text-rose-700 focus:ring-rose-500/20"
+                            : "border-slate-300 focus:ring-blue-600/20 focus:border-blue-600"
+                        )}
+                      />
+                      {formData.start_year && formData.start_year.length === 4 && (parseInt(formData.start_year, 10) < 1999 || parseInt(formData.start_year, 10) > 2100) && (
+                        <p className="text-[11px] text-rose-600">Use um ano entre 1999 e 2100.</p>
+                      )}
+                    </div>
+
+                    {/* Ano Acadêmico (Segmented Control) */}
+                    <div className="md:col-span-5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-medium text-slate-700">
+                          Ano acadêmico <span className="text-rose-600">*</span>
+                        </label>
+                        {selectedCourseDurationLabel && (
+                          <span className="text-[11px] text-slate-500">
+                            Duração: {selectedCourseDurationLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-5 gap-1 p-1 bg-slate-100 rounded-lg">
+                        {['1º Ano', '2º Ano', '3º Ano', '4º Ano', 'Curso Extra'].map((year) => {
+                          const isSelected = formData.year === year;
+                          const yearNumMatch = year.match(/^(\d)º Ano$/);
+                          const isOutsideCourseDuration = Boolean(
+                            yearNumMatch &&
+                            selectedCourseDurationYears &&
+                            parseInt(yearNumMatch[1], 10) > selectedCourseDurationYears
+                          );
+                          const shortLabel = year === 'Curso Extra' ? 'Extra' : year;
+                          return (
+                            <button
+                              key={year}
+                              type="button"
+                              disabled={!isEditing}
+                              onClick={() => handleSelectCourseStartYearAndAcademicYear(formData.course || '', formData.start_year || '', year)}
+                              title={
+                                isOutsideCourseDuration
+                                  ? `${year} está acima da duração do curso (${selectedCourseDurationLabel})`
+                                  : `Selecionar ${year}`
+                              }
+                              className={cn(
+                                "h-8 px-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap truncate",
+                                isEditing ? "cursor-pointer" : "cursor-default",
+                                isSelected
+                                  ? "bg-white text-slate-900 shadow-xs font-semibold"
+                                  : isOutsideCourseDuration
+                                    ? "text-slate-400 hover:text-slate-600"
+                                    : "text-slate-600 hover:text-slate-900"
+                              )}
+                            >
+                              {shortLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Contextual Inherited Course Summary Strip */}
+                  {selectedCourseObj && (
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2.5 bg-slate-50 border border-slate-200/80 rounded-lg text-xs text-slate-600">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="font-medium text-slate-800">{selectedCourseObj.name}</span>
+                        {selectedCourseDurationLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">Duração: {selectedCourseDurationLabel}</span>
+                          </>
+                        )}
+                        {selectedCourseObj.meetings_per_week ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{selectedCourseObj.meetings_per_week}x por semana</span>
+                          </>
+                        ) : null}
+                        {selectedCourseNormalizedDays.length > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{selectedCourseNormalizedDays.join(', ')}</span>
+                          </>
+                        )}
+                        {selectedCourseObj.workload_hours ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{selectedCourseObj.workload_hours}h</span>
+                          </>
+                        ) : null}
+                      </div>
+                      <span className="text-[11px] text-slate-500">
+                        Dados herdados do curso
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Row 2: Nome, Código, Status (Single source of truth) */}
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="md:col-span-5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="class-name-input" className="text-xs font-medium text-slate-700">
+                          Nome da turma <span className="text-rose-600">*</span>
+                        </label>
+                        {isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const autoName = generateAutoClassName(formData.course || '', formData.start_year || '', formData.year || '');
+                              if (autoName) {
+                                setFormData({ ...formData, name: autoName });
+                                setNotification({ type: 'success', message: `Nome aplicado: ${autoName}` });
+                              } else {
+                                setNotification({ type: 'error', message: 'Selecione o curso e o ano para sugerir o nome.' });
+                              }
+                            }}
+                            className="text-[11px] font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                          >
+                            Sugerir nome
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        id="class-name-input"
+                        type="text"
+                        disabled={!isEditing}
+                        placeholder="Ex: Teologia 2026"
+                        value={formData.name || ''}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value.toUpperCase() })}
+                        onKeyDown={handleKeyDown}
+                        className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
+                      />
+                    </div>
+
+                    <div className="md:col-span-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="class-code-input" className="text-xs font-medium text-slate-700">
+                          Código
+                        </label>
+                        {isEditing && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cLower = (formData.course || '').toLowerCase();
+                              const yr2 = String(formData.start_year || '').trim().slice(-2);
+                              let auto = '';
+                              if (cLower.includes('teologia')) auto = `TEO-${yr2}`;
+                              else if (cLower.includes('doutrina')) auto = `DSI-${yr2}`;
+                              else if (cLower.includes('latim')) auto = `LAT-${yr2}`;
+                              else if (cLower.includes('santos')) auto = `HSN-${yr2}`;
+                              else if (selectedCourseObj?.code && yr2) auto = `${selectedCourseObj.code.toUpperCase()}-${yr2}`;
+                              else auto = `TUR-${yr2}`;
+                              if (auto) setFormData({ ...formData, code: auto });
+                            }}
+                            className="text-[11px] font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                          >
+                            Gerar
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        id="class-code-input"
+                        type="text"
+                        disabled={!isEditing}
+                        placeholder="Ex: TEO-26"
+                        value={formData.code || ''}
+                        onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
+                        onKeyDown={handleKeyDown}
+                        className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm font-mono tabular-nums text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
+                      />
+                    </div>
+
+                    {/* Single Unified Status Control */}
+                    <div className="md:col-span-4 space-y-1.5">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Status da turma
+                      </label>
+                      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
+                        {(['Ativo', 'Inativo', 'Encerrada'] as const).map((statusOpt) => {
+                          const active = (formData.status || 'Ativo') === statusOpt;
+                          return (
+                            <button
+                              key={statusOpt}
+                              type="button"
+                              disabled={!isEditing}
+                              onClick={() => setFormData({ ...formData, status: statusOpt })}
+                              className={cn(
+                                "h-8 px-2 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
+                                isEditing ? "cursor-pointer" : "cursor-default",
+                                active
+                                  ? statusOpt === 'Ativo'
+                                    ? "bg-white text-emerald-700 shadow-xs font-semibold"
+                                    : statusOpt === 'Inativo'
+                                      ? "bg-white text-amber-700 shadow-xs font-semibold"
+                                      : "bg-white text-slate-900 shadow-xs font-semibold"
+                                  : "text-slate-600 hover:text-slate-900"
+                              )}
+                            >
+                              {statusOpt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </section>
 
-                {/* Additional Info */}
-                <section className="space-y-6">
-                  <div className="flex items-center gap-4">
-                     <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400">
-                      <FileText size={20} />
-                     </div>
-                     <h4 className="text-sm font-bold text-slate-900 uppercase tracking-widest">
-                        Observações Complementares
-                      </h4>
-                      <div className="flex-1 h-px bg-slate-100" />
+                {/* 2. Agenda e Operação */}
+                <section className="space-y-5">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <h4 className="text-sm font-semibold text-slate-900">Agenda e operação</h4>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/calendar')}
+                      className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+                    >
+                      <span>Ver calendário letivo</span>
+                      <ArrowUpRight size={12} />
+                    </button>
                   </div>
-                  <textarea 
+
+                  {/* Dias da semana */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-xs font-medium text-slate-700">
+                        Dias de aula na semana
+                      </label>
+                      <div className="flex items-center gap-3 text-[11px]">
+                        {selectedCourseNormalizedDays.length > 0 && (() => {
+                          const currentDays = formData.days_of_week || [];
+                          const matchesCourse = currentDays.length === selectedCourseNormalizedDays.length &&
+                            selectedCourseNormalizedDays.every(d => currentDays.includes(d));
+                          return matchesCourse ? (
+                            <span className="text-emerald-700">Definido pelo curso</span>
+                          ) : isEditing ? (
+                            <button
+                              type="button"
+                              onClick={() => setFormData({ ...formData, days_of_week: selectedCourseNormalizedDays })}
+                              className="text-blue-700 hover:text-blue-900 hover:underline font-medium cursor-pointer"
+                            >
+                              Restaurar do curso ({selectedCourseNormalizedDays.join(', ')})
+                            </button>
+                          ) : null;
+                        })()}
+                        <span className="text-slate-500 tabular-nums">
+                          {formData.days_of_week && formData.days_of_week.length > 0
+                            ? `${formData.days_of_week.length} ${formData.days_of_week.length === 1 ? 'dia' : 'dias'}`
+                            : 'Nenhum selecionado'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {DAYS.map((day) => {
+                        const isSelected = formData.days_of_week?.includes(day.value);
+                        return (
+                          <button
+                            key={day.value}
+                            type="button"
+                            disabled={!isEditing}
+                            onClick={() => toggleDay(day.value)}
+                            className={cn(
+                              "h-9 px-3.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap",
+                              isEditing ? "cursor-pointer" : "cursor-default",
+                              isSelected
+                                ? "bg-slate-900 border-slate-900 text-white"
+                                : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:text-slate-900 disabled:bg-slate-50 disabled:text-slate-400"
+                            )}
+                          >
+                            {day.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Operational row: Data início, Sala, Mensalidade, Unidade */}
+                  <div className={cn("grid grid-cols-1 gap-4", hasMultipleUnits ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3")}>
+                    {/* Data de Início */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-xs font-medium text-slate-700">Data de início</label>
+                        {isEditing && (() => {
+                          const schedDate = getClassStartDateFromSchedule(formData, acadSettings ? [acadSettings] : []);
+                          if (!schedDate) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormData(prev => ({ ...prev, start_date: formatDateForDisplay(schedDate) }));
+                                setNotification({ type: 'success', message: `Data do calendário aplicada: ${formatDateForDisplay(schedDate)}` });
+                              }}
+                              className="text-[11px] font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                            >
+                              Usar calendário
+                            </button>
+                          );
+                        })()}
+                      </div>
+                      <div className="relative flex items-center">
+                        <input
+                          type="text"
+                          disabled={!isEditing}
+                          placeholder="DD/MM/AAAA"
+                          maxLength={10}
+                          value={formData.start_date || ''}
+                          onChange={(e) => setFormData({ ...formData, start_date: maskDate(e.target.value) })}
+                          onKeyDown={handleKeyDown}
+                          className={cn(
+                            "w-full h-10 pl-3 pr-9 bg-white border rounded-lg text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 disabled:bg-slate-50 disabled:text-slate-600 transition-colors",
+                            formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date)
+                              ? "border-rose-500 focus:ring-rose-500/20"
+                              : "border-slate-300 focus:ring-blue-600/20 focus:border-blue-600"
+                          )}
+                        />
+                        <input
+                          type="date"
+                          min={DATE_INPUT_MIN}
+                          max={DATE_INPUT_MAX}
+                          disabled={!isEditing}
+                          tabIndex={-1}
+                          value={formData.start_date ? (parseDateToDB(formData.start_date) || '') : ''}
+                          onChange={(e) => {
+                            const cleaned = sanitizeDateInput(e.target.value);
+                            if (cleaned && isValidDateString(cleaned)) {
+                              const [y, m, d] = cleaned.split('-');
+                              setFormData({ ...formData, start_date: `${d}/${m}/${y}` });
+                            }
+                          }}
+                          className="absolute right-1 opacity-0 w-7 h-7 cursor-pointer z-10"
+                          title="Selecionar no calendário"
+                        />
+                        <Calendar size={14} className="absolute right-3 text-slate-400 pointer-events-none" />
+                      </div>
+                      {formData.start_date && formData.start_date.trim() !== '' && !isValidDateString(formData.start_date) && (
+                        <p className="text-[11px] text-rose-600">Informe DD/MM/AAAA válido.</p>
+                      )}
+                    </div>
+
+                    {/* Sala / Local */}
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-slate-700">Sala ou local</label>
+                      <input
+                        type="text"
+                        list="class-rooms-list"
+                        disabled={!isEditing}
+                        placeholder="Ex: Sala 01"
+                        value={formData.room || ''}
+                        onChange={(e) => setFormData({ ...formData, room: e.target.value })}
+                        onKeyDown={handleKeyDown}
+                        className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
+                      />
+                      <datalist id="class-rooms-list">
+                        <option value="Auditório Principal" />
+                        <option value="Sala 01" />
+                        <option value="Sala 02" />
+                        <option value="Sala 03" />
+                        <option value="Sala 04" />
+                        <option value="Salão Paroquial" />
+                        <option value="Laboratório" />
+                        <option value="Online / Google Meet" />
+                      </datalist>
+                    </div>
+
+                    {/* Mensalidade */}
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-medium text-slate-700">Mensalidade (R$)</label>
+                      <div className="relative flex items-center">
+                        <span className="absolute left-3 text-xs text-slate-400 pointer-events-none">R$</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="5"
+                          disabled={!isEditing}
+                          placeholder="Herdada"
+                          title="Deixe em branco para herdar o valor padrão do curso ou ano"
+                          value={formData.monthly_fee !== undefined && formData.monthly_fee !== null ? formData.monthly_fee : ''}
+                          onChange={(e) => setFormData({ ...formData, monthly_fee: e.target.value === '' ? undefined : Number(e.target.value) })}
+                          onKeyDown={handleKeyDown}
+                          className="w-full h-10 pl-9 pr-3 bg-white border border-slate-300 rounded-lg text-sm tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Polo / Unidade */}
+                    {hasMultipleUnits && (
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-slate-700">Unidade / Polo</label>
+                        <select
+                          disabled={!isEditing || (!canSwitchUnit && isRestricted)}
+                          value={formData.unit_id || 'matriz'}
+                          onChange={(e) => setFormData({ ...formData, unit_id: e.target.value })}
+                          className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
+                        >
+                          {canSwitchUnit && <option value="all">Todas as unidades</option>}
+                          {activeUnits.map(u => (
+                            <option key={u.id} value={u.id}>
+                              {u.name}{u.is_main || u.id === 'matriz' ? ' (Matriz)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compact Toggle for Turma Especial */}
+                  <label className={cn(
+                    "flex items-center justify-between gap-4 py-2.5 px-3.5 rounded-lg border transition-colors",
+                    formData.is_special ? "bg-amber-50/50 border-amber-200" : "bg-slate-50/60 border-slate-200/80",
+                    isEditing ? "cursor-pointer" : "cursor-default"
+                  )}>
+                    <div className="min-w-0">
+                      <span className="text-xs font-medium text-slate-800 block">
+                        Turma especial de curta duração
+                      </span>
+                      <span className="text-[11px] text-slate-500 block">
+                        Permite emissão de diploma após 1 ano letivo (dispensa exigência regular de 4 anos).
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={!isEditing}
+                      checked={!!formData.is_special}
+                      onChange={(e) => setFormData({ ...formData, is_special: e.target.checked })}
+                      className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-500 shrink-0 cursor-pointer disabled:cursor-default"
+                    />
+                  </label>
+                </section>
+
+                {/* 3. Grade Curricular e Professores (Interligado a Disciplinas e Professores) */}
+                <section className="space-y-5">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <div className="flex items-baseline gap-2.5">
+                      <h4 className="text-sm font-semibold text-slate-900">Grade curricular</h4>
+                      <span className="text-xs text-slate-500 tabular-nums">
+                        {[sem1H1SubjectId, sem1H2SubjectId, sem2H1SubjectId, sem2H2SubjectId].filter(Boolean).length} de 4 definidas
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-4 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => navigate('/teachers')}
+                        className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+                      >
+                        <span>Professores</span>
+                        <ArrowUpRight size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate('/subjects')}
+                        className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+                      >
+                        <span>Disciplinas</span>
+                        <ArrowUpRight size={12} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    {([
+                      {
+                        semNum: 1 as const,
+                        title: '1º Semestre',
+                        slots: [
+                          { slotNum: 1 as const, label: '1º horário', value: sem1H1SubjectId, excluded: [sem1H2SubjectId, sem2H1SubjectId, sem2H2SubjectId] },
+                          { slotNum: 2 as const, label: '2º horário', value: sem1H2SubjectId, excluded: [sem1H1SubjectId, sem2H1SubjectId, sem2H2SubjectId] }
+                        ]
+                      },
+                      {
+                        semNum: 2 as const,
+                        title: '2º Semestre',
+                        slots: [
+                          { slotNum: 1 as const, label: '1º horário', value: sem2H1SubjectId, excluded: [sem1H1SubjectId, sem1H2SubjectId, sem2H2SubjectId] },
+                          { slotNum: 2 as const, label: '2º horário', value: sem2H2SubjectId, excluded: [sem1H1SubjectId, sem1H2SubjectId, sem2H1SubjectId] }
+                        ]
+                      }
+                    ]).map((sem) => (
+                      <div key={sem.semNum} className="space-y-4">
+                        <div className="flex items-center justify-between">
+                          <h5 className="text-xs font-semibold text-slate-800">{sem.title}</h5>
+                          <span className="text-[11px] text-slate-500 tabular-nums">
+                            {sem.slots.filter(s => Boolean(s.value)).length}/2 definidas
+                          </span>
+                        </div>
+                        <div className="divide-y divide-slate-100 border-t border-slate-100">
+                          {sem.slots.map((slot) => {
+                            const selectedSub = subjects.find(s => s.id === slot.value);
+                            const teacherName = selectedSub?.teacher_id ? teacherNameById.get(String(selectedSub.teacher_id)) : undefined;
+                            return (
+                              <div key={`${sem.semNum}-${slot.slotNum}`} className="py-3 space-y-1.5">
+                                <label className="block text-[11px] font-medium text-slate-500">
+                                  {slot.label}
+                                </label>
+                                <select
+                                  disabled={!isEditing}
+                                  value={slot.value}
+                                  onChange={(e) => handleSetSemesterSubject(sem.semNum, slot.slotNum, e.target.value)}
+                                  className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
+                                >
+                                  <option value="">Sem disciplina vinculada</option>
+                                  {getSemOptions(sem.semNum, slot.value).map((subject, idx) => (
+                                    <option
+                                      key={`s${sem.semNum}h${slot.slotNum}-${subject.id}-${idx}`}
+                                      value={subject.id}
+                                      disabled={slot.excluded.includes(subject.id)}
+                                    >
+                                      {subject.code ? `[${subject.code}] ` : ''}{subject.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                {selectedSub && (teacherName || selectedSub.workload) && (
+                                  <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 pl-0.5">
+                                    {teacherName && (
+                                      <span>Prof. {teacherName}</span>
+                                    )}
+                                    {teacherName && selectedSub.workload && <span aria-hidden="true">·</span>}
+                                    {selectedSub.workload && (
+                                      <span className="tabular-nums">{selectedSub.workload}h</span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* 4. Observações */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                    <h4 className="text-sm font-semibold text-slate-900">Observações</h4>
+                    {!selectedClass && isEditing && (
+                      <span className="text-[11px] text-slate-500">
+                        Salve a turma para matricular alunos e acessar diários.
+                      </span>
+                    )}
+                  </div>
+                  <textarea
                     disabled={!isEditing}
-                    placeholder="Informações adicionais sobre a turma..."
-                    title="Anotações e observações complementares sobre a turma"
+                    placeholder="Anotações internas sobre esta turma (opcional)..."
                     value={(formData.observations || '')
                       .replace(/\[METADATA:\{[\s\S]*?\}\]/g, '')
+                      .replace(/\[UNIT_ID:[^\]]+\]/g, '')
                       .replace(/\s*\}\]\s*$/g, '')
                       .trim()}
-                    onChange={(e) => setFormData({...formData, observations: e.target.value})}
+                    onChange={(e) => setFormData({ ...formData, observations: e.target.value })}
                     onKeyDown={handleKeyDown}
-                    rows={6}
-                    className="w-full px-8 py-6 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-8 focus:ring-slate-500/5 focus:border-slate-400 disabled:bg-slate-100/50 outline-none transition-all resize-none shadow-sm placeholder:text-slate-300"
-                    tabIndex={6}
+                    rows={3}
+                    className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors resize-y placeholder:text-slate-400"
                   />
                 </section>
               </div>
