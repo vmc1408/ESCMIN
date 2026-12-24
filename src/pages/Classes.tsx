@@ -134,6 +134,67 @@ const DAYS = [
   { label: 'Domingo', value: 'Domingo', dotColor: 'bg-cyan-500' },
 ];
 
+const normalizeCourseDayToClassDay = (rawDay: string): string | null => {
+  const cleaned = String(rawDay || '')
+    .trim()
+    .replace(/-feira$/i, '')
+    .trim()
+    .toLowerCase();
+  if (!cleaned) return null;
+  const matched = DAYS.find(d => d.value.toLowerCase() === cleaned);
+  if (matched) return matched.value;
+  // Fallback accent-insensitive match
+  const deaccent = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cleanedPlain = deaccent(cleaned);
+  return DAYS.find(d => deaccent(d.value.toLowerCase()) === cleanedPlain)?.value || null;
+};
+
+const getNormalizedCourseDays = (course?: Course | null): string[] => {
+  if (!course?.meeting_days || !Array.isArray(course.meeting_days)) return [];
+  const normalizedSet = new Set<string>();
+  course.meeting_days.forEach(d => {
+    const mapped = normalizeCourseDayToClassDay(d);
+    if (mapped) normalizedSet.add(mapped);
+  });
+  return DAYS.map(d => d.value).filter(day => normalizedSet.has(day));
+};
+
+const getCourseDurationYearsCount = (course?: Course | null): number | null => {
+  if (!course) return null;
+  if (typeof course.duration_years === 'number' && course.duration_years > 0) {
+    return course.duration_years;
+  }
+  const raw = String(course.duration_total || '').trim();
+  if (!raw || raw === '—') return null;
+  const numOnly = raw.match(/^([1-9]\d*)$/);
+  if (numOnly) return parseInt(numOnly[1], 10);
+  const yearMatch = raw.match(/(\d+)\s*ano/i);
+  if (yearMatch) return parseInt(yearMatch[1], 10);
+  return null;
+};
+
+const formatCourseDuration = (course?: Course | null): string => {
+  if (!course) return '';
+  const raw = String(course.duration_total || '').trim();
+  if (raw && raw !== '—') {
+    if (/^[1-9]\d*$/.test(raw)) {
+      const n = parseInt(raw, 10);
+      return `${n} ${n === 1 ? 'Ano' : 'Anos'}`;
+    }
+    return raw;
+  }
+  if (typeof course.duration_years === 'number' && course.duration_years > 0) {
+    return `${course.duration_years} ${course.duration_years === 1 ? 'Ano' : 'Anos'}`;
+  }
+  return '';
+};
+
+const findCourseByName = (courses: Course[], name?: string): Course | undefined => {
+  const target = (name || '').trim().toLowerCase();
+  if (!target) return undefined;
+  return courses.find(c => (c.name || '').trim().toLowerCase() === target);
+};
+
 const formatToISODate = (dateStr: string | undefined): string => {
   if (!dateStr) return '';
   if (dateStr.includes('T')) return dateStr.split('T')[0];
@@ -240,8 +301,6 @@ const ClassItem = React.memo(({
           "flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] font-bold uppercase tracking-[0.15em] mt-1 pr-2",
           isSelected ? "text-slate-300" : "text-slate-400"
         )}>
-          <span>{cls.period}</span>
-          <span className={cn("w-1 h-1 rounded-full", isSelected ? "bg-slate-300" : "bg-slate-300")} />
           <span>{cls.year || '---'}</span>
           <span className={cn("w-1 h-1 rounded-full", isSelected ? "bg-slate-300" : "bg-slate-300")} />
           <span>{cls.semester || '---'}</span>
@@ -302,7 +361,7 @@ export function Classes() {
     } catch (e) {}
   }, []);
 
-  const [sortBy, setSortBy] = useState<'name_year' | 'name' | 'code' | 'year' | 'period'>('name_year');
+  const [sortBy, setSortBy] = useState<'name_year' | 'name' | 'code' | 'year'>('name_year');
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [hoverShowList, setHoverShowList] = useState(false);
@@ -348,7 +407,6 @@ export function Classes() {
   const [formData, setFormData] = useState<Partial<Class>>({
     status: 'Ativo',
     days_of_week: [],
-    period: 'Tarde',
     year: '1º Ano',
     semester: '1º Semestre',
     start_date: '',
@@ -358,7 +416,6 @@ export function Classes() {
   const [acadSettings, setAcadSettings] = useState<any>(null);
   const [selectedYearFilter, setSelectedYearFilter] = useState<string>('Todos');
   const [selectedSemesterFilter, setSelectedSemesterFilter] = useState<string>('Todos');
-  const [selectedPeriodFilter, setSelectedPeriodFilter] = useState<string>('Todos');
   const [selectedAcademicYearFilter, setSelectedAcademicYearFilterState] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('classes_academic_year_filter');
@@ -632,6 +689,28 @@ export function Classes() {
     return list;
   }, [coursesList]);
 
+  const selectedCourseObj = React.useMemo(() => {
+    return findCourseByName(coursesList, formData.course);
+  }, [coursesList, formData.course]);
+
+  const selectedCourseNormalizedDays = React.useMemo(() => {
+    return getNormalizedCourseDays(selectedCourseObj);
+  }, [selectedCourseObj]);
+
+  const selectedCourseDurationLabel = React.useMemo(() => {
+    return formatCourseDuration(selectedCourseObj);
+  }, [selectedCourseObj]);
+
+  const selectedCourseDurationYears = React.useMemo(() => {
+    return getCourseDurationYearsCount(selectedCourseObj);
+  }, [selectedCourseObj]);
+
+  const selectedClassCourseObj = React.useMemo(() => {
+    if (!selectedClass) return undefined;
+    const courseName = selectedClass.course || detectCourseFromClass(selectedClass);
+    return findCourseByName(coursesList, courseName);
+  }, [coursesList, selectedClass]);
+
   const isNameLocked = React.useMemo(() => {
     if (isCustomNameUnlocked) return false;
     const c = (formData.course || '').trim().toLowerCase();
@@ -779,6 +858,16 @@ export function Classes() {
         }
       }
 
+      const isCourseChanged = (newCourse || '').trim().toLowerCase() !== (prev.course || '').trim().toLowerCase();
+      const matchedCourse = findCourseByName(coursesList, newCourse);
+      const courseDefaultDays = getNormalizedCourseDays(matchedCourse);
+      let nextDays = prev.days_of_week || [];
+      if (isCourseChanged) {
+        nextDays = courseDefaultDays;
+      } else if (nextDays.length === 0 && courseDefaultDays.length > 0) {
+        nextDays = courseDefaultDays;
+      }
+
       // Keep user's entered name without auto-prefilling; user can use 'Sugerir Nome' button if desired
       const finalName = prev.name || '';
 
@@ -789,6 +878,7 @@ export function Classes() {
         year: newAcademicYear,
         name: finalName,
         code: prev.code || autoCode,
+        days_of_week: nextDays,
         subject_id_sem1_h1: s1h1,
         subject_id_sem1_h2: s1h2,
         subject_id_sem2_h1: s2h1,
@@ -798,7 +888,7 @@ export function Classes() {
         subject_ids: cleanSubjectIds
       };
     });
-  }, [subjects, generateAutoClassName, getSubjectsForCourseAndYear]);
+  }, [subjects, coursesList, generateAutoClassName, getSubjectsForCourseAndYear]);
 
   const handleSelectYear = React.useCallback((newYear: string) => {
     const currentCourse = formData.course || '';
@@ -1657,18 +1747,21 @@ export function Classes() {
         margin
       );
 
-      const tableData = filteredClasses.map(c => [
-        c.code,
-        c.name.toUpperCase(),
-        c.year || '---',
-        c.period,
-        (c.days_of_week || []).join(', '),
-        c.status || 'Ativo'
-      ]);
+      const tableData = filteredClasses.map(c => {
+        const courseMatch = findCourseByName(coursesList, c.course || detectCourseFromClass(c));
+        return [
+          c.code,
+          c.name.toUpperCase(),
+          c.year || '---',
+          formatCourseDuration(courseMatch) || '---',
+          (c.days_of_week || []).join(', '),
+          c.status || 'Ativo'
+        ];
+      });
 
       autoTable(doc, {
         startY,
-        head: [['CÓD.', 'NOME DA TURMA', 'ANO', 'PERÍODO', 'DIAS', 'STATUS']],
+        head: [['CÓD.', 'NOME DA TURMA', 'ANO', 'DURAÇÃO', 'DIAS', 'STATUS']],
         body: tableData,
         headStyles: { fillColor: [15, 23, 42], textColor: 255, fontSize: 8, fontStyle: 'bold' },
         styles: { fontSize: 7, cellPadding: 2.5, font: 'helvetica' },
@@ -1750,7 +1843,6 @@ export function Classes() {
       code: nextCode,
       status: 'Ativo',
       days_of_week: [],
-      period: '',
       year: '',
       start_date: '',
       semester: '1º Semestre',
@@ -2102,8 +2194,7 @@ export function Classes() {
       setClassSecurityModal(null);
       setFormData({
         status: 'Ativo',
-        days_of_week: [],
-        period: 'Tarde'
+        days_of_week: []
       });
       setIsEditing(false);
       setNotification({
@@ -2375,7 +2466,6 @@ export function Classes() {
         year: importTargetYear,
         start_year: targetAcademicYr,
         academic_year: targetAcademicYr,
-        period: sourceClass.period || 'Tarde',
         days_of_week: sourceClass.days_of_week || [],
         room: sourceClass.room || '',
         status: 'Ativo',
@@ -2520,8 +2610,6 @@ export function Classes() {
       
       const matchesYear = selectedYearFilter === 'Todos' || (c.year || '') === selectedYearFilter;
 
-      const matchesPeriod = selectedPeriodFilter === 'Todos' || (c.period || '') === selectedPeriodFilter;
-
       const matchesSemester = (() => {
         if (selectedSemesterFilter === 'Todos') return true;
 
@@ -2560,7 +2648,7 @@ export function Classes() {
         return true;
       })();
 
-      return matchesSearch && matchesStatus && matchesYear && matchesSemester && matchesPeriod && matchesAcademicYear && matchesUnit;
+      return matchesSearch && matchesStatus && matchesYear && matchesSemester && matchesAcademicYear && matchesUnit;
     });
 
     return [...result].sort((a, b) => {
@@ -2572,24 +2660,22 @@ export function Classes() {
       }
       if (sortBy === 'code') return a.code.localeCompare(b.code);
       if (sortBy === 'year') return (a.year || '').localeCompare(b.year || '');
-      if (sortBy === 'period') return a.period.localeCompare(b.period);
       return a.name.localeCompare(b.name);
     });
-  }, [classes, subjects, searchTerm, statusFilter, selectedYearFilter, selectedSemesterFilter, selectedPeriodFilter, selectedAcademicYearFilter, selectedUnitFilter, globalUnitId, sortBy, isClassActiveInAcademicYear]);
+  }, [classes, subjects, searchTerm, statusFilter, selectedYearFilter, selectedSemesterFilter, selectedAcademicYearFilter, selectedUnitFilter, globalUnitId, sortBy, isClassActiveInAcademicYear]);
 
   const classesInActiveUnitCount = React.useMemo(() => {
     if (!globalUnitId || globalUnitId === 'all') return classes.length;
     return classes.filter(c => isItemInUnit(getItemUnitId(c), globalUnitId, activeUnits)).length;
   }, [classes, globalUnitId, activeUnits]);
 
-  const hasActiveFilters = searchTerm !== '' || selectedYearFilter !== 'Todos' || selectedSemesterFilter !== 'Todos' || statusFilter !== 'Todos' || selectedPeriodFilter !== 'Todos' || selectedAcademicYearFilter !== 'ATUAL' || selectedUnitFilter !== 'Todos';
+  const hasActiveFilters = searchTerm !== '' || selectedYearFilter !== 'Todos' || selectedSemesterFilter !== 'Todos' || statusFilter !== 'Todos' || selectedAcademicYearFilter !== 'ATUAL' || selectedUnitFilter !== 'Todos';
 
   const handleClearFilters = (includeAllAcademicYears = false) => {
     setSearchTerm('');
     setSelectedYearFilter('Todos');
     setSelectedSemesterFilter('Todos');
     setStatusFilter('Todos');
-    setSelectedPeriodFilter('Todos');
     setSelectedAcademicYearFilter(includeAllAcademicYears ? 'Todos' : 'ATUAL');
     setSelectedUnitFilter('Todos');
   };
@@ -2870,38 +2956,19 @@ export function Classes() {
                 </div>
               </div>
 
-              {/* Row 2: Semestre & Turno/Período */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Semestre:</label>
-                  <select
-                    value={selectedSemesterFilter}
-                    onChange={(e) => setSelectedSemesterFilter(e.target.value)}
-                    title="Filtrar turmas por semestre letivo"
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer"
-                  >
-                    <option value="Todos">Todos os Semestres</option>
-                    <option value="1º Semestre">1º Semestre</option>
-                    <option value="2º Semestre">2º Semestre</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Turno / Período:</label>
-                  <select
-                    value={selectedPeriodFilter}
-                    onChange={(e) => setSelectedPeriodFilter(e.target.value)}
-                    title="Filtrar turmas por turno de funcionamento"
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none cursor-pointer"
-                  >
-                    <option value="Todos">Todos os Turnos</option>
-                    <option value="Noite">Noite</option>
-                    <option value="Manhã">Manhã</option>
-                    <option value="Tarde">Tarde</option>
-                    <option value="Sábado">Sábado</option>
-                    <option value="Integral">Integral</option>
-                  </select>
-                </div>
+              {/* Row 2: Semestre */}
+              <div className="space-y-1">
+                <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Semestre:</label>
+                <select
+                  value={selectedSemesterFilter}
+                  onChange={(e) => setSelectedSemesterFilter(e.target.value)}
+                  title="Filtrar turmas por semestre letivo"
+                  className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer"
+                >
+                  <option value="Todos">Todos os Semestres</option>
+                  <option value="1º Semestre">1º Semestre</option>
+                  <option value="2º Semestre">2º Semestre</option>
+                </select>
               </div>
 
               {/* Row 3: Status & Ordenação */}
@@ -2943,7 +3010,6 @@ export function Classes() {
                     <option value="name">Nome (A-Z)</option>
                     <option value="code">Código</option>
                     <option value="year">Ano / Módulo</option>
-                    <option value="period">Turno / Período</option>
                   </select>
                 </div>
               </div>
@@ -3010,14 +3076,6 @@ export function Classes() {
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-blue-800 text-white text-[9px] font-extrabold uppercase">
                       {selectedSemesterFilter}
                       <button type="button" onClick={() => setSelectedSemesterFilter('Todos')} title="Remover filtro de semestre" className="hover:text-amber-300 cursor-pointer">
-                        <X size={10} />
-                      </button>
-                    </span>
-                  )}
-                  {selectedPeriodFilter !== 'Todos' && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-purple-100 text-purple-900 border border-purple-200 text-[9px] font-extrabold uppercase">
-                      Turno: {selectedPeriodFilter}
-                      <button type="button" onClick={() => setSelectedPeriodFilter('Todos')} title="Remover filtro de turno" className="hover:text-rose-600 cursor-pointer">
                         <X size={10} />
                       </button>
                     </span>
@@ -3321,7 +3379,7 @@ export function Classes() {
                   
                   <div className="grid grid-cols-12 gap-4 md:gap-8">
                     <div className="col-span-12 space-y-6">
-                      {/* Step 1, Step 2 & Turno: Course, Start Year & Shift Selection */}
+                      {/* Step 1, Step 2 & Duração do Curso: Course, Start Year & Course Duration */}
                       <div className="bg-blue-50/30 p-5 border border-blue-100/80 space-y-4">
                         <div className="flex flex-wrap items-end gap-3 md:gap-5">
                           {/* Code / ID */}
@@ -3423,7 +3481,7 @@ export function Classes() {
                                     setNotification({ type: 'error', message: 'Ano inválido! O ano deve estar entre 1999 e 2100.' });
                                     return;
                                   }
-                                  document.getElementById('period-select')?.focus();
+                                  document.getElementById('class-status-select')?.focus();
                                 }
                               }}
                               className={cn(
@@ -3440,32 +3498,30 @@ export function Classes() {
                             )}
                           </div>
 
-                          {/* Turno de Aula */}
-                          <div className="w-full sm:w-[150px] space-y-1.5 shrink-0">
+                          {/* Duração do Curso (definida automaticamente pelo curso escolhido) */}
+                          <div className="w-full sm:w-[175px] space-y-1.5 shrink-0">
                             <div className="flex items-center justify-between ml-0.5">
                               <label className="text-[11px] font-extrabold text-blue-950 uppercase tracking-widest flex items-center gap-1.5">
                                 <Clock size={13} className="text-blue-900 shrink-0" />
-                                Turno
+                                Duração
                               </label>
-                              <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
-                                PERÍODO
+                              <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
+                                DO CURSO
                               </span>
                             </div>
-                            <select
-                              id="period-select"
-                              disabled={!isEditing}
-                              value={formData.period || ''}
-                              onChange={(e) => setFormData({ ...formData, period: e.target.value as any })}
-                              title="Selecionar o turno/período das aulas"
-                              className="w-full px-3.5 py-2.5 bg-white border border-slate-300 text-xs font-extrabold text-blue-950 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-600 outline-none transition-all uppercase"
+                            <div
+                              title={selectedCourseObj ? 'Duração definida automaticamente no cadastro do curso' : 'Selecione um curso para visualizar a duração'}
+                              className="w-full px-3.5 py-2.5 bg-slate-100/90 border border-slate-300 text-xs font-extrabold text-slate-800 uppercase h-[42px] flex items-center justify-between gap-2"
                             >
-                              <option value="">-- TURNO --</option>
-                              <option value="Noite">NOITE</option>
-                              <option value="Manhã">MANHÃ</option>
-                              <option value="Tarde">TARDE</option>
-                              <option value="Sábado">SÁBADO</option>
-                              <option value="Integral">INTEGRAL</option>
-                            </select>
+                              <span className="truncate">
+                                {selectedCourseDurationLabel || (selectedCourseObj ? 'Não definida' : '---')}
+                              </span>
+                              {selectedCourseObj?.meetings_per_week ? (
+                                <span className="text-[9px] font-bold text-blue-800 whitespace-nowrap">
+                                  {selectedCourseObj.meetings_per_week}x/sem
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
 
                           {/* Status da Turma */}
@@ -3477,6 +3533,7 @@ export function Classes() {
                               </label>
                             </div>
                             <select
+                              id="class-status-select"
                               disabled={!isEditing}
                               value={formData.status || 'Ativo'}
                               onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
@@ -3533,11 +3590,31 @@ export function Classes() {
                               <Calendar size={13} className="text-blue-900 shrink-0" />
                               Dias de Aula na Semana
                             </label>
-                            <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
-                              {formData.days_of_week && formData.days_of_week.length > 0 
-                                ? `${formData.days_of_week.length} DIA(S): ${formData.days_of_week.join(', ')}`
-                                : 'NENHUM DIA SELECIONADO'}
-                            </span>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {selectedCourseNormalizedDays.length > 0 && (() => {
+                                const currentDays = formData.days_of_week || [];
+                                const matchesCourse = currentDays.length === selectedCourseNormalizedDays.length &&
+                                  selectedCourseNormalizedDays.every(d => currentDays.includes(d));
+                                return matchesCourse ? (
+                                  <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wider">
+                                    Definido pelo curso
+                                  </span>
+                                ) : isEditing ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setFormData({ ...formData, days_of_week: selectedCourseNormalizedDays })}
+                                    className="text-[9px] font-bold text-blue-700 hover:text-blue-950 underline uppercase tracking-wider cursor-pointer"
+                                  >
+                                    Restaurar do curso ({selectedCourseNormalizedDays.join(', ')})
+                                  </button>
+                                ) : null;
+                              })()}
+                              <span className="text-[9px] font-bold text-blue-700 uppercase tracking-wider">
+                                {formData.days_of_week && formData.days_of_week.length > 0 
+                                  ? `${formData.days_of_week.length} DIA(S): ${formData.days_of_week.join(', ')}`
+                                  : 'NENHUM DIA SELECIONADO'}
+                              </span>
+                            </div>
                           </div>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {DAYS.map((day) => {
@@ -3575,25 +3652,44 @@ export function Classes() {
                               <span className="w-5 h-5 bg-blue-900 text-white flex items-center justify-center text-[10px] font-black shrink-0 shadow-xs">3</span>
                               Ano Acadêmico <span className="text-rose-600 font-black">*</span>
                             </label>
-                            <span className="text-[9px] font-extrabold text-blue-800 bg-blue-100/80 px-2 py-0.5 border border-blue-200 uppercase tracking-wider">
-                              {formData.year ? `SELECIONADO: ${formData.year}` : 'CLIQUE EM UMA OPÇÃO ABAIXO'}
-                            </span>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {selectedCourseDurationLabel && (
+                                <span className="text-[9px] font-bold text-slate-600 uppercase tracking-wider">
+                                  Duração do curso: {selectedCourseDurationLabel}
+                                </span>
+                              )}
+                              <span className="text-[9px] font-extrabold text-blue-800 bg-blue-100/80 px-2 py-0.5 border border-blue-200 uppercase tracking-wider">
+                                {formData.year ? `SELECIONADO: ${formData.year}` : 'CLIQUE EM UMA OPÇÃO ABAIXO'}
+                              </span>
+                            </div>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-slate-100/80 p-2 border border-slate-300/80">
                             {['1º Ano', '2º Ano', '3º Ano', '4º Ano', 'Curso Extra'].map((year) => {
                               const isSelected = formData.year === year;
+                              const yearNumMatch = year.match(/^(\d)º Ano$/);
+                              const isOutsideCourseDuration = Boolean(
+                                yearNumMatch &&
+                                selectedCourseDurationYears &&
+                                parseInt(yearNumMatch[1], 10) > selectedCourseDurationYears
+                              );
                               return (
                                 <button
                                   key={year}
                                   type="button"
                                   disabled={!isEditing}
                                   onClick={() => handleSelectCourseStartYearAndAcademicYear(formData.course || '', formData.start_year || '', year)}
-                                  title={`Selecionar ano/módulo acadêmico: ${year}`}
+                                  title={
+                                    isOutsideCourseDuration
+                                      ? `${year} está acima da duração configurada para este curso (${selectedCourseDurationLabel})`
+                                      : `Selecionar ano/módulo acadêmico: ${year}`
+                                  }
                                   className={cn(
                                     "group relative flex items-center justify-center gap-2 py-3 px-3.5 text-xs font-black uppercase tracking-wider transition-all duration-150 border-2 cursor-pointer outline-none select-none active:scale-[0.98]",
                                     isSelected 
                                       ? "bg-gradient-to-r from-blue-900 via-blue-950 to-indigo-950 text-white border-blue-900 shadow-md ring-2 ring-blue-500/30 z-10" 
-                                      : "bg-white text-slate-700 border-slate-300 hover:border-blue-500 hover:bg-blue-50/70 hover:text-blue-900 shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
+                                      : isOutsideCourseDuration
+                                        ? "bg-slate-50 text-slate-400 border-slate-200 hover:border-blue-400 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed"
+                                        : "bg-white text-slate-700 border-slate-300 hover:border-blue-500 hover:bg-blue-50/70 hover:text-blue-900 shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
                                   )}
                                 >
                                   {isSelected ? (
@@ -4375,10 +4471,6 @@ export function Classes() {
                     <span className="font-bold text-blue-900">Ano {getClassStartYear(classSecurityModal.classItem)} ({classSecurityModal.classItem.year || '1º Ano'})</span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-slate-500 font-semibold">Turno / Período:</span>
-                    <span className="font-bold text-slate-700">{classSecurityModal.classItem.period}</span>
-                  </div>
-                  <div className="flex justify-between items-center">
                     <span className="text-slate-500 font-semibold">Alunos Ativos:</span>
                     <span className="font-bold text-emerald-600">0 Alunos (Seguro)</span>
                   </div>
@@ -4464,7 +4556,7 @@ export function Classes() {
                     <option value="">-- SELECIONE A TURMA DE ORIGEM --</option>
                     {classes.map((c, cIdx) => (
                       <option key={`imp-c-${c.id || c.code || cIdx}-${cIdx}`} value={c.id}>
-                        [{c.code}] {c.name} (Ano {getClassStartYear(c)} - {c.year || 'Sem Ano'}) - {c.period}
+                        [{c.code}] {c.name} (Ano {getClassStartYear(c)} - {c.year || 'Sem Ano'})
                       </option>
                     ))}
                   </select>
@@ -5140,7 +5232,7 @@ export function Classes() {
                   <option value="">-- Escolha uma turma ativa para receber os alunos --</option>
                   {classes.filter(c => c.status === 'Ativo' || !c.status).map(c => (
                     <option key={`dest-cls-${c.id}`} value={c.id}>
-                      {c.name} {c.code ? `(${c.code})` : ''} - {c.period || 'Sem período'} | {c.year || '1º Ano'}
+                      {c.name} {c.code ? `(${c.code})` : ''} | {c.year || '1º Ano'}
                     </option>
                   ))}
                 </select>
@@ -5750,8 +5842,8 @@ export function Classes() {
                     <p className="text-[9pt] font-black uppercase text-slate-950">{selectedClass.semester || 'Anual'}</p>
                   </div>
                   <div className="border border-slate-200 p-1 bg-slate-50/70">
-                    <p className="text-[6pt] font-extrabold uppercase text-slate-500">Turno</p>
-                    <p className="text-[9pt] font-black uppercase text-slate-950">{selectedClass.period || '---'}</p>
+                    <p className="text-[6pt] font-extrabold uppercase text-slate-500">Duração</p>
+                    <p className="text-[9pt] font-black uppercase text-slate-950">{formatCourseDuration(selectedClassCourseObj) || '---'}</p>
                   </div>
                 </div>
                 <div className="text-[7.5pt] font-semibold flex items-center justify-between border-t border-slate-200 pt-1 text-slate-800">
