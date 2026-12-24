@@ -41,7 +41,11 @@ async function startServer() {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath, {
       setHeaders: (res, filePath) => {
-        if (filePath.endsWith(".html")) {
+        if (
+          filePath.endsWith(".html") ||
+          filePath.endsWith("sw.js") ||
+          filePath.endsWith("manifest.webmanifest")
+        ) {
           res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         }
       }

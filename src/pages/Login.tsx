@@ -5,6 +5,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getItemUnitId, getUserRestrictedUnit } from '../lib/unitService';
 import { DEFAULT_LOGO } from '../lib/default-logo';
+import { APP_VERSION_LABEL } from '../lib/appVersion';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import sanctuaryBgImg from '../assets/images/login_bg_sanctuary_1794530752025.jpg';
 import seminaryBgImg from '../assets/images/login_bg_seminary_1794530753129.jpg';
 import courtyardBgImg from '../assets/images/login_bg_courtyard_1794530753072.jpg';
@@ -1359,12 +1361,13 @@ export function Login() {
         <div className="flex items-center justify-center gap-2">
           <CheckCircle className="text-amber-400 shrink-0" size={14} />
           <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
-            Sistema de Gestão Acadêmica v2.0
+            Sistema de Gestão Acadêmica {APP_VERSION_LABEL}
           </span>
         </div>
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-100/75">
           {institutionName}
         </p>
+        <PWAInstallButton />
       </footer>
     </div>
   );

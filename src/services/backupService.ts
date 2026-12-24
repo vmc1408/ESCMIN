@@ -13,9 +13,12 @@ import {
   unmarkUnitAsDeleted,
   pushUnitsToCloudRegistry,
   syncMatrizWithInstitution,
+  getItemUnitId,
+  isItemInUnit,
   LOCAL_STORAGE_UNITS_KEY,
   LOCAL_STORAGE_DELETED_UNITS_KEY
 } from '../lib/unitService';
+import { Unit } from '../types';
 import { financialConfigService } from './financialConfigService';
 import { normalizeRegistrationNumber, formatLocalYYYYMMDD } from '../lib/utils';
 
@@ -27,72 +30,136 @@ export type BackupCategory =
   | 'Financeiro'
   | 'Arquivo Morto';
 
+export type BackupUnitScope = 'global' | 'unit';
+
+export type CollectionUnitScope = 'global' | 'unit' | 'unit_strict' | 'unit_meta';
+
+export interface BackupTargetUnitInfo {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface BackupCollectionMeta {
   id: string;
   label: string;
   category: BackupCategory;
   /** Ordem topológica de restauração (pais antes de filhos) */
   restoreOrder: number;
+  /** Escopo de isolamento por unidade/polo */
+  unitScope: CollectionUnitScope;
   /** Campos com restrição UNIQUE no PostgreSQL além de id */
   uniqueFields?: string[];
   description?: string;
 }
 
+export const BACKUP_CATEGORIES: BackupCategory[] = [
+  'Acadêmico',
+  'Financeiro',
+  'Diocese',
+  'Administrativo',
+  'Segurança',
+  'Arquivo Morto'
+];
+
 /**
- * TODAS as 30 tabelas do schema mestre (supabase_schema.sql + blueprint.json)
+ * TODAS as tabelas do schema mestre (supabase_schema.sql + blueprint.json)
  * ordenadas topologicamente para restauração segura (pais -> filhos).
  * Para limpeza em modo Substituição, utiliza-se exatamente a ordem inversa.
  */
 export const BACKUP_COLLECTIONS: BackupCollectionMeta[] = [
   // 1. Base Institucional e Unidades
-  { id: 'institution_settings', label: 'Configurações da Instituição', category: 'Administrativo', restoreOrder: 10 },
-  { id: 'units', label: 'Unidades / Polos Educacionais', category: 'Administrativo', restoreOrder: 20 },
+  { id: 'institution_settings', label: 'Configurações da Instituição', category: 'Administrativo', restoreOrder: 10, unitScope: 'global' },
+  { id: 'units', label: 'Unidades / Polos Educacionais', category: 'Administrativo', restoreOrder: 20, unitScope: 'unit_meta' },
 
   // 2. Segurança e Acessos
-  { id: 'users', label: 'Usuários do Sistema', category: 'Segurança', restoreOrder: 30, uniqueFields: ['email'] },
-  { id: 'email_registry', label: 'Pré-Autorização de Emails', category: 'Segurança', restoreOrder: 40, uniqueFields: ['email'] },
+  { id: 'users', label: 'Usuários do Sistema', category: 'Segurança', restoreOrder: 30, unitScope: 'unit_strict', uniqueFields: ['email'] },
+  { id: 'email_registry', label: 'Pré-Autorização de Emails', category: 'Segurança', restoreOrder: 40, unitScope: 'unit_strict', uniqueFields: ['email'] },
 
-  // 3. Parâmetros Globais
-  { id: 'financial_settings', label: 'Configurações Financeiras e Taxas', category: 'Financeiro', restoreOrder: 50 },
-  { id: 'academic_parameters', label: 'Parâmetros Acadêmicos Globais', category: 'Acadêmico', restoreOrder: 60 },
-  { id: 'academic_settings', label: 'Configurações de Calendário', category: 'Acadêmico', restoreOrder: 70 },
-  { id: 'academic_calendar_versions', label: 'Versões de Calendário Anual', category: 'Acadêmico', restoreOrder: 80 },
+  // 3. Parâmetros Globais e por Polo
+  { id: 'financial_settings', label: 'Configurações Financeiras e Taxas', category: 'Financeiro', restoreOrder: 50, unitScope: 'global' },
+  { id: 'academic_parameters', label: 'Parâmetros Acadêmicos', category: 'Acadêmico', restoreOrder: 60, unitScope: 'unit' },
+  { id: 'academic_settings', label: 'Configurações de Calendário', category: 'Acadêmico', restoreOrder: 70, unitScope: 'unit' },
+  { id: 'academic_calendar_versions', label: 'Versões de Calendário Anual', category: 'Acadêmico', restoreOrder: 80, unitScope: 'unit' },
 
-  // 4. Estrutura Diocesana (Foranias -> Paróquias -> Clero)
-  { id: 'foraries', label: 'Foranias', category: 'Diocese', restoreOrder: 90 },
-  { id: 'parishes', label: 'Paróquias', category: 'Diocese', restoreOrder: 100 },
-  { id: 'clergy_leity', label: 'Clero e Leigos', category: 'Diocese', restoreOrder: 110 },
+  // 4. Estrutura Diocesana Compartilhada (Foranias -> Paróquias -> Clero)
+  { id: 'foraries', label: 'Foranias', category: 'Diocese', restoreOrder: 90, unitScope: 'global' },
+  { id: 'parishes', label: 'Paróquias', category: 'Diocese', restoreOrder: 100, unitScope: 'global' },
+  { id: 'clergy_leity', label: 'Clero e Leigos', category: 'Diocese', restoreOrder: 110, unitScope: 'global' },
 
   // 5. Núcleo Acadêmico (Cursos & Professores -> Turmas & Disciplinas -> Alunos -> Matrículas & Registros)
-  { id: 'courses', label: 'Cursos', category: 'Acadêmico', restoreOrder: 120 },
-  { id: 'teachers', label: 'Professores', category: 'Acadêmico', restoreOrder: 130 },
-  { id: 'classes', label: 'Turmas', category: 'Acadêmico', restoreOrder: 140 },
-  { id: 'subjects', label: 'Disciplinas', category: 'Acadêmico', restoreOrder: 150 },
-  { id: 'students', label: 'Alunos', category: 'Acadêmico', restoreOrder: 160, uniqueFields: ['registration_number'] },
-  { id: 'enrollments', label: 'Matrículas em Turmas', category: 'Acadêmico', restoreOrder: 170 },
-  { id: 'assessments', label: 'Avaliações Cadastradas', category: 'Acadêmico', restoreOrder: 180 },
-  { id: 'grades', label: 'Notas e Boletins', category: 'Acadêmico', restoreOrder: 190 },
-  { id: 'attendances', label: 'Frequência (Chamadas)', category: 'Acadêmico', restoreOrder: 200 },
-  { id: 'calendar_events', label: 'Eventos e Cronograma', category: 'Acadêmico', restoreOrder: 210 },
+  { id: 'courses', label: 'Cursos', category: 'Acadêmico', restoreOrder: 120, unitScope: 'unit' },
+  { id: 'teachers', label: 'Professores', category: 'Acadêmico', restoreOrder: 130, unitScope: 'unit' },
+  { id: 'classes', label: 'Turmas', category: 'Acadêmico', restoreOrder: 140, unitScope: 'unit' },
+  { id: 'subjects', label: 'Disciplinas', category: 'Acadêmico', restoreOrder: 150, unitScope: 'unit' },
+  { id: 'students', label: 'Alunos', category: 'Acadêmico', restoreOrder: 160, unitScope: 'unit', uniqueFields: ['registration_number'] },
+  { id: 'enrollments', label: 'Matrículas em Turmas', category: 'Acadêmico', restoreOrder: 170, unitScope: 'unit' },
+  { id: 'assessments', label: 'Avaliações Cadastradas', category: 'Acadêmico', restoreOrder: 180, unitScope: 'unit' },
+  { id: 'grades', label: 'Notas e Boletins', category: 'Acadêmico', restoreOrder: 190, unitScope: 'unit' },
+  { id: 'attendances', label: 'Frequência (Chamadas)', category: 'Acadêmico', restoreOrder: 200, unitScope: 'unit' },
+  { id: 'calendar_events', label: 'Eventos e Cronograma', category: 'Acadêmico', restoreOrder: 210, unitScope: 'unit' },
 
   // 6. Financeiro, Tesouraria e Secretaria
-  { id: 'chart_of_accounts', label: 'Plano de Contas Diocesano', category: 'Financeiro', restoreOrder: 212 },
-  { id: 'financial_accounts', label: 'Caixas e Contas Bancárias', category: 'Financeiro', restoreOrder: 214 },
-  { id: 'standard_entries', label: 'Padrões e Históricos Contábeis', category: 'Financeiro', restoreOrder: 216 },
-  { id: 'financial_transactions', label: 'Movimentações de Caixa e Banco', category: 'Financeiro', restoreOrder: 218 },
-  { id: 'accounts_payable', label: 'Contas a Pagar e Previsões', category: 'Financeiro', restoreOrder: 219 },
-  { id: 'contributions', label: 'Contribuições Financeiras', category: 'Financeiro', restoreOrder: 220 },
-  { id: 'pix_reconciliations', label: 'Reconciliações Pix', category: 'Financeiro', restoreOrder: 230, uniqueFields: ['transaction_id'] },
-  { id: 'receipts', label: 'Recibos Emitidos', category: 'Financeiro', restoreOrder: 240 },
-  { id: 'certificates', label: 'Certificados e Diplomas', category: 'Administrativo', restoreOrder: 250 },
-  { id: 'import_history', label: 'Histórico de Importações', category: 'Administrativo', restoreOrder: 260 },
+  { id: 'chart_of_accounts', label: 'Plano de Contas Diocesano', category: 'Financeiro', restoreOrder: 212, unitScope: 'global' },
+  { id: 'financial_accounts', label: 'Caixas e Contas Bancárias', category: 'Financeiro', restoreOrder: 214, unitScope: 'unit' },
+  { id: 'standard_entries', label: 'Padrões e Históricos Contábeis', category: 'Financeiro', restoreOrder: 216, unitScope: 'global' },
+  { id: 'financial_transactions', label: 'Movimentações de Caixa e Banco', category: 'Financeiro', restoreOrder: 218, unitScope: 'unit' },
+  { id: 'accounts_payable', label: 'Contas a Pagar e Previsões', category: 'Financeiro', restoreOrder: 219, unitScope: 'unit' },
+  { id: 'contributions', label: 'Contribuições Financeiras', category: 'Financeiro', restoreOrder: 220, unitScope: 'unit' },
+  { id: 'pix_reconciliations', label: 'Reconciliações Pix', category: 'Financeiro', restoreOrder: 230, unitScope: 'unit', uniqueFields: ['transaction_id'] },
+  { id: 'receipts', label: 'Recibos Emitidos', category: 'Financeiro', restoreOrder: 240, unitScope: 'unit' },
+  { id: 'certificates', label: 'Certificados e Diplomas', category: 'Administrativo', restoreOrder: 250, unitScope: 'unit' },
+  { id: 'import_history', label: 'Histórico de Importações', category: 'Administrativo', restoreOrder: 260, unitScope: 'global' },
 
   // 7. Arquivo Morto (Espelhos)
-  { id: 'archived_teachers', label: 'Professores Históricos (Arquivo)', category: 'Arquivo Morto', restoreOrder: 270 },
-  { id: 'archived_classes', label: 'Turmas Encerradas (Arquivo)', category: 'Arquivo Morto', restoreOrder: 280 },
-  { id: 'archived_subjects', label: 'Disciplinas Históricas (Arquivo)', category: 'Arquivo Morto', restoreOrder: 290 },
-  { id: 'archived_students', label: 'Alunos Desligados (Arquivo)', category: 'Arquivo Morto', restoreOrder: 300 },
+  { id: 'archived_teachers', label: 'Professores Históricos (Arquivo)', category: 'Arquivo Morto', restoreOrder: 270, unitScope: 'unit' },
+  { id: 'archived_classes', label: 'Turmas Encerradas (Arquivo)', category: 'Arquivo Morto', restoreOrder: 280, unitScope: 'unit' },
+  { id: 'archived_subjects', label: 'Disciplinas Históricas (Arquivo)', category: 'Arquivo Morto', restoreOrder: 290, unitScope: 'unit' },
+  { id: 'archived_students', label: 'Alunos Desligados (Arquivo)', category: 'Arquivo Morto', restoreOrder: 300, unitScope: 'unit' },
 ];
+
+export function isMatrizUnitId(unitId?: string | null): boolean {
+  if (!unitId) return false;
+  const norm = unitId.trim().toLowerCase();
+  return norm === 'matriz' || norm === 'mat' || norm === 'sede' || norm === 'sede / matriz';
+}
+
+export function getCollectionsForScope(scope: BackupUnitScope): BackupCollectionMeta[] {
+  if (scope === 'global') return BACKUP_COLLECTIONS;
+  return BACKUP_COLLECTIONS.filter(c => c.unitScope !== 'global');
+}
+
+export function doesRecordMatchUnitScope(
+  tableId: string,
+  record: any,
+  targetUnitId: string,
+  units: Unit[] = []
+): boolean {
+  if (!record || !targetUnitId) return false;
+  const meta = BACKUP_COLLECTIONS.find(c => c.id === tableId);
+  if (!meta) return false;
+
+  if (meta.unitScope === 'global') return false;
+
+  if (meta.unitScope === 'unit_meta') {
+    const recId = String(record.id || '').trim();
+    if (!recId) return false;
+    if (isMatrizUnitId(targetUnitId) && (record.is_main || isMatrizUnitId(recId))) return true;
+    return isItemInUnit(recId, targetUnitId, units);
+  }
+
+  const itemUnit = getItemUnitId(record);
+
+  if (meta.unitScope === 'unit_strict') {
+    // Em users / email_registry, valores vazios ou 'all' indicam acesso global e não pertencem a um único polo
+    if (!itemUnit) return false;
+    const norm = itemUnit.trim().toLowerCase();
+    if (norm === 'all' || norm === 'todas' || norm === 'global') return false;
+    return isItemInUnit(itemUnit, targetUnitId, units);
+  }
+
+  return isItemInUnit(itemUnit, targetUnitId, units);
+}
 
 export interface BackupSystemSnapshot {
   units_reconciled?: any[];
@@ -112,6 +179,8 @@ export interface BackupManifest {
   timestamp: string;
   generated_by?: string;
   backup_type: 'geral' | 'detalhado';
+  backup_scope?: BackupUnitScope;
+  target_unit?: BackupTargetUnitInfo | null;
   records_count: number;
   tables_count: number;
   included_tables: string[];
@@ -139,6 +208,8 @@ export interface RestoreOptions {
   restoreSystemCaches: boolean;
   runPostRestoreIntegrity: boolean;
   currentAdminProfile?: any;
+  activeUnitId?: string;
+  units?: Unit[];
 }
 
 export interface TableRestoreResult {
@@ -157,6 +228,8 @@ export interface RestoreReport {
   finishedAt: string;
   durationMs: number;
   mode: RestoreMode;
+  backupScope: BackupUnitScope;
+  targetUnit?: BackupTargetUnitInfo | null;
   totalTablesProcessed: number;
   totalRecordsRestored: number;
   totalRecordsDeleted: number;
@@ -169,6 +242,8 @@ export interface RestoreReport {
 export interface ParsedBackupValidation {
   manifest: BackupManifest;
   isValid: boolean;
+  backupScope: BackupUnitScope;
+  targetUnit: BackupTargetUnitInfo | null;
   integrityStatus: 'valid' | 'mismatch' | 'legacy';
   availableTables: string[];
   totalRecords: number;
@@ -197,7 +272,10 @@ const NUMERIC_FIELDS = new Set([
   'approval_grade',
   'recovery_grade',
   'failure_grade',
-  'absence_limit_percentage'
+  'absence_limit_percentage',
+  'initial_balance',
+  'total_amount',
+  'monthly_fee'
 ]);
 
 const INTEGER_FIELDS = new Set([
@@ -208,6 +286,7 @@ const INTEGER_FIELDS = new Set([
   'duration_semesters',
   'meetings_per_week',
   'workload_hours',
+  'workload',
   'app_lock_timeout',
   'app_inactivity_timeout',
   'class_weekday',
@@ -218,7 +297,11 @@ const INTEGER_FIELDS = new Set([
   'total_holidays',
   'total_recess_days',
   'manual_overrides_count',
-  'record_count'
+  'record_count',
+  'reduced_code',
+  'level',
+  'chart_account_reduced_code',
+  'chart_reduced_code'
 ]);
 
 /**
@@ -251,8 +334,50 @@ export async function computePayloadChecksum(dataObj: Record<string, any[]>): Pr
  * Coleta snapshot completo de configurações e estados auxiliares do sistema
  * para garantir que o sistema restaurado volte 100% operacional.
  */
-async function collectSystemSnapshot(): Promise<BackupSystemSnapshot> {
+async function collectSystemSnapshot(
+  scope: BackupUnitScope = 'global',
+  targetUnit?: BackupTargetUnitInfo | null
+): Promise<BackupSystemSnapshot> {
   const snapshot: BackupSystemSnapshot = {};
+
+  if (scope === 'unit' && targetUnit?.id) {
+    const unitKeyNorm = targetUnit.id.trim().toLowerCase();
+    const isMatrizTarget = isMatrizUnitId(targetUnit.id);
+    snapshot.units_reconciled = [targetUnit];
+
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const localAcad: Record<string, any> = {};
+        const calDrafts: Record<string, any> = {};
+
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key) continue;
+          const keyLower = key.toLowerCase();
+          const belongsToUnit =
+            keyLower.endsWith(`_${unitKeyNorm}`) ||
+            keyLower.includes(`_${unitKeyNorm}_`) ||
+            (isMatrizTarget && (keyLower === 'academic_settings_current' || keyLower.endsWith('_matriz')));
+          if (!belongsToUnit) continue;
+
+          try {
+            if (key.startsWith('academic_settings_')) {
+              const val = localStorage.getItem(key);
+              if (val) localAcad[key] = JSON.parse(val);
+            } else if (key.startsWith('annual_calendar_draft_') || key.startsWith('annual_calendar_versions_')) {
+              const val = localStorage.getItem(key);
+              if (val) calDrafts[key] = JSON.parse(val);
+            }
+          } catch {}
+        }
+
+        if (Object.keys(localAcad).length > 0) snapshot.local_academic_settings = localAcad;
+        if (Object.keys(calDrafts).length > 0) snapshot.annual_calendar_drafts = calDrafts;
+      }
+    } catch {}
+
+    return snapshot;
+  }
 
   try {
     snapshot.units_reconciled = await getUnits();
@@ -309,11 +434,14 @@ async function collectSystemSnapshot(): Promise<BackupSystemSnapshot> {
 }
 
 /**
- * Gera o pacote completo de backup contemplando todas as 30 tabelas, configurações e metadados.
+ * Gera o pacote completo de backup (Global ou isolado por Unidade/Polo).
  */
 export async function generateBackupPackage(params: {
   backupType: 'geral' | 'detalhado';
   selectedTables: string[];
+  scope?: BackupUnitScope;
+  targetUnit?: BackupTargetUnitInfo | null;
+  units?: Unit[];
   generatedBy?: string;
   onProgress?: (info: {
     percent: number;
@@ -323,11 +451,30 @@ export async function generateBackupPackage(params: {
     recordsProcessed: number;
   }) => void;
 }): Promise<GeneratedBackupResult> {
-  const { backupType, selectedTables, generatedBy, onProgress } = params;
+  if (!isSupabaseConfigured) {
+    throw new Error('Conexão com o banco de dados não configurada. Não é possível gerar uma cópia confiável.');
+  }
+
+  const {
+    backupType,
+    selectedTables,
+    scope = 'global',
+    targetUnit = null,
+    units = [],
+    generatedBy,
+    onProgress
+  } = params;
+
+  if (scope === 'unit' && !targetUnit?.id) {
+    throw new Error('Selecione uma unidade/polo válida para gerar o backup por unidade.');
+  }
+
+  const effectiveUnits = units.length > 0 ? units : await getUnits().catch(() => []);
+  const allowedCollections = getCollectionsForScope(scope);
   const tablesToBackup =
     backupType === 'geral'
-      ? BACKUP_COLLECTIONS.map(c => c.id)
-      : BACKUP_COLLECTIONS.map(c => c.id).filter(id => selectedTables.includes(id));
+      ? allowedCollections.map(c => c.id)
+      : allowedCollections.map(c => c.id).filter(id => selectedTables.includes(id));
 
   const backupPayload: Record<string, any[]> = {};
   const tableCounts: Record<string, number> = {};
@@ -345,12 +492,12 @@ export async function generateBackupPackage(params: {
       recordsProcessed: totalRecordsProcessed
     });
 
-    let records = (await fetchAll(tableId)) || [];
+    let records = (await fetchAll(tableId, '*', '')) || [];
 
     // Reconciliação especial para 'units': garante que a Matriz e polos em nuvem constem mesmo se a tabela nativa divergir
     if (tableId === 'units') {
       try {
-        const reconciled = await getUnits();
+        const reconciled = effectiveUnits.length > 0 ? effectiveUnits : await getUnits();
         if (Array.isArray(reconciled) && reconciled.length > 0) {
           const map = new Map<string, any>();
           records.forEach((u: any) => {
@@ -368,8 +515,8 @@ export async function generateBackupPackage(params: {
       } catch {}
     }
 
-    // Reconciliação especial para 'financial_settings': garante as regras completas inclusive custom_rules/subject_fees
-    if (tableId === 'financial_settings') {
+    // Reconciliação especial para 'financial_settings' (apenas backup global)
+    if (tableId === 'financial_settings' && scope === 'global') {
       try {
         financialConfigService.invalidateCache();
         const fullFin = await financialConfigService.getSettings();
@@ -384,14 +531,32 @@ export async function generateBackupPackage(params: {
       } catch {}
     }
 
-    // Reconciliação especial para 'institution_settings'
-    if (tableId === 'institution_settings' && records.length === 0) {
+    // Reconciliação especial para 'institution_settings' (apenas backup global)
+    if (tableId === 'institution_settings' && scope === 'global' && records.length === 0) {
       try {
         const inst = await getInstitutionSettings();
         if (inst && inst.name) {
           records = [{ ...inst, id: inst.id || '1' }];
         }
       } catch {}
+    }
+
+    // Filtragem estrita por unidade/polo quando scope === 'unit'
+    if (scope === 'unit' && targetUnit?.id) {
+      records = records.filter((rec: any) =>
+        doesRecordMatchUnitScope(tableId, rec, targetUnit.id, effectiveUnits)
+      );
+      if (tableId === 'units' && records.length === 0) {
+        records = [
+          {
+            id: targetUnit.id,
+            code: targetUnit.code,
+            name: targetUnit.name,
+            is_main: isMatrizUnitId(targetUnit.id),
+            active: true
+          }
+        ];
+      }
     }
 
     // SEMPRE registra a chave da tabela mesmo com 0 registros para manter integridade em restauração limpa
@@ -416,16 +581,18 @@ export async function generateBackupPackage(params: {
     recordsProcessed: totalRecordsProcessed
   });
 
-  const systemSnapshot = await collectSystemSnapshot();
+  const systemSnapshot = await collectSystemSnapshot(scope, targetUnit);
   const checksum = await computePayloadChecksum(backupPayload);
 
   const manifest: BackupManifest = {
     app: 'SISTEMA ACADEMICO ESCMIN - GESTÃO EDUCACIONAL',
-    version: '4.0.0-complete',
-    schema_version: '30-tables-v4',
+    version: '4.2.0-unit-scoped',
+    schema_version: `${BACKUP_COLLECTIONS.length}-tables-v4`,
     timestamp: new Date().toISOString(),
     generated_by: generatedBy || undefined,
     backup_type: backupType,
+    backup_scope: scope,
+    target_unit: scope === 'unit' ? targetUnit : null,
     records_count: totalRecordsProcessed,
     tables_count: tablesToBackup.length,
     included_tables: tablesToBackup,
@@ -449,7 +616,14 @@ export async function generateBackupPackage(params: {
   const datePart = formatLocalYYYYMMDD(now);
   const timePart = `${String(now.getHours()).padStart(2, '0')}h${String(now.getMinutes()).padStart(2, '0')}`;
   const typeLabel = backupType === 'geral' ? 'completo' : 'seletivo';
-  const defaultFileName = `escmin-backup-${typeLabel}-${datePart}_${timePart}.json`;
+  const unitSlug =
+    scope === 'unit' && targetUnit
+      ? `polo-${(targetUnit.code || targetUnit.id)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')}`
+      : 'global';
+  const defaultFileName = `escmin-backup-${unitSlug}-${typeLabel}-${datePart}_${timePart}.json`;
 
   onProgress?.({
     currentStep: 'Backup gerado! Aguardando escolha de destino para salvamento...',
@@ -470,10 +644,20 @@ export async function generateBackupPackage(params: {
 
 /**
  * Verifica se o navegador suporta showSaveFilePicker no contexto atual.
+ * Em iframes cross-origin (como o preview embutido), o Chromium bloqueia o seletor nativo.
  */
 export function supportsNativeSavePicker(): boolean {
   if (typeof window === 'undefined') return false;
-  return typeof (window as any).showSaveFilePicker === 'function';
+  if (typeof (window as any).showSaveFilePicker !== 'function') return false;
+  try {
+    if (window.self !== window.top) {
+      // Testa acesso a top.location para distinguir iframe same-origin vs cross-origin
+      void window.top?.location?.href;
+    }
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -484,7 +668,10 @@ export async function saveBackupWithNativePicker(
   suggestedName: string
 ): Promise<{ status: 'saved' | 'cancelled' | 'unavailable'; fileName?: string; reason?: string }> {
   if (!supportsNativeSavePicker()) {
-    return { status: 'unavailable', reason: 'Navegador sem suporte a seleção de pasta (File System Access API).' };
+    return {
+      status: 'unavailable',
+      reason: 'A escolha de pasta não está disponível nesta janela/navegador (use uma aba dedicada do Chrome/Edge ou clique em "Baixar na pasta de Downloads").'
+    };
   }
 
   const finalName = suggestedName.toLowerCase().endsWith('.json') ? suggestedName : `${suggestedName}.json`;
@@ -509,7 +696,7 @@ export async function saveBackupWithNativePicker(
     }
     return {
       status: 'unavailable',
-      reason: err?.message || 'O navegador bloqueou o seletor nativo neste contexto (ex: iframe ou expiração de clique).'
+      reason: 'O navegador bloqueou o seletor de pastas neste ambiente. Clique em "Baixar na pasta de Downloads" ou abra o sistema em uma aba própria.'
     };
   }
 }
@@ -542,7 +729,7 @@ export async function parseAndValidateBackupFile(text: string): Promise<ParsedBa
 
   // Aceita backups ESCMIN v3 e v4, ou qualquer JSON válido que tenha tabelas conhecidas em data
   const knownIds = new Set(BACKUP_COLLECTIONS.map(c => c.id));
-  const dataKeys = Object.keys(parsed.data);
+  const dataKeys = Object.keys(parsed.data).filter(k => Array.isArray(parsed.data[k]));
   const recognizedKeys = dataKeys.filter(k => knownIds.has(k));
 
   if (!parsed.app && recognizedKeys.length === 0) {
@@ -557,11 +744,9 @@ export async function parseAndValidateBackupFile(text: string): Promise<ParsedBa
 
   for (const key of dataKeys) {
     const arr = parsed.data[key];
-    if (Array.isArray(arr)) {
-      totalRecords += arr.length;
-      if (arr.length > 0) nonEmptyTablesCount++;
-      else emptyTablesCount++;
-    }
+    totalRecords += arr.length;
+    if (arr.length > 0) nonEmptyTablesCount++;
+    else emptyTablesCount++;
   }
 
   let integrityStatus: 'valid' | 'mismatch' | 'legacy' = 'legacy';
@@ -570,6 +755,17 @@ export async function parseAndValidateBackupFile(text: string): Promise<ParsedBa
     integrityStatus = computed === parsed.integrity_sha256 ? 'valid' : 'mismatch';
   }
 
+  const backupScope: BackupUnitScope =
+    parsed.backup_scope === 'unit' && parsed.target_unit?.id ? 'unit' : 'global';
+  const targetUnit: BackupTargetUnitInfo | null =
+    backupScope === 'unit'
+      ? {
+          id: String(parsed.target_unit.id),
+          code: String(parsed.target_unit.code || parsed.target_unit.id).toUpperCase(),
+          name: String(parsed.target_unit.name || parsed.target_unit.id)
+        }
+      : null;
+
   const manifest: BackupManifest = {
     app: parsed.app || 'ESCMIN Backup',
     version: parsed.version || '3.x',
@@ -577,8 +773,10 @@ export async function parseAndValidateBackupFile(text: string): Promise<ParsedBa
     timestamp: parsed.timestamp || new Date().toISOString(),
     generated_by: parsed.generated_by,
     backup_type: parsed.backup_type || 'geral',
-    records_count: parsed.records_count ?? totalRecords,
-    tables_count: parsed.tables_count ?? dataKeys.length,
+    backup_scope: backupScope,
+    target_unit: targetUnit,
+    records_count: totalRecords,
+    tables_count: dataKeys.length,
     included_tables: parsed.included_tables || dataKeys,
     table_counts: parsed.table_counts || {},
     integrity_sha256: parsed.integrity_sha256,
@@ -589,6 +787,8 @@ export async function parseAndValidateBackupFile(text: string): Promise<ParsedBa
   return {
     manifest,
     isValid: true,
+    backupScope,
+    targetUnit,
     integrityStatus,
     availableTables: sortTablesForRestore(dataKeys),
     totalRecords,
@@ -639,8 +839,10 @@ function sanitizeRecordForRestore(tableId: string, raw: any, rowIndex: number): 
     }
 
     if (TIMESTAMP_FIELDS.has(key) && val === '') {
-      if (key === 'created_at') {
+      if (key === 'created_at' || (key === 'date' && tableId === 'pix_reconciliations')) {
         record[key] = new Date().toISOString();
+      } else if (key === 'date' && (tableId === 'attendances' || tableId === 'assessments')) {
+        record[key] = formatLocalYYYYMMDD(new Date());
       } else {
         record[key] = null;
       }
@@ -648,7 +850,14 @@ function sanitizeRecordForRestore(tableId: string, raw: any, rowIndex: number): 
 
     if (NUMERIC_FIELDS.has(key)) {
       if (val === '' || val === null) {
-        if (key === 'amount' || key === 'value' || key === 'fee_amount' || key === 'late_fee_percentage') {
+        if (
+          key === 'amount' ||
+          key === 'value' ||
+          key === 'fee_amount' ||
+          key === 'late_fee_percentage' ||
+          key === 'total_amount' ||
+          key === 'initial_balance'
+        ) {
           record[key] = 0;
         } else {
           delete record[key];
@@ -691,6 +900,23 @@ function sanitizeRecordForRestore(tableId: string, raw: any, rowIndex: number): 
       record.is_main = true;
       record.active = true;
     }
+  } else if (tableId === 'chart_of_accounts') {
+    if (typeof record.level !== 'number' || Number.isNaN(record.level)) {
+      record.level = 5;
+    }
+  } else if (tableId === 'financial_transactions') {
+    if (!record.transaction_date) record.transaction_date = formatLocalYYYYMMDD(new Date());
+    if (typeof record.total_amount !== 'number' || Number.isNaN(record.total_amount)) record.total_amount = 0;
+  } else if (tableId === 'accounts_payable') {
+    if (!record.due_date) record.due_date = formatLocalYYYYMMDD(new Date());
+    if (typeof record.amount !== 'number' || Number.isNaN(record.amount)) record.amount = 0;
+  } else if (tableId === 'contributions') {
+    const now = new Date();
+    if (!record.payment_date) record.payment_date = formatLocalYYYYMMDD(now);
+    if (!record.reference_month) record.reference_month = now.getMonth() + 1;
+    if (!record.reference_year) record.reference_year = now.getFullYear();
+  } else if (tableId === 'certificates') {
+    if (!record.issuance_date) record.issuance_date = formatLocalYYYYMMDD(new Date());
   }
 
   return record;
@@ -701,17 +927,29 @@ function sanitizeRecordForRestore(tableId: string, raw: any, rowIndex: number): 
  */
 async function clearTableRecords(
   tableId: string,
-  options: { protectUnitMatriz?: boolean; protectAdminId?: string | null }
+  options: {
+    protectUnitMatriz?: boolean;
+    protectAdminId?: string | null;
+    onlyUnitId?: string | null;
+    units?: Unit[];
+  }
 ): Promise<{ deletedCount: number; warning?: string }> {
   if (!isSupabaseConfigured) return { deletedCount: 0 };
 
   try {
-    const existingRows = await fetchAll(tableId, 'id', '');
+    const selectCols = options.onlyUnitId ? '*' : 'id';
+    const existingRows = await fetchAll(tableId, selectCols, '');
     if (!Array.isArray(existingRows) || existingRows.length === 0) {
       return { deletedCount: 0 };
     }
 
-    const idsToDelete = existingRows
+    const filteredRows = options.onlyUnitId
+      ? existingRows.filter((r: any) =>
+          doesRecordMatchUnitScope(tableId, r, options.onlyUnitId!, options.units || [])
+        )
+      : existingRows;
+
+    const idsToDelete = filteredRows
       .map((r: any) => r?.id)
       .filter((id: any) => {
         if (!id) return false;
@@ -863,12 +1101,53 @@ export async function executeParameterizedRestore(
     recordsRestored: number;
   }) => void
 ): Promise<RestoreReport> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Conexão com o banco de dados não configurada. Restauração cancelada.');
+  }
+
+  const backupScope: BackupUnitScope =
+    manifest.backup_scope === 'unit' && manifest.target_unit?.id ? 'unit' : 'global';
+  const targetUnit = backupScope === 'unit' ? manifest.target_unit || null : null;
+  const targetUnitId = targetUnit?.id || null;
+
+  if (backupScope === 'global' && options.activeUnitId && !isMatrizUnitId(options.activeUnitId)) {
+    throw new Error('Backups globais só podem ser restaurados com a unidade Matriz selecionada.');
+  }
+
+  if (
+    backupScope === 'unit' &&
+    targetUnitId &&
+    options.activeUnitId &&
+    !isMatrizUnitId(options.activeUnitId) &&
+    !isItemInUnit(options.activeUnitId, targetUnitId, options.units || [])
+  ) {
+    throw new Error(
+      `Este backup pertence à unidade "${targetUnit?.name || targetUnitId}". Selecione essa unidade ou a Matriz antes de restaurar.`
+    );
+  }
+
+  const effectiveUnits =
+    options.units && options.units.length > 0 ? options.units : await getUnits().catch(() => []);
+
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
   const dataObj = manifest.data || {};
-  const orderedRestoreTables = sortTablesForRestore(
-    options.selectedTables.filter(t => Object.prototype.hasOwnProperty.call(dataObj, t))
-  );
+  const globalWarnings: string[] = [];
+
+  // Em restauração por unidade, ignora tabelas globais compartilhadas para nunca afetar as demais unidades
+  const eligibleTables = options.selectedTables.filter(t => {
+    if (!Object.prototype.hasOwnProperty.call(dataObj, t) || !Array.isArray(dataObj[t])) return false;
+    if (backupScope === 'unit') {
+      const meta = BACKUP_COLLECTIONS.find(c => c.id === t);
+      if (meta?.unitScope === 'global') {
+        globalWarnings.push(`Tabela compartilhada "${meta.label}" ignorada para preservar os dados globais.`);
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const orderedRestoreTables = sortTablesForRestore(eligibleTables);
   const orderedCleanTables = sortTablesForClean(orderedRestoreTables);
 
   const reportMap = new Map<string, TableRestoreResult>();
@@ -887,7 +1166,6 @@ export async function executeParameterizedRestore(
     });
   });
 
-  const globalWarnings: string[] = [];
   let totalRestored = 0;
   let totalDeleted = 0;
   let totalFailed = 0;
@@ -929,6 +1207,11 @@ export async function executeParameterizedRestore(
         recordsRestored: totalRestored
       });
 
+      // Em restauração por unidade, nunca apaga registros da tabela 'units' (preserva os demais polos)
+      if (backupScope === 'unit' && tableId === 'units') {
+        continue;
+      }
+
       if (items.length === 0 && !options.clearEmptyTablesInReplace) {
         const entry = reportMap.get(tableId)!;
         entry.warnings.push('Tabela vazia no backup mantida sem limpeza (conforme parâmetro).');
@@ -940,7 +1223,9 @@ export async function executeParameterizedRestore(
         protectAdminId:
           tableId === 'users' && options.preserveCurrentAdmin && adminBackupRecord?.id
             ? adminBackupRecord.id
-            : null
+            : null,
+        onlyUnitId: backupScope === 'unit' ? targetUnitId : null,
+        units: effectiveUnits
       });
 
       const entry = reportMap.get(tableId)!;
@@ -973,7 +1258,35 @@ export async function executeParameterizedRestore(
       continue;
     }
 
-    const { restored, failed, warnings } = await restoreTableRowsInChunks(tableId, items, (processed) => {
+    let itemsToWrite = items;
+
+    // Em restauração por unidade, garante que nenhum registro fique sem unit_id e vaze para a Matriz
+    if (backupScope === 'unit' && targetUnitId && (meta?.unitScope === 'unit' || meta?.unitScope === 'unit_strict')) {
+      itemsToWrite = itemsToWrite.map((row: any) => ({
+        ...row,
+        unit_id: getItemUnitId(row) || targetUnitId
+      }));
+    }
+
+    // Blindagem do administrador conectado: impede que um backup antigo rebaixe ou desative o perfil atual
+    if (tableId === 'users' && options.preserveCurrentAdmin && adminBackupRecord) {
+      const adminId = adminBackupRecord.id;
+      const adminEmail = String(adminBackupRecord.email || '').toLowerCase();
+      itemsToWrite = itemsToWrite.map((u: any) => {
+        const sameId = adminId && u?.id === adminId;
+        const sameEmail = adminEmail && String(u?.email || '').toLowerCase() === adminEmail;
+        if (sameId || sameEmail) {
+          return {
+            ...u,
+            role: adminBackupRecord.role || 'admin',
+            status: 'active'
+          };
+        }
+        return u;
+      });
+    }
+
+    const { restored, failed, warnings } = await restoreTableRowsInChunks(tableId, itemsToWrite, (processed) => {
       onProgress?.({
         percent: Math.round((currentStepIdx / totalSteps) * 90),
         currentStep: `Gravando ${meta?.label || tableId}: ${processed}/${items.length} reg...`,
@@ -1000,14 +1313,22 @@ export async function executeParameterizedRestore(
   currentStepIdx++;
   onProgress?.({
     percent: 94,
-    currentStep: 'Sincronizando parâmetros institucionais, financeiros e polos...',
+    currentStep:
+      backupScope === 'unit'
+        ? `Sincronizando unidade ${targetUnit?.name || targetUnitId}...`
+        : 'Sincronizando parâmetros institucionais, financeiros e polos...',
     completedTablesCount: orderedRestoreTables.length,
     totalTablesCount: orderedRestoreTables.length,
     recordsRestored: totalRestored
   });
 
-  // 3.1 Preservação do administrador ativo caso ausente no backup
-  if (options.preserveCurrentAdmin && adminBackupRecord && orderedRestoreTables.includes('users')) {
+  // 3.1 Preservação do administrador ativo caso ausente no backup (apenas em backup global)
+  if (
+    backupScope === 'global' &&
+    options.preserveCurrentAdmin &&
+    adminBackupRecord &&
+    orderedRestoreTables.includes('users')
+  ) {
     try {
       const restoredUsers = Array.isArray(dataObj.users) ? dataObj.users : [];
       const existsInBackup = restoredUsers.some(
@@ -1017,49 +1338,74 @@ export async function executeParameterizedRestore(
             String(u.email || '').toLowerCase() === String(adminBackupRecord.email || '').toLowerCase())
       );
       if (!existsInBackup && adminBackupRecord.email) {
-        await saveData('users', adminBackupRecord.id, adminBackupRecord).catch(() => {});
-        globalWarnings.push(
-          `Perfil do administrador atual (${adminBackupRecord.email}) preservado para manter o acesso ativo.`
-        );
+        try {
+          await saveData('users', adminBackupRecord.id, adminBackupRecord);
+          globalWarnings.push(
+            `Perfil do administrador atual (${adminBackupRecord.email}) preservado para manter o acesso ativo.`
+          );
+        } catch (admErr: any) {
+          globalWarnings.push(
+            `Não foi possível regravar o perfil do administrador atual (${adminBackupRecord.email}): ${admErr?.message || admErr}`
+          );
+        }
       }
-    } catch {}
+    } catch (e: any) {
+      globalWarnings.push(`Aviso ao verificar administrador atual: ${e?.message || e}`);
+    }
   }
 
   // 3.2 Reconciliação de caches e configurações para operação imediata
   if (options.restoreSystemCaches) {
-    try {
-      clearAllDatabaseFallbacks();
-    } catch {}
+    if (backupScope === 'global') {
+      try {
+        clearAllDatabaseFallbacks();
+      } catch {}
+    }
 
     // Unidades / Polos
     if (orderedRestoreTables.includes('units')) {
       try {
         const restoredUnits = Array.isArray(dataObj.units) ? dataObj.units : [];
-        if (options.mode === 'replace' && Array.isArray(manifest.system_snapshot?.deleted_unit_ids)) {
-          localStorage.setItem(
-            LOCAL_STORAGE_DELETED_UNITS_KEY,
-            JSON.stringify(manifest.system_snapshot.deleted_unit_ids)
-          );
-        } else {
-          // Garante que nenhuma unidade presente no backup fique bloqueada no tombstone local
+        if (backupScope === 'unit') {
           restoredUnits.forEach((u: any) => {
             if (u?.id) unmarkUnitAsDeleted(u.id, u.code);
           });
-        }
+          await getUnits().catch(() => []);
+        } else {
+          if (options.mode === 'replace' && Array.isArray(manifest.system_snapshot?.deleted_unit_ids)) {
+            localStorage.setItem(
+              LOCAL_STORAGE_DELETED_UNITS_KEY,
+              JSON.stringify(manifest.system_snapshot.deleted_unit_ids)
+            );
+          } else {
+            restoredUnits.forEach((u: any) => {
+              if (u?.id) unmarkUnitAsDeleted(u.id, u.code);
+            });
+          }
 
-        if (restoredUnits.length > 0) {
-          localStorage.setItem(LOCAL_STORAGE_UNITS_KEY, JSON.stringify(restoredUnits));
-          await pushUnitsToCloudRegistry(restoredUnits).catch(() => {});
+          if (restoredUnits.length > 0) {
+            localStorage.setItem(LOCAL_STORAGE_UNITS_KEY, JSON.stringify(restoredUnits));
+            await pushUnitsToCloudRegistry(restoredUnits).catch(() => {});
+            const savedGlobalUnit = manifest.system_snapshot?.selected_global_unit_id;
+            if (savedGlobalUnit && restoredUnits.some((u: any) => u?.id === savedGlobalUnit)) {
+              localStorage.setItem('selected_global_unit_id', savedGlobalUnit);
+            } else {
+              const currentSelected = localStorage.getItem('selected_global_unit_id');
+              if (currentSelected && currentSelected !== 'all' && !restoredUnits.some((u: any) => u?.id === currentSelected)) {
+                localStorage.setItem('selected_global_unit_id', 'matriz');
+              }
+            }
+          }
+          await getUnits().catch(() => []);
         }
-        await getUnits().catch(() => []);
         window.dispatchEvent(new CustomEvent('units-updated'));
       } catch (e: any) {
         globalWarnings.push(`Aviso ao sincronizar polos/unidades: ${e?.message || e}`);
       }
     }
 
-    // Configurações da Instituição
-    if (orderedRestoreTables.includes('institution_settings')) {
+    // Configurações da Instituição (apenas global)
+    if (backupScope === 'global' && orderedRestoreTables.includes('institution_settings')) {
       try {
         const instList = Array.isArray(dataObj.institution_settings) ? dataObj.institution_settings : [];
         const mainInst = instList[0] || manifest.system_snapshot?.institution_settings;
@@ -1075,8 +1421,8 @@ export async function executeParameterizedRestore(
       }
     }
 
-    // Configurações Financeiras
-    if (orderedRestoreTables.includes('financial_settings')) {
+    // Configurações Financeiras (apenas global)
+    if (backupScope === 'global' && orderedRestoreTables.includes('financial_settings')) {
       try {
         financialConfigService.invalidateCache();
         const finList = Array.isArray(dataObj.financial_settings) ? dataObj.financial_settings : [];
@@ -1086,7 +1432,7 @@ export async function executeParameterizedRestore(
           manifest.system_snapshot?.financial_settings;
 
         if (finRecord) {
-          await financialConfigService.saveSettings(finRecord).catch(() => {});
+          await financialConfigService.saveSettings(finRecord);
         } else {
           await financialConfigService.getSettings().catch(() => null);
         }
@@ -1095,7 +1441,7 @@ export async function executeParameterizedRestore(
       }
     }
 
-    // Configurações Acadêmicas e Versões de Calendário
+    // Configurações Acadêmicas, Versões e Rascunhos de Calendário
     if (
       orderedRestoreTables.includes('academic_settings') ||
       orderedRestoreTables.includes('academic_parameters') ||
@@ -1106,7 +1452,7 @@ export async function executeParameterizedRestore(
         acadList.forEach((s: any) => {
           if (s?.id) {
             localStorage.setItem(`academic_settings_${s.id}`, JSON.stringify(s));
-            if (s.id === 'current' || s.unit_id === 'matriz') {
+            if (backupScope === 'global' && (s.id === 'current' || s.unit_id === 'matriz')) {
               localStorage.setItem('academic_settings_current', JSON.stringify(s));
             }
           }
@@ -1118,29 +1464,41 @@ export async function executeParameterizedRestore(
             } catch {}
           });
         }
+        if (manifest.system_snapshot?.annual_calendar_drafts) {
+          Object.entries(manifest.system_snapshot.annual_calendar_drafts).forEach(([k, v]) => {
+            try {
+              localStorage.setItem(k, JSON.stringify(v));
+            } catch {}
+          });
+        }
         window.dispatchEvent(new Event('academic-settings-updated'));
-      } catch {}
+      } catch (e: any) {
+        globalWarnings.push(`Aviso ao sincronizar configurações acadêmicas e calendários: ${e?.message || e}`);
+      }
     }
 
-    // Atalhos favoritos se presentes no snapshot
-    if (orderedRestoreTables.includes('users') && manifest.system_snapshot?.user_shortcuts) {
+    // Atalhos favoritos (apenas global)
+    if (backupScope === 'global' && orderedRestoreTables.includes('users') && manifest.system_snapshot?.user_shortcuts) {
       try {
         Object.entries(manifest.system_snapshot.user_shortcuts).forEach(([k, v]) => {
           if (Array.isArray(v)) {
             localStorage.setItem(k, JSON.stringify(v));
           }
         });
-      } catch {}
+      } catch (e: any) {
+        globalWarnings.push(`Aviso ao restaurar atalhos favoritos: ${e?.message || e}`);
+      }
     }
   }
 
   // ============================================================================
-  // FASE 4: INTEGRIDADE REFERENCIAL PÓS-RESTAURAÇÃO
+  // FASE 4: INTEGRIDADE REFERENCIAL PÓS-RESTAURAÇÃO (somente em restauração global)
   // ============================================================================
   currentStepIdx++;
   let integrityCheckResult: { deletedEnrollments: number; fixedStudents: number } | undefined;
 
   if (
+    backupScope === 'global' &&
     options.runPostRestoreIntegrity &&
     orderedRestoreTables.includes('students') &&
     orderedRestoreTables.includes('classes') &&
@@ -1156,7 +1514,9 @@ export async function executeParameterizedRestore(
 
     try {
       integrityCheckResult = await cleanOrphanEnrollments();
-    } catch {}
+    } catch (e: any) {
+      globalWarnings.push(`Aviso na verificação pós-restauração: ${e?.message || e}`);
+    }
   }
 
   onProgress?.({
@@ -1173,6 +1533,8 @@ export async function executeParameterizedRestore(
     finishedAt,
     durationMs: Date.now() - t0,
     mode: options.mode,
+    backupScope,
+    targetUnit,
     totalTablesProcessed: orderedRestoreTables.length,
     totalRecordsRestored: totalRestored,
     totalRecordsDeleted: totalDeleted,

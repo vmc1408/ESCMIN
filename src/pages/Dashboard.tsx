@@ -44,13 +44,7 @@ import {
   Minus,
   Layers
 } from 'lucide-react';
-import { 
-  getFavoritePaths, 
-  subscribeToFavorites, 
-  ALL_SHORTCUT_REGISTRY, 
-  resetToDefaultFavorites,
-  MAX_FAVORITES
-} from '../lib/favoriteShortcuts';
+import { DashboardRibbon } from '../components/DashboardRibbon';
 
 const CHART_COLORS = [
   '#2563eb', // Blue 600
@@ -187,21 +181,7 @@ export function Dashboard() {
     side: 'left' | 'right';
   }>({ width: 0, side: 'right' });
 
-  // Atalhos favoritos dinâmicos (selecionados via estrelas da sidebar)
-  const [favoritePaths, setFavoritePaths] = useState<string[]>(() => getFavoritePaths());
 
-  useEffect(() => {
-    return subscribeToFavorites((paths) => {
-      setFavoritePaths(paths);
-    });
-  }, []);
-
-  const activeShortcuts = useMemo(() => {
-    return favoritePaths
-      .filter(path => canAccess(path.split('?')[0]))
-      .map(path => ALL_SHORTCUT_REGISTRY[path])
-      .filter(Boolean);
-  }, [favoritePaths, canAccess]);
 
   const teacherScope = useMemo(() => {
     if (!isTeacher) return null;
@@ -1687,53 +1667,12 @@ export function Dashboard() {
         </div>
       )}
 
-      {/* Barra de Ações Rápidas - Estilo Ribbon Eclesial (Theos) */}
+      {/* Barra de Atalhos em Ribbon organizada por módulos e funções */}
       <motion.div
         initial={{ opacity: 0, y: -4 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden"
       >
-
-        {/* Faixa de Botões em Ribbon estilo Eclesial - Customizável com atalhos favoritos via Sidebar */}
-        <div className="p-1.5 sm:p-2 flex flex-wrap items-stretch gap-1 sm:gap-1.5">
-          {activeShortcuts.length > 0 ? (
-            activeShortcuts.map((item, i) => (
-              <button 
-                key={item.path || i}
-                onClick={() => {
-                  if (item.path !== '#') {
-                    navigate(item.path, item.state ? { state: item.state } : undefined);
-                  }
-                }}
-                className="flex flex-col items-center justify-start p-1.5 min-w-[78px] sm:min-w-[84px] max-w-[98px] rounded-lg transition-all duration-150 hover:bg-slate-50 hover:border-slate-200 border border-transparent active:bg-slate-100 group cursor-pointer text-center shrink-0 select-none"
-                title={`${item.label} - ${item.subtitle}`}
-              >
-                <div className={cn("w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center mb-1 transition-transform duration-150 group-hover:scale-105 shadow-2xs", item.iconBg)}>
-                  <item.icon size={16} strokeWidth={1.75} className={cn("shrink-0", item.iconColor)} />
-                </div>
-                <span className="text-[10.5px] font-bold text-slate-800 group-hover:text-blue-900 transition-colors leading-tight text-center line-clamp-2">
-                  {item.label}
-                </span>
-                <span className="text-[8.5px] text-slate-400 font-medium leading-tight text-center mt-0.5 truncate w-full">
-                  {item.subtitle}
-                </span>
-              </button>
-            ))
-          ) : (
-            <div className="w-full py-2.5 px-3.5 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-slate-500">
-              <span className="text-xs">
-                Nenhum atalho favorito marcado. Clique na estrela (⭐) ao lado dos módulos na barra lateral para fixá-los aqui (até {MAX_FAVORITES} atalhos).
-              </span>
-              <button 
-                onClick={() => resetToDefaultFavorites()}
-                title="Restaurar os atalhos rápidos padrão do sistema"
-                className="px-3 py-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors shrink-0 cursor-pointer"
-              >
-                Restaurar Atalhos Padrão
-              </button>
-            </div>
-          )}
-        </div>
+        <DashboardRibbon canAccess={canAccess} />
       </motion.div>
 
       {/* Indicadores Principais Diocesanos - Paleta Harmonizada sem repetição nem arco-íris */}

@@ -1,5 +1,7 @@
 import React from 'react';
 import { LucideIcon } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { RibbonIcon, hasRibbonIcon } from './RibbonIcons';
 import { cn } from '../lib/utils';
 
 interface PageHeaderProps {
@@ -12,6 +14,10 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ title, description, icon: Icon, badge, children, className }: PageHeaderProps) {
+  const location = useLocation();
+  const fullPath = `${location.pathname}${location.search}`;
+  const useUnifiedIcon = hasRibbonIcon(fullPath);
+
   return (
     <header
       className={cn(
@@ -24,10 +30,21 @@ export function PageHeader({ title, description, icon: Icon, badge, children, cl
     >
       <div className="max-w-[1560px] mx-auto w-full flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3.5">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          {/* Standardized Modern Slate Icon Container */}
-          {Icon && (
-            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-slate-800 rounded-lg border border-slate-900 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
-              <Icon className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
+          {/* Standardized Unified Icon Container */}
+          {(useUnifiedIcon || Icon) && (
+            <div
+              className={cn(
+                "w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center overflow-hidden shrink-0",
+                useUnifiedIcon
+                  ? "bg-white border border-slate-200/90 shadow-2xs"
+                  : "bg-slate-800 border border-slate-900 shadow-xs"
+              )}
+            >
+              {useUnifiedIcon ? (
+                <RibbonIcon path={fullPath} size={22} fallbackIcon={Icon} fallbackColor="text-slate-700" />
+              ) : (
+                Icon && <Icon className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
+              )}
             </div>
           )}
           <div className="min-w-0">

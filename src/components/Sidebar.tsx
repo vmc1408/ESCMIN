@@ -50,6 +50,18 @@ import { getFavoritePaths, toggleFavoritePath, subscribeToFavorites, MAX_FAVORIT
 
 import { useAuth } from '../contexts/AuthContext';
 import { SidebarUnitSwitcher } from './SidebarUnitSwitcher';
+import { RibbonIcon } from './RibbonIcons';
+
+const SIDEBAR_GROUP_ICON_KEYS: Record<string, string> = {
+  Cadastros: 'group:cadastros',
+  Avaliações: 'group:avaliacoes',
+  Frequência: 'group:frequencia',
+  Cronograma: 'group:cronograma',
+  Financeiro: 'group:financeiro',
+  Impressos: 'group:impressos',
+  'Guia Diocesano': 'group:diocese',
+  Configurações: 'group:configuracoes',
+};
 
 const navItems = [
   {
@@ -636,13 +648,15 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                   depth === 0 ? "py-2" : "py-1.5"
                 )}
               >
-                {item.icon && (
-                  <item.icon 
-                    size={depth === 0 ? 16 : 15} 
-                    className={cn(
+                {(item.path || SIDEBAR_GROUP_ICON_KEYS[item.label] || item.icon) && (
+                  <RibbonIcon
+                    path={item.path || SIDEBAR_GROUP_ICON_KEYS[item.label] || ''}
+                    size={depth === 0 ? 18 : 16}
+                    fallbackIcon={item.icon}
+                    fallbackColor={cn(
                       "transition-colors duration-200 shrink-0",
                       isOwnPathActive || isActive ? "text-white" : theme.iconColor
-                    )} 
+                    )}
                   />
                 )}
                 <span className={cn(
@@ -748,13 +762,15 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 : "text-slate-200 hover:text-white hover:bg-teal-800/45"
             )}
           >
-            {item.icon && (
-              <item.icon 
-                size={depth === 0 ? 16 : 14} 
-                className={cn(
+            {(item.path || item.icon) && (
+              <RibbonIcon
+                path={item.path || ''}
+                size={depth === 0 ? 18 : 16}
+                fallbackIcon={item.icon}
+                fallbackColor={cn(
                   "transition-colors duration-200 shrink-0",
                   isActive ? "text-white" : theme.iconColor
-                )} 
+                )}
               />
             )}
             <span className={cn(

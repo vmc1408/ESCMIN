@@ -66,6 +66,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLocation } from 'react-router-dom';
 import { fetchAddressByCEP } from '../lib/cepUtils';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { APP_FULL_VERSION_LABEL } from '../lib/appVersion';
 
 
 
@@ -2313,6 +2314,11 @@ export function Settings() {
           </div>
         </div>
       )}
+        {(activeTab === 'institution' || (isAdmin && activeTab === 'database')) && (
+          <footer className="mt-6 pt-3 border-t border-slate-200/80 flex items-center justify-end text-[11px] font-semibold tracking-wider text-slate-400">
+            <span>{APP_FULL_VERSION_LABEL}</span>
+          </footer>
+        )}
         </div>
       </div>
 
