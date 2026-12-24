@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { 
   ClipboardCheck, 
   Search, 
@@ -161,6 +162,8 @@ interface AttendanceProps {
 }
 
 export function Attendance({ initialMode }: AttendanceProps = {}) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const { userAuth, profile, isAdmin, isDirector, isSecretary } = useAuth();
   const { selectedUnitId, selectedUnit, units, isItemInActiveUnit, filterByActiveUnit, getUnitName } = useUnits();
   const [activeTab, setActiveTab] = useState<'marking' | 'monthly'>(initialMode || 'marking');
@@ -429,6 +432,17 @@ export function Attendance({ initialMode }: AttendanceProps = {}) {
       setSelectedClass(availableClasses[0].id);
     }
   }, [teacherScope.isTeacherRole, availableClasses, selectedClass]);
+
+  // Pré-seleciona turma recebida via navegação (ex.: atalho no cadastro de Turmas)
+  useEffect(() => {
+    const incomingClassId = (location.state as any)?.classId;
+    if (!incomingClassId || availableClasses.length === 0) return;
+    if (availableClasses.some(c => c.id === incomingClassId)) {
+      setSelectedClass(incomingClassId);
+      setSelectedSubject('');
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, availableClasses, navigate]);
 
   // Se a turma selecionada não for permitida, limpa a seleção e os alunos para não vazar turmas de outros polos
   useEffect(() => {

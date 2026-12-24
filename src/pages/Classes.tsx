@@ -1936,9 +1936,20 @@ export function Classes() {
 
       const cleanSubjectIds = Array.from(new Set([s1h1, s1h2, s2h1, s2h2])).filter(Boolean);
 
+      const hasSem1Sub = Boolean(s1h1 || s1h2);
+      const hasSem2Sub = Boolean(s2h1 || s2h2);
+      const resolvedSemester = hasSem1Sub && hasSem2Sub
+        ? 'Anual'
+        : hasSem2Sub
+          ? '2º Semestre'
+          : hasSem1Sub
+            ? '1º Semestre'
+            : (formData.semester || '1º Semestre');
+
       const syncData = {
         ...formData,
         year: validatedAcademicYear,
+        semester: resolvedSemester,
         start_date: parseDateToDB(formData.start_date),
         subject_id: s1h1 || s1h2 || s2h1 || s2h2 || null,
         subject_id_sem1: s1h1 || s1h2 || null,
@@ -1960,7 +1971,7 @@ export function Classes() {
       if (formData.course) metadata.course = formData.course;
       if (validatedAcademicYear) metadata.year = validatedAcademicYear;
       if (formData.start_year) metadata.start_year = formData.start_year;
-      if (formData.semester) metadata.semester = formData.semester;
+      if (resolvedSemester) metadata.semester = resolvedSemester;
       metadata.subject_id_sem1_h1 = s1h1 || '';
       metadata.subject_id_sem1_h2 = s1h2 || '';
       metadata.subject_id_sem2_h1 = s2h1 || '';
@@ -2228,14 +2239,17 @@ export function Classes() {
   }, [selectedClass, canManipulateClass, canDelete, getClassStartYear, fetchClasses]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const target = e.target as HTMLElement;
-      const nextTabIndex = (target.tabIndex || 0) + 1;
-      const nextElement = document.querySelector(`[tabIndex="${nextTabIndex}"]`) as HTMLElement;
-      if (nextElement) {
-        nextElement.focus();
-      }
+    if (e.key !== 'Enter') return;
+    const target = e.target as HTMLElement;
+    if (target.tagName === 'TEXTAREA') return;
+    e.preventDefault();
+    const container = target.closest('form, .max-w-4xl') || document;
+    const focusables = Array.from(
+      container.querySelectorAll<HTMLElement>('input:not([type="hidden"]):not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled])')
+    );
+    const idx = focusables.indexOf(target);
+    if (idx >= 0 && idx < focusables.length - 1) {
+      focusables[idx + 1].focus();
     }
   };
 
@@ -3360,7 +3374,10 @@ export function Classes() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/grades', { state: { classId: selectedClass.id } })}
+                    onClick={() => {
+                      sessionStorage.setItem('grades_redirect', JSON.stringify({ classId: selectedClass.id }));
+                      navigate('/grades');
+                    }}
                     className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
                   >
                     <span>Notas</span>
@@ -3368,7 +3385,7 @@ export function Classes() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/courses')}
+                    onClick={() => navigate('/courses', { state: selectedClassCourseObj?.id ? { courseId: selectedClassCourseObj.id } : undefined })}
                     className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
                   >
                     <span>Cursos</span>
@@ -3403,7 +3420,7 @@ export function Classes() {
                     <h4 className="text-sm font-semibold text-slate-900">Identificação e curso</h4>
                     <button
                       type="button"
-                      onClick={() => navigate('/courses')}
+                      onClick={() => navigate('/courses', { state: selectedCourseObj?.id ? { courseId: selectedCourseObj.id } : undefined })}
                       className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
                     >
                       <span>Gerenciar cursos</span>
@@ -3876,6 +3893,9 @@ export function Classes() {
                       </span>
                       <span className="text-[11px] text-slate-500 block">
                         Permite emissão de diploma após 1 ano letivo (dispensa exigência regular de 4 anos).
+                        {selectedCourseDurationYears && selectedCourseDurationYears <= 2 && selectedCourseDurationLabel
+                          ? ` Recomendado para este curso (${selectedCourseDurationLabel}).`
+                          : ''}
                       </span>
                     </div>
                     <input
@@ -5665,6 +5685,7 @@ export function Classes() {
                   const rawObs = selectedClass.observations || '';
                   const cleaned = rawObs
                     .replace(/\[METADATA:[\s\S]*?\]/gi, '')
+                    .replace(/\[UNIT_ID:[^\]]+\]/gi, '')
                     .replace(/\{[\s\S]*?\}/g, '')
                     .replace(/is_special\s*:\s*(true|false)/gi, '')
                     .replace(/["']?is_special["']?\s*:\s*(true|false)/gi, '')
