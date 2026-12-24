@@ -1022,6 +1022,7 @@ export function Teachers() {
           .replace(/\[SUBJECTS:(\[[\s\S]*?\])\]/g, '')
           .replace(/\[SUBJECTS:\[[\s\S]*?\]\]/g, '')
           .replace(/\[PHOTO_URL:[\s\S]*?\]/g, '')
+          .replace(/\[UNIT_ID:[\s\S]*?\]/g, '')
           .replace(/\]\]$/g, '')
           .trim();
           
@@ -1335,6 +1336,7 @@ export function Teachers() {
                   .replace(/\[SUBJECTS:(\[[\s\S]*?\])\]/g, '')
                   .replace(/\[SUBJECTS:\[[\s\S]*?\]\]/g, '')
                   .replace(/\[PHOTO_URL:[\s\S]*?\]/g, '')
+                  .replace(/\[UNIT_ID:[\s\S]*?\]/g, '')
                   .replace(/\]\]$/g, '')
                   .trim();
                 return cleanedObs || 'Nenhuma observação registrada.';
@@ -2133,12 +2135,11 @@ export function Teachers() {
                   <textarea 
                     disabled={!isEditing}
                     value={(formData.observations || '')
-                      .replace(/\[SUBJECTS:(\[[\s\S]*?\])\]/g, '')
-                      .replace(/\[SUBJECTS:\[[\s\S]*?\]\]/g, '')
-                      .replace(/\[PHOTO_URL:[\s\S]*?\]/g, '')
-                      .replace(/\[UNIT_ID:[\s\S]*?\]/g, '')
-                      .replace(/\]\]$/g, '')
-                      .trim()}
+                      .replace(/(?:\r?\n)?\[SUBJECTS:(\[[\s\S]*?\])\]/g, '')
+                      .replace(/(?:\r?\n)?\[SUBJECTS:\[[\s\S]*?\]\]/g, '')
+                      .replace(/(?:\r?\n)?\[PHOTO_URL:[\s\S]*?\]/g, '')
+                      .replace(/(?:\r?\n)?\[UNIT_ID:[\s\S]*?\]/g, '')
+                      .replace(/\]\]$/g, '')}
                     onChange={(e) => setFormData({...formData, observations: e.target.value})}
                     onKeyDown={handleKeyDown}
                     rows={4}

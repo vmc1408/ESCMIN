@@ -639,12 +639,16 @@ export function Subjects() {
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
-      e.preventDefault();
       const target = e.target as HTMLElement;
-      const nextTabIndex = (target.tabIndex || 0) + 1;
-      const nextElement = document.querySelector(`[tabIndex="${nextTabIndex}"]`) as HTMLElement;
-      if (nextElement) {
-        nextElement.focus();
+      if (target.tagName === 'TEXTAREA') return;
+      e.preventDefault();
+      const container = target.closest('form') || target.closest('.overflow-y-auto') || document;
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>('input:not([type="hidden"]):not([disabled]), select:not([disabled])')
+      ).filter(el => el.offsetParent !== null && !el.closest('[aria-hidden="true"]'));
+      const currentIndex = focusable.indexOf(target);
+      if (currentIndex >= 0 && currentIndex + 1 < focusable.length) {
+        focusable[currentIndex + 1].focus();
       }
     }
   };
@@ -1085,7 +1089,6 @@ export function Subjects() {
                         onKeyDown={handleKeyDown}
                         title="Código identificador da disciplina (ex: TEO101)"
                         className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                        tabIndex={1}
                       />
                     </div>
                     <div className="col-span-12 sm:col-span-9 space-y-1">
@@ -1098,7 +1101,6 @@ export function Subjects() {
                         onKeyDown={handleKeyDown}
                         title="Nome oficial da disciplina no currículo"
                         className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                        tabIndex={2}
                       />
                     </div>
                     {hasMultipleUnits && (
@@ -1178,7 +1180,6 @@ export function Subjects() {
                         onKeyDown={handleKeyDown}
                         title="Selecionar professor titular responsável pela disciplina"
                         className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                        tabIndex={4}
                       >
                         <option value="">Selecione o professor responsável...</option>
                         {qualifiedTeachers.length > 0 ? (
@@ -1222,7 +1223,6 @@ export function Subjects() {
                         onKeyDown={handleKeyDown}
                         title="Definir se a disciplina está ativa ou inativa"
                         className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                        tabIndex={11}
                       >
                         <option value="Ativo">Ativo</option>
                         <option value="Inativo">Inativo</option>
@@ -1335,16 +1335,15 @@ export function Subjects() {
                   <textarea 
                     disabled={!isEditing}
                     value={(formData.program_content || '')
-                      .replace(/\[METADATA:\{[\s\S]*?\}\]/g, '')
-                      .replace(/\s*\}\]\s*$/g, '') // Robust cleaning of orphaned brackets
-                      .trim()}
+                      .replace(/(?:\r?\n)?\[METADATA:\{[\s\S]*?\}\]/g, '')
+                      .replace(/(?:\r?\n)?\[UNIT_ID:[^\]]+\]/g, '')
+                      .replace(/\}\]\s*$/, '')}
                     onChange={(e) => setFormData({...formData, program_content: e.target.value})}
                     onKeyDown={handleKeyDown}
                     rows={12}
                     placeholder="Descreva aqui o conteúdo programático da disciplina..."
                     title="Ementa e conteúdo programático da disciplina"
                     className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60 resize-none"
-                    tabIndex={3}
                   />
                 </section>
               </div>
@@ -1600,6 +1599,7 @@ export function Subjects() {
               <div className="text-[8pt] leading-relaxed text-justify whitespace-pre-wrap text-slate-800 p-1 flex-1 min-h-[140px]">
                 {(selectedSubject.program_content || '')
                   .replace(/\[METADATA:\{[\s\S]*?\}\]/g, '')
+                  .replace(/\[UNIT_ID:[^\]]+\]/g, '')
                   .replace(/\s*\}\]\s*$/g, '')
                   .trim() || 'Nenhum conteúdo programático detalhado cadastrado.'}
               </div>
