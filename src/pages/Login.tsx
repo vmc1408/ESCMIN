@@ -1357,7 +1357,7 @@ export function Login() {
       </motion.main>
 
       {/* Bottom Footer Branding: Preserves Bottom-Left Circled System Info */}
-      <footer className="relative z-10 pt-5 pb-1 flex flex-col items-center justify-center text-center gap-1 shrink-0">
+      <footer className="relative z-10 w-full pt-5 pb-1 flex flex-col items-center justify-center text-center gap-1 shrink-0">
         <div className="flex items-center justify-center gap-2">
           <CheckCircle className="text-amber-400 shrink-0" size={14} />
           <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
@@ -1367,7 +1367,9 @@ export function Login() {
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-100/75">
           {institutionName}
         </p>
-        <PWAInstallButton />
+        <div className="mt-2 sm:mt-0 sm:absolute sm:right-0 sm:bottom-1">
+          <PWAInstallButton />
+        </div>
       </footer>
     </div>
   );

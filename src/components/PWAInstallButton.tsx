@@ -28,15 +28,22 @@ export function PWAInstallButton() {
         type="button"
         onClick={promptInstall}
         disabled={isInstalling}
+        aria-label="Instalar aplicativo ESCMIN neste dispositivo"
         title={
           canAutoInstall
-            ? 'Instalar o sistema neste dispositivo com o ícone oficial'
-            : 'Ver instruções para instalar o sistema neste dispositivo'
+            ? 'Instalar o ESCMIN neste dispositivo com o ícone oficial'
+            : 'Ver instruções para instalar o ESCMIN neste dispositivo'
         }
-        className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-teal-100/85 backdrop-blur-sm transition-colors duration-200 hover:border-amber-400/45 hover:bg-white/[0.12] hover:text-white focus:outline-none focus:ring-2 focus:ring-amber-400/40 cursor-pointer disabled:opacity-60"
+        className="group inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium tracking-wide text-teal-50/60 transition-all duration-200 hover:bg-white/[0.07] hover:text-white focus:outline-none focus:ring-1 focus:ring-amber-300/40 cursor-pointer disabled:opacity-50"
       >
-        <Download size={12} className="text-amber-400 shrink-0" />
-        <span>{isInstalling ? 'Instalando...' : 'Instalar sistema'}</span>
+        <Download
+          size={13}
+          strokeWidth={1.75}
+          className="text-amber-300/70 shrink-0 transition-transform duration-200 group-hover:translate-y-[1px] group-hover:text-amber-300"
+        />
+        <span className="border-b border-transparent transition-colors duration-200 group-hover:border-white/30">
+          {isInstalling ? 'Instalando...' : 'Instalar app'}
+        </span>
       </button>
 
       <AnimatePresence>
