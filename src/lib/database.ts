@@ -1173,7 +1173,13 @@ export const getInstitutionSettings = async () => {
     let cachedInst: any = null;
     try {
       const raw = localStorage.getItem('cached_institution_settings');
-      if (raw) cachedInst = sanitizeInstitutionSettings(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        cachedInst = sanitizeInstitutionSettings(parsed);
+        if (parsed?.name !== cachedInst.name) {
+          localStorage.setItem('cached_institution_settings', JSON.stringify(cachedInst));
+        }
+      }
     } catch {}
 
     if (!isSupabaseConfigured) {
@@ -1207,7 +1213,11 @@ export const getInstitutionSettings = async () => {
     console.warn('[Supabase] Aviso ao buscar configurações da instituição:', err?.message || err);
     try {
       const raw = localStorage.getItem('cached_institution_settings');
-      if (raw) return sanitizeInstitutionSettings(JSON.parse(raw));
+      if (raw) {
+        const sanitized = sanitizeInstitutionSettings(JSON.parse(raw));
+        localStorage.setItem('cached_institution_settings', JSON.stringify(sanitized));
+        return sanitized;
+      }
     } catch {}
     return defaultFallback;
   }

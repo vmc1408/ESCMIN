@@ -5,6 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getItemUnitId, getUserRestrictedUnit } from '../lib/unitService';
 import { DEFAULT_LOGO } from '../lib/default-logo';
+import { resolveOfficialInstitutionName, sanitizeInstitutionSettings } from '../lib/institutionIdentity';
 import { APP_VERSION_LABEL } from '../lib/appVersion';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useViewportMode } from '../hooks/useViewportMode';
@@ -63,7 +64,7 @@ export function Login() {
   const [institution, setInstitution] = useState<any>(() => {
     try {
       const cached = localStorage.getItem('cached_institution_settings');
-      return cached ? JSON.parse(cached) : null;
+      return cached ? sanitizeInstitutionSettings(JSON.parse(cached)) : null;
     } catch (e) {
       return null;
     }
@@ -740,7 +741,7 @@ export function Login() {
     const cityRaw = (institution?.city || institution?.city_uf || 'GUARULHOS').split('/')[0].trim();
     return cityRaw.toUpperCase().startsWith('DIOCESE DE') ? cityRaw.toUpperCase() : `DIOCESE DE ${cityRaw.toUpperCase()}`;
   })();
-  const institutionName = institution?.name || 'Escola Diocesana de Ministério';
+  const institutionName = resolveOfficialInstitutionName(institution);
 
   const connectionErrorOverlay = !isConnected ? (
     <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-[9999]">

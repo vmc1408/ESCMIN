@@ -21,6 +21,7 @@ import {
 import { Unit } from '../types';
 import { financialConfigService } from './financialConfigService';
 import { normalizeRegistrationNumber, formatLocalYYYYMMDD } from '../lib/utils';
+import { sanitizeInstitutionSettings } from '../lib/institutionIdentity';
 
 export type BackupCategory =
   | 'Administrativo'
@@ -1449,8 +1450,9 @@ export async function executeParameterizedRestore(
         const instList = Array.isArray(dataObj.institution_settings) ? dataObj.institution_settings : [];
         const mainInst = instList[0] || manifest.system_snapshot?.institution_settings;
         if (mainInst) {
-          localStorage.setItem('cached_institution_settings', JSON.stringify(mainInst));
-          await syncMatrizWithInstitution(mainInst).catch(() => {});
+          const sanitizedInst = sanitizeInstitutionSettings(mainInst);
+          localStorage.setItem('cached_institution_settings', JSON.stringify(sanitizedInst));
+          await syncMatrizWithInstitution(sanitizedInst).catch(() => {});
         } else {
           await getInstitutionSettings().catch(() => null);
         }
