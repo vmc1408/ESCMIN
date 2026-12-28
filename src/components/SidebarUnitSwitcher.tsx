@@ -1,13 +1,20 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Building2, ChevronDown, Check, GraduationCap, ExternalLink } from 'lucide-react';
 import { useUnits } from '../contexts/UnitContext';
 import { useAuth } from '../contexts/AuthContext';
 import { getUnitColorTheme } from '../lib/unitColors';
 import { cn } from '../lib/utils';
+import { ConfirmDialog } from './ConfirmDialog';
 
-export function SidebarUnitSwitcher() {
+interface SidebarUnitSwitcherProps {
+  onUnitSwitched?: () => void;
+}
+
+export function SidebarUnitSwitcher({ onUnitSwitched }: SidebarUnitSwitcherProps = {}) {
   const { profile } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { 
     activeUnits, 
     hasMultipleUnits, 
@@ -21,6 +28,7 @@ export function SidebarUnitSwitcher() {
   } = useUnits();
 
   const [isOpen, setIsOpen] = useState(false);
+  const [pendingUnit, setPendingUnit] = useState<{ id: string; name: string; isMain: boolean } | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Se o usuário pode alternar unidades e a unidade ativa estiver como 'all' (legado), migra para a Matriz
@@ -181,8 +189,10 @@ export function SidebarUnitSwitcher() {
                       type="button"
                       title={`Alternar contexto operacional para ${u.name}${isMain ? ' (Matriz)' : ' (Filial)'}`}
                       onClick={() => {
-                        setSelectedUnitId(u.id);
                         setIsOpen(false);
+                        if (!isSelected) {
+                          setPendingUnit({ id: u.id, name: u.name, isMain });
+                        }
                       }}
                       className={cn(
                         "w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-left border",
@@ -242,6 +252,30 @@ export function SidebarUnitSwitcher() {
           )}
         </>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingUnit)}
+        variant="warning"
+        title="Trocar de unidade operacional?"
+        message={
+          pendingUnit
+            ? `Você está alternando de "${currentUnitDisplayName}" para "${pendingUnit.name}${pendingUnit.isMain ? ' (Matriz)' : ' (Filial / Polo)'}".\n\nTodos os formulários, cadastros, filtros e janelas abertos serão fechados para carregar exclusivamente os dados da unidade selecionada. Alterações não salvas serão descartadas.`
+            : ''
+        }
+        confirmLabel="Trocar e recarregar"
+        cancelLabel="Manter unidade atual"
+        onCancel={() => setPendingUnit(null)}
+        onConfirm={() => {
+          if (pendingUnit) {
+            if (location.state !== null && location.state !== undefined) {
+              navigate(location.pathname + location.search, { replace: true, state: null });
+            }
+            setSelectedUnitId(pendingUnit.id);
+            onUnitSwitched?.();
+          }
+          setPendingUnit(null);
+        }}
+      />
     </div>
   );
 }

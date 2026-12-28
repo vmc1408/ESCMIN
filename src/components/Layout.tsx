@@ -1,19 +1,50 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Sidebar } from './Sidebar';
 import { Navbar } from './Navbar';
-import { Outlet, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, CheckCircle2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { MobileBottomNav } from './MobileBottomNav';
+import { useUnits } from '../contexts/UnitContext';
 
 export function Layout() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [unitSwitchNotice, setUnitSwitchNotice] = useState<string | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { selectedUnitId, selectedUnit, getUnitName } = useUnits();
+  const mainRef = useRef<HTMLElement>(null);
+  const prevUnitIdRef = useRef<string>(selectedUnitId);
 
   // Fechar sidebar ao mudar de rota ou parâmetros no mobile
   useEffect(() => {
     setIsSidebarOpen(false);
   }, [location.pathname, location.search]);
+
+  // Ao trocar de unidade/polo: fecha formulários e modais via remount por key,
+  // limpa location.state antigo, volta ao topo e notifica a unidade carregada.
+  useEffect(() => {
+    if (prevUnitIdRef.current === selectedUnitId) return;
+    prevUnitIdRef.current = selectedUnitId;
+
+    setIsSidebarOpen(false);
+    mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+
+    if (location.state !== null && location.state !== undefined) {
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+
+    const label = selectedUnitId === 'all'
+      ? 'Todas as unidades'
+      : (getUnitName(selectedUnitId) || selectedUnit?.name || selectedUnitId);
+    setUnitSwitchNotice(`Dados carregados para: ${label}`);
+  }, [selectedUnitId, selectedUnit, getUnitName, location.pathname, location.search, location.state, navigate]);
+
+  useEffect(() => {
+    if (!unitSwitchNotice) return;
+    const timer = window.setTimeout(() => setUnitSwitchNotice(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [unitSwitchNotice]);
 
   // Prevenir scroll quando sidebar aberto no mobile
   useEffect(() => {
@@ -58,15 +89,31 @@ export function Layout() {
           <Navbar />
         </div>
         <main 
+          ref={mainRef}
           className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 sm:px-3.5 lg:px-5 pb-24 lg:pb-6 pt-0 custom-scrollbar print:block print:w-full print:overflow-visible print:p-0 [overflow-anchor:none]"
           style={{ overflowAnchor: 'none' }}
         >
-          <div className="max-w-[1560px] w-full min-w-0 mx-auto print:block print:w-full print:max-w-none">
+          <div
+            key={selectedUnitId}
+            className="max-w-[1560px] w-full min-w-0 mx-auto print:block print:w-full print:max-w-none"
+          >
             <Outlet />
           </div>
         </main>
         <MobileBottomNav onOpenMenu={() => setIsSidebarOpen(true)} />
       </div>
+
+      {unitSwitchNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-modal-ignore="true"
+          className="fixed bottom-20 lg:bottom-5 right-4 z-[450] flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold border border-slate-700 shadow-xl print:hidden animate-in fade-in slide-in-from-bottom-2 duration-200"
+        >
+          <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+          <span>{unitSwitchNotice}</span>
+        </div>
+      )}
     </div>
   );
 }

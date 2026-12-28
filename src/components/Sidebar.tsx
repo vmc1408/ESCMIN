@@ -848,7 +848,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       </div>
 
       {/* Switcher de Seleção de Unidade / Polo Operacional */}
-      <SidebarUnitSwitcher />
+      <SidebarUnitSwitcher onUnitSwitched={onClose} />
 
       {/* Aviso de Limite de Atalhos (se tentar ultrapassar 10) */}
       {notice && (

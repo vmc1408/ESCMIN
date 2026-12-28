@@ -167,6 +167,28 @@ export function Subjects() {
     return isItemInUnit(sUnit, globalUnitId, activeUnits);
   }, [canSwitchUnit, globalUnitId, activeUnits]);
 
+  const prevUnitIdRef = React.useRef<string>(globalUnitId);
+
+  useEffect(() => {
+    if (prevUnitIdRef.current === globalUnitId) return;
+    prevUnitIdRef.current = globalUnitId;
+    if (!globalUnitId || globalUnitId === 'all') return;
+
+    if (selectedSubject) {
+      const subjUnit = selectedSubject.unit_id || 'matriz';
+      const isShared = subjUnit === 'all' || subjUnit === 'todas';
+      if (!isShared && !isItemInUnit(subjUnit, globalUnitId, activeUnits)) {
+        setSelectedSubject(null);
+        setIsEditing(false);
+        setShowDeleteConfirm(false);
+        setToggleStatusConfirm(null);
+        setFormData({});
+      }
+    } else if (isEditing) {
+      setFormData(prev => ({ ...prev, unit_id: globalUnitId }));
+    }
+  }, [globalUnitId, selectedSubject, isEditing, activeUnits]);
+
   useEffect(() => {
     if (notification) {
       const timer = setTimeout(() => setNotification(null), 3000);

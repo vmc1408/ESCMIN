@@ -108,6 +108,25 @@ export function Courses() {
   const [courseSecurityModal, setCourseSecurityModal] = useState<{ course: Course; safety: CourseSafetyCheckResult } | null>(null);
   const [isProcessingSecurityAction, setIsProcessingSecurityAction] = useState(false);
 
+  const prevUnitIdRef = React.useRef<string>(globalUnitId);
+
+  useEffect(() => {
+    if (prevUnitIdRef.current === globalUnitId) return;
+    prevUnitIdRef.current = globalUnitId;
+    if (!globalUnitId || globalUnitId === 'all') return;
+
+    if (showModal && editingCourse) {
+      const courseUnit = getItemUnitId(editingCourse) || 'all';
+      const isShared = courseUnit === 'all' || courseUnit === 'todas';
+      if (!isShared && !isItemInUnit(courseUnit, globalUnitId, activeUnits)) {
+        setShowModal(false);
+        setEditingCourse(null);
+      }
+    } else if (showModal && !editingCourse) {
+      setFormData(prev => ({ ...prev, unit_id: globalUnitId }));
+    }
+  }, [globalUnitId, showModal, editingCourse, activeUnits]);
+
   useEffect(() => {
     if (!notification) return;
     const timer = setTimeout(

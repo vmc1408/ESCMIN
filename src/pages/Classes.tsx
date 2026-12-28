@@ -407,6 +407,7 @@ export function Classes() {
   allEnrollmentsRef.current = allEnrollments;
   const restoreRequestIdRef = React.useRef(0);
   const handledLocationNavRef = React.useRef<string | null>(null);
+  const prevUnitIdRef = React.useRef<string>(globalUnitId);
   const [formData, setFormData] = useState<Partial<Class>>({
     status: 'Ativo',
     days_of_week: [],
@@ -415,6 +416,35 @@ export function Classes() {
     start_date: '',
     unit_id: 'matriz'
   });
+
+  useEffect(() => {
+    if (prevUnitIdRef.current === globalUnitId) return;
+    prevUnitIdRef.current = globalUnitId;
+    if (!globalUnitId || globalUnitId === 'all') return;
+
+    if (selectedClass) {
+      const clsUnit = getItemUnitId(selectedClass) || 'matriz';
+      const isShared = clsUnit === 'all' || clsUnit === 'todas';
+      if (!isShared && !isItemInUnit(clsUnit, globalUnitId, activeUnits)) {
+        setSelectedClass(null);
+        setIsEditing(false);
+        setShowDeleteConfirm(false);
+        setShowStudentsModal(false);
+        setShowRestoreStudentsModal(false);
+        setClassSecurityModal(null);
+        setFormData({
+          status: 'Ativo',
+          days_of_week: [],
+          year: '1º Ano',
+          semester: '1º Semestre',
+          start_date: '',
+          unit_id: globalUnitId
+        });
+      }
+    } else if (isEditing) {
+      setFormData(prev => ({ ...prev, unit_id: globalUnitId }));
+    }
+  }, [globalUnitId, selectedClass, isEditing, activeUnits]);
 
   const [acadSettings, setAcadSettings] = useState<any>(null);
   const [selectedYearFilter, setSelectedYearFilter] = useState<string>('Todos');

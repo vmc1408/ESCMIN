@@ -223,6 +223,29 @@ export function Teachers() {
       closeWebcam();
     }
   }, [isEditing, showWebcam, closeWebcam]);
+  const prevUnitIdRef = useRef<string>(globalUnitId);
+
+  useEffect(() => {
+    if (prevUnitIdRef.current === globalUnitId) return;
+    prevUnitIdRef.current = globalUnitId;
+    if (!globalUnitId || globalUnitId === 'all') return;
+
+    if (selectedTeacher) {
+      const teacherUnit = getItemUnitId(selectedTeacher) || 'all';
+      const isShared = teacherUnit === 'all' || teacherUnit === 'todas';
+      if (!isShared && !isItemInUnit(teacherUnit, globalUnitId, activeUnits)) {
+        setSelectedTeacher(null);
+        setIsEditing(false);
+        setShowDeleteConfirm(false);
+        setToggleStatusConfirm(null);
+        closeWebcam();
+        setFormData({});
+      }
+    } else if (isEditing) {
+      setFormData(prev => ({ ...prev, unit_id: globalUnitId }));
+    }
+  }, [globalUnitId, selectedTeacher, isEditing, activeUnits, closeWebcam]);
+
   const [hoverShowList, setHoverShowList] = useState(false);
   const [formData, setFormData] = useState<Partial<Teacher>>({});
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);

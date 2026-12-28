@@ -269,6 +269,8 @@ export function Students() {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [notification, setNotification] = useState<{type: 'success' | 'error', message: string} | null>(null);
 
+  const prevUnitIdRef = React.useRef<string>(globalUnitId);
+
   useEffect(() => {
     if (!notification) return;
     const timer = setTimeout(
@@ -475,6 +477,34 @@ export function Students() {
       closeWebcam();
     }
   }, [isEditing, showWebcam, closeWebcam]);
+
+  useEffect(() => {
+    if (prevUnitIdRef.current === globalUnitId) return;
+    prevUnitIdRef.current = globalUnitId;
+    if (!globalUnitId || globalUnitId === 'all') return;
+
+    if (selectedClassId) {
+      const cls = classes.find(c => c.id === selectedClassId);
+      if (cls && !isItemInUnit(getItemUnitId(cls), globalUnitId, activeUnits)) {
+        setSelectedClassId('');
+      }
+    }
+
+    if (selectedStudent) {
+      const studentClass = classes.find(c => c.id === selectedStudent.class_id);
+      const studentUnit = getItemUnitId(selectedStudent) || (studentClass ? getItemUnitId(studentClass) : 'matriz');
+      if (!isItemInUnit(studentUnit, globalUnitId, activeUnits)) {
+        setSelectedStudent(null);
+        setIsEditing(false);
+        setShowDeleteConfirm(false);
+        setToggleStatusConfirm(null);
+        closeWebcam();
+        setFormData(INITIAL_STUDENT_STATE);
+      }
+    } else if (isEditing) {
+      setFormData(prev => ({ ...prev, unit_id: globalUnitId }));
+    }
+  }, [globalUnitId, selectedStudent, selectedClassId, isEditing, classes, activeUnits, closeWebcam]);
 
   // Cálculo em tempo real do tamanho válido e tipo de numeração do RG
   const rgValidation = useMemo(() => {
