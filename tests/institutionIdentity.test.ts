@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_OFFICIAL_DIOCESE_NAME,
   DEFAULT_OFFICIAL_INSTITUTION_NAME,
   isUnitLabelAsInstitutionName,
+  resolveOfficialDioceseName,
   resolveOfficialInstitutionName,
   sanitizeInstitutionSettings,
 } from '../src/lib/institutionIdentity';
@@ -51,4 +53,13 @@ test('sanitizeInstitutionSettings preserves other fields and heals corrupted uni
   assert.equal(sanitized.subtitle, 'Pe. José Fernando de Brito');
   assert.equal(sanitized.city_uf, 'Guarulhos/SP');
   assert.deepEqual(Object.keys(sanitized).sort(), ['city_uf', 'id', 'name', 'subtitle']);
+});
+
+test('resolveOfficialDioceseName resolves diocese cleanly from diocese_name, city_uf, or fallback', () => {
+  assert.equal(resolveOfficialDioceseName({ city_uf: 'Guarulhos - SP' }), 'DIOCESE DE GUARULHOS');
+  assert.equal(resolveOfficialDioceseName({ city_uf: 'Guarulhos/SP' }), 'DIOCESE DE GUARULHOS');
+  assert.equal(resolveOfficialDioceseName({ city: 'Diocese de Guarulhos' }), 'DIOCESE DE GUARULHOS');
+  assert.equal(resolveOfficialDioceseName({ diocese_name: 'Mogi das Cruzes' }), 'DIOCESE DE MOGI DAS CRUZES');
+  assert.equal(resolveOfficialDioceseName({ diocese_name: 'Diocese de São Miguel Paulista' }), 'DIOCESE DE SÃO MIGUEL PAULISTA');
+  assert.equal(resolveOfficialDioceseName(null), DEFAULT_OFFICIAL_DIOCESE_NAME);
 });

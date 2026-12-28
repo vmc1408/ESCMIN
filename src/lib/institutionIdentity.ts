@@ -78,6 +78,38 @@ export function resolveOfficialInstitutionName(
 }
 
 /**
+ * Retorna a identificação oficial da Diocese (ex.: "DIOCESE DE GUARULHOS")
+ * para cabeçalhos de certificados, diplomas e documentos institucionais.
+ */
+export const DEFAULT_OFFICIAL_DIOCESE_NAME = 'DIOCESE DE GUARULHOS';
+
+export function resolveOfficialDioceseName(
+  institution?: { diocese_name?: string | null; city_uf?: string | null; city?: string | null } | null,
+  fallback: string = DEFAULT_OFFICIAL_DIOCESE_NAME
+): string {
+  const explicitDiocese = typeof institution?.diocese_name === 'string' ? institution.diocese_name.trim() : '';
+  if (explicitDiocese) {
+    const upper = explicitDiocese.toUpperCase();
+    return upper.startsWith('DIOCESE') ? upper : `DIOCESE DE ${upper}`;
+  }
+
+  const rawLocation = String(institution?.city_uf || institution?.city || '').trim();
+  if (rawLocation) {
+    const upper = rawLocation.toUpperCase();
+    if (upper.startsWith('DIOCESE')) return upper;
+    // Remove sufixo de UF em formatos "Guarulhos/SP" ou "Guarulhos - SP"
+    const cityOnly = rawLocation
+      .split('/')[0]
+      .replace(/\s*[-–—]\s*[A-Za-z]{2}\s*$/, '')
+      .trim()
+      .toUpperCase();
+    if (cityOnly) return `DIOCESE DE ${cityOnly}`;
+  }
+
+  return fallback;
+}
+
+/**
  * Sanitiza um objeto de configurações institucionais garantindo que `name`
  * contenha a identificação oficial e nunca um nome de unidade/polo.
  */

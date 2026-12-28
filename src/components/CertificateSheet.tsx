@@ -1,7 +1,7 @@
 import React from 'react';
 import type { InstitutionSettings } from '../types';
 import { parseSafeDateOrNull } from '../lib/utils';
-import { resolveOfficialInstitutionName } from '../lib/institutionIdentity';
+import { resolveOfficialDioceseName, resolveOfficialInstitutionName } from '../lib/institutionIdentity';
 
 export interface CertificateSheetProps {
   type: string;
@@ -58,7 +58,7 @@ export const getCertificateTypeLabel = (type: string): string => {
 
 export const getCertificateTitle = (type: string): string => {
   if (type === 'participação') return 'CERTIFICADO DE PARTICIPAÇÃO';
-  if (isDiplomaCertificateType(type)) return 'DIPLOMA ACADÊMICO';
+  if (isDiplomaCertificateType(type)) return 'DIPLOMA';
   return 'CERTIFICADO DE CONCLUSÃO';
 };
 
@@ -182,7 +182,7 @@ export const renderCertificateInnerContent = (
           <div className="flex items-center justify-center gap-6">
             <div className="h-[2px] w-14 bg-black/60" />
             <h1 className="text-3xl font-bold text-black tracking-[0.2em] uppercase font-display">
-              DIPLOMA ACADÊMICO
+              DIPLOMA
             </h1>
             <div className="h-[2px] w-14 bg-black/60" />
           </div>
@@ -310,7 +310,10 @@ export const CertificateSheet: React.FC<CertificateSheetProps> = ({
               referrerPolicy="no-referrer"
             />
           )}
-          <div className="text-left space-y-1">
+          <div className="text-left space-y-0.5">
+            <p className="text-[11px] font-sans font-extrabold uppercase tracking-[0.26em] text-slate-600 leading-tight">
+              {resolveOfficialDioceseName(institution)}
+            </p>
             <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
               {resolveOfficialInstitutionName(institution).toUpperCase()}
             </h2>
