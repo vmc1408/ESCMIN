@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getItemUnitId, getUserRestrictedUnit } from '../lib/unitService';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { resolveOfficialInstitutionName, sanitizeInstitutionSettings } from '../lib/institutionIdentity';
-import { APP_VERSION_LABEL } from '../lib/appVersion';
+import { useAppVersion } from '../lib/appVersion';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useViewportMode } from '../hooks/useViewportMode';
 import sanctuaryBgImg from '../assets/images/login_bg_sanctuary_1794530752025.jpg';
@@ -46,6 +46,7 @@ const BACKGROUND_IMAGES = [
 ];
 
 export function Login() {
+  const { versionLabel: appVersionLabel } = useAppVersion();
   const { mode: viewportMode, isDesktop } = useViewportMode();
   const [email, setEmail] = useState(() => {
     return localStorage.getItem('remembered_email') || '';
@@ -1314,7 +1315,7 @@ export function Login() {
             <div className="flex items-center justify-center gap-1.5 text-slate-500">
               <CheckCircle className="text-teal-600 shrink-0" size={13} />
               <span className="text-[10px] font-bold uppercase tracking-[0.14em]">
-                {APP_VERSION_LABEL} · Modo Mobile
+                {appVersionLabel} · Modo Mobile
               </span>
             </div>
             <PWAInstallButton />
@@ -1368,7 +1369,7 @@ export function Login() {
           <div className="flex items-center justify-center gap-2">
             <CheckCircle className="text-amber-400 shrink-0" size={14} />
             <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/90">
-              Sistema de Gestão Acadêmica {APP_VERSION_LABEL}
+              Sistema de Gestão Acadêmica {appVersionLabel}
             </span>
           </div>
           <div className="mt-1 sm:absolute sm:right-0 sm:bottom-1">
@@ -1475,7 +1476,7 @@ export function Login() {
         <div className="flex items-center justify-center gap-2">
           <CheckCircle className="text-amber-400 shrink-0" size={14} />
           <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/90">
-            Sistema de Gestão Acadêmica {APP_VERSION_LABEL}
+            Sistema de Gestão Acadêmica {appVersionLabel}
           </span>
         </div>
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-100/75">

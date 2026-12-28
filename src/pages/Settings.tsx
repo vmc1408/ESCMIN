@@ -67,7 +67,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useLocation } from 'react-router-dom';
 import { fetchAddressByCEP } from '../lib/cepUtils';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { APP_FULL_VERSION_LABEL } from '../lib/appVersion';
+import { useAppVersion } from '../lib/appVersion';
 
 
 
@@ -103,6 +103,7 @@ const extractYearFromText = (text: string | undefined): number | null => {
 };
 
 export function Settings() {
+  const { fullVersionLabel } = useAppVersion();
   const location = useLocation();
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -2335,7 +2336,7 @@ export function Settings() {
       )}
         {(activeTab === 'institution' || (isAdmin && activeTab === 'database')) && (
           <footer className="mt-6 pt-3 border-t border-slate-200/80 flex items-center justify-end text-[11px] font-semibold tracking-wider text-slate-400">
-            <span>{APP_FULL_VERSION_LABEL}</span>
+            <span>{fullVersionLabel}</span>
           </footer>
         )}
         </div>

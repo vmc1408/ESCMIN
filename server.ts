@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "fs";
 import http from "http";
 import path from "path";
 
@@ -10,6 +11,24 @@ async function startServer() {
   // API routes go here FIRST
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
+  });
+
+  app.get("/api/version", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    try {
+      const pkgPath = path.join(process.cwd(), "package.json");
+      const versionStatePath = path.join(process.cwd(), "version.json");
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+      let updatedAt = "";
+      try {
+        const state = JSON.parse(fs.readFileSync(versionStatePath, "utf-8"));
+        if (typeof state?.updatedAt === "string") updatedAt = state.updatedAt;
+      } catch {}
+      const version = typeof pkg?.version === "string" && pkg.version.trim() ? pkg.version.trim() : "";
+      res.json({ version, updatedAt });
+    } catch {
+      res.status(500).json({ error: "version_unavailable" });
+    }
   });
 
   if (process.env.NODE_ENV !== "production") {
