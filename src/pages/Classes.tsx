@@ -3680,6 +3680,13 @@ export function Classes() {
                           );
                         })}
                       </div>
+                      <p className="text-[11px] leading-snug text-slate-500">
+                        {(formData.status || 'Ativo') === 'Encerrada'
+                          ? 'Curso concluído: sai das turmas ativas, preserva o histórico e permite emitir certificados/diplomas depois.'
+                          : (formData.status || 'Ativo') === 'Inativo'
+                            ? 'Turma pausada ou em planejamento (não conta como ativa).'
+                            : 'Turma em andamento e visível nas operações ativas.'}
+                      </p>
                     </div>
                   </div>
                 </section>
