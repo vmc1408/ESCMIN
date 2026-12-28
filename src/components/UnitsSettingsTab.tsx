@@ -971,13 +971,12 @@ export function UnitsSettingsTab({ onOpenDatabaseTab }: UnitsSettingsTabProps = 
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Identidade Visual Exclusiva (Cor no Dashboard)
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {(Object.keys(UNIT_COLOR_THEMES) as UnitColorKey[])
-                    .filter(k => k !== 'slate')
                     .map((colorKey) => {
                       const theme = UNIT_COLOR_THEMES[colorKey];
-                      const isSelected = (editingUnit.color === colorKey) || 
-                        (!editingUnit.color && colorKey === 'blue' && (editingUnit.is_main || editingUnit.id === 'matriz'));
+                      const activeKey = editingUnit.color || getUnitColorTheme(editingUnit).key;
+                      const isSelected = activeKey === colorKey;
                       
                       return (
                         <button

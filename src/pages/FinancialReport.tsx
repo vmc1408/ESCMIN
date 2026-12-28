@@ -1390,7 +1390,7 @@ return (
         type="button"
         onClick={() => setActiveView('status')}
         className={cn(
-          "flex-1 min-w-[220px] py-2 px-3.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
+          "flex-1 min-w-0 sm:min-w-[220px] py-2 px-3 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
           activeView === 'status'
             ? "bg-[#00174b] text-white shadow-sm"
             : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
@@ -1403,7 +1403,7 @@ return (
         type="button"
         onClick={() => setActiveView('payments')}
         className={cn(
-          "flex-1 min-w-[220px] py-2 px-3.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
+          "flex-1 min-w-0 sm:min-w-[220px] py-2 px-3 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer",
           activeView === 'payments'
             ? "bg-[#00174b] text-white shadow-sm"
             : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"

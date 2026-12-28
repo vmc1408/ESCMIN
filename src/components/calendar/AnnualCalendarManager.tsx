@@ -2207,7 +2207,7 @@ export function AnnualCalendarManager({
                   </select>
                 </div>
 
-                <div className="max-h-96 overflow-y-auto border border-slate-200 rounded-xl">
+                <div className="max-h-96 overflow-auto border border-slate-200 rounded-xl min-w-0">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="bg-slate-50 text-[10px] font-bold text-slate-600 uppercase tracking-wider sticky top-0 border-b border-slate-200">
                       <tr>

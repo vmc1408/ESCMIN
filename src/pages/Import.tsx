@@ -769,7 +769,7 @@ export function Import() {
         <div className="space-y-6">
           {/* Step Breadcrumbs */}
           <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
-            <div className="grid grid-cols-5 gap-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-center">
               {[
                 { id: 'type', label: '1. Seleção de Tipo' },
                 { id: 'upload', label: '2. Envio da Planilha' },
@@ -957,7 +957,7 @@ export function Import() {
 
           {/* STEP 4: REAL-TIME PROCESSING */}
           {step === 'processing' && (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 lg:p-8 shadow-xs space-y-6">
               <div className="text-center space-y-2">
                 <div className="inline-flex p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900">
                   <Loader2 size={32} className="animate-spin" />
@@ -1020,7 +1020,7 @@ export function Import() {
 
           {/* STEP 5: REVIEW & ROLLBACK OPTION */}
           {step === 'review' && importType && (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 lg:p-8 shadow-xs space-y-6">
               <div className="text-center space-y-2">
                 <div className="inline-flex p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700">
                   <CheckCircle2 size={40} />

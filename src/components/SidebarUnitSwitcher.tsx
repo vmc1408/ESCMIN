@@ -63,6 +63,7 @@ export function SidebarUnitSwitcher() {
   }
 
   const currentUnitTheme = getUnitColorTheme(selectedUnit || selectedUnitId);
+  const isCurrentMain = Boolean(selectedUnit?.is_main || selectedUnitId === 'matriz');
   const rawUnitName = getUnitName(selectedUnitId) || selectedUnit?.name || 'Matriz - Itapegica';
   const currentUnitDisplayName = (rawUnitName === 'Sede / Matriz' || rawUnitName === 'Sede - Matriz') 
     ? 'Matriz - Itapegica' 
@@ -74,37 +75,43 @@ export function SidebarUnitSwitcher() {
         // Modo estático para Usuários com Unidade Fixa ou Docentes
         isTeacherUser ? (
           <div 
-            className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-[#14373F] border border-[#245661] text-slate-100 shadow-2xs"
+            className={cn(
+              "flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg border shadow-2xs transition-colors duration-200",
+              currentUnitTheme.sidebarCardBg
+            )}
             title={isRestricted ? `Docente restrito ao polo: ${currentUnitDisplayName}` : 'Perfil Docente: Acesso direto às turmas sob sua regência pedagógica.'}
           >
-            <div className="w-6 h-6 rounded-md bg-teal-500/20 border border-teal-400/40 flex items-center justify-center text-teal-300 shrink-0">
+            <div className={cn("w-6 h-6 rounded-md flex items-center justify-center shrink-0", currentUnitTheme.sidebarIconBox)}>
               <GraduationCap size={13} />
             </div>
-            <div className="flex flex-col min-w-0 text-left">
+            <div className="flex flex-col min-w-0 text-left flex-1">
               <span className="font-bold text-white text-xs truncate">
                 {profile?.name || 'Docente'}
               </span>
-              <span className="text-[8px] font-bold text-teal-300 uppercase tracking-wider flex items-center gap-1 mt-0.5 truncate">
-                <span className="w-1.5 h-1.5 rounded-full bg-teal-300 inline-block animate-pulse shrink-0"></span>
-                {isRestricted ? `Área Docente • ${currentUnitDisplayName}` : 'Área Docente'}
+              <span className={cn("text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 mt-0.5 truncate", currentUnitTheme.sidebarAccentText)}>
+                <span className={cn("w-1.5 h-1.5 rounded-full inline-block shrink-0", currentUnitTheme.dotIndicator)}></span>
+                {isRestricted ? `Docente • ${currentUnitDisplayName}` : 'Área Docente'}
               </span>
             </div>
           </div>
         ) : (
           <div 
-            className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-[#14373F] border border-[#245661] text-slate-100 shadow-2xs"
+            className={cn(
+              "flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg border shadow-2xs transition-colors duration-200",
+              currentUnitTheme.sidebarCardBg
+            )}
             title={`Acesso restrito exclusivamente à unidade: ${currentUnitDisplayName}`}
           >
-            <div className="w-6 h-6 rounded-md bg-teal-500/20 border border-teal-400/40 flex items-center justify-center text-teal-300 shrink-0">
+            <div className={cn("w-6 h-6 rounded-md flex items-center justify-center shrink-0", currentUnitTheme.sidebarIconBox)}>
               <Building2 size={13} />
             </div>
-            <div className="flex flex-col min-w-0 text-left">
+            <div className="flex flex-col min-w-0 text-left flex-1">
               <span className="font-bold text-white text-xs truncate">
                 {currentUnitDisplayName}
               </span>
-              <span className="text-[8px] font-bold text-teal-300 uppercase tracking-wider flex items-center gap-1 mt-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-teal-300 inline-block"></span>
-                Unidade Atribuída
+              <span className={cn("text-[8px] font-bold uppercase tracking-wider flex items-center gap-1 mt-0.5", currentUnitTheme.sidebarAccentText)}>
+                <span className={cn("w-1.5 h-1.5 rounded-full inline-block shrink-0", currentUnitTheme.dotIndicator)}></span>
+                {isCurrentMain ? 'Matriz' : 'Filial'} • Atribuída
               </span>
             </div>
           </div>
@@ -116,24 +123,24 @@ export function SidebarUnitSwitcher() {
             type="button"
             onClick={() => setIsOpen(!isOpen)}
             className={cn(
-              "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-all cursor-pointer group shadow-2xs",
+              "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-all duration-200 cursor-pointer group shadow-2xs",
               isOpen 
-                ? "bg-[#163D46] border-teal-400 text-white" 
-                : "bg-[#14373F] hover:bg-[#18434C] border-[#245661] hover:border-teal-400/70 text-slate-100"
+                ? currentUnitTheme.sidebarCardOpenBg
+                : currentUnitTheme.sidebarCardBg
             )}
             title="Clique para alternar a unidade operacional"
           >
             <div className="flex items-center gap-2 min-w-0">
               <span className={cn(
-                "w-2 h-2 rounded-full inline-block shrink-0 shadow-2xs",
-                currentUnitTheme.dotIndicator || "bg-teal-400"
+                "w-2.5 h-2.5 rounded-full inline-block shrink-0 ring-2 ring-white/20 shadow-2xs",
+                currentUnitTheme.dotIndicator
               )} />
               <div className="flex flex-col min-w-0">
-                <span className="font-bold text-white text-xs truncate group-hover:text-teal-200 transition-colors">
+                <span className="font-bold text-white text-xs truncate transition-colors">
                   {currentUnitDisplayName}
                 </span>
-                <span className="text-[8px] font-semibold uppercase tracking-wider text-teal-200/80 mt-0.5">
-                  Unidade Ativa
+                <span className={cn("text-[8px] font-bold uppercase tracking-wider mt-0.5 flex items-center gap-1.5", currentUnitTheme.sidebarAccentText)}>
+                  <span>{isCurrentMain ? 'Matriz' : 'Filial / Polo'}</span>
                 </span>
               </div>
             </div>
@@ -141,8 +148,10 @@ export function SidebarUnitSwitcher() {
             <ChevronDown 
               size={13} 
               className={cn(
-                "text-teal-200 group-hover:text-white transition-transform duration-150 shrink-0",
-                isOpen && "rotate-180 text-teal-300"
+                "transition-transform duration-150 shrink-0",
+                currentUnitTheme.sidebarAccentText,
+                "group-hover:text-white",
+                isOpen && "rotate-180 text-white"
               )} 
             />
           </button>
@@ -154,7 +163,7 @@ export function SidebarUnitSwitcher() {
             >
               <div className="px-2 py-1 text-[8.5px] font-bold uppercase tracking-wider text-slate-200 flex items-center justify-between border-b border-[#1F4A54] pb-1 mb-1">
                 <span>Unidades Operacionais</span>
-                <span className="text-[8px] text-teal-200 font-semibold bg-teal-900/80 px-1.5 py-0.2 rounded border border-teal-700/70">
+                <span className="text-[8px] text-slate-200 font-semibold bg-white/10 px-1.5 py-0.2 rounded border border-white/15">
                   {activeUnits.length} {activeUnits.length === 1 ? 'Polo' : 'Polos'}
                 </span>
               </div>
@@ -178,21 +187,21 @@ export function SidebarUnitSwitcher() {
                       className={cn(
                         "w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-left border",
                         isSelected
-                          ? "bg-teal-600 text-white border-teal-400 shadow-2xs font-bold"
-                          : "text-slate-200 hover:bg-[#163D46] hover:text-white border-transparent"
+                          ? uTheme.sidebarActiveBg
+                          : cn("text-slate-200 hover:text-white border-transparent", uTheme.sidebarHoverBg)
                       )}
                     >
                       <div className="flex items-center gap-2 min-w-0 pr-1.5">
                         <span className={cn(
                           "w-2 h-2 rounded-full inline-block shrink-0 ring-1",
-                          isSelected ? "bg-white ring-teal-200" : `${uTheme.dotIndicator} ring-teal-900`
+                          isSelected ? "bg-white ring-white/40" : `${uTheme.dotIndicator} ring-white/15`
                         )} />
                         <div className="flex flex-col min-w-0">
                           <span className="truncate text-[11px] font-bold">{u.name}</span>
                           {u.code && (
                             <span className={cn(
                               "text-[8.5px] font-mono leading-tight",
-                              isSelected ? "text-teal-100" : "text-slate-300"
+                              isSelected ? "text-white/85" : "text-slate-300"
                             )}>
                               {u.code}
                             </span>
@@ -204,10 +213,8 @@ export function SidebarUnitSwitcher() {
                         <span className={cn(
                           "text-[8px] font-bold px-1.5 py-0.2 rounded border",
                           isSelected
-                            ? "bg-teal-700 border-teal-300 text-white"
-                            : isMain
-                            ? "bg-teal-950 border-teal-700 text-teal-200"
-                            : "bg-[#14373F] border-[#245661] text-slate-200"
+                            ? "bg-white/20 border-white/35 text-white"
+                            : uTheme.sidebarBadge
                         )}>
                           {isMain ? 'Matriz' : 'Filial'}
                         </span>

@@ -45,6 +45,8 @@ import {
   Layers
 } from 'lucide-react';
 import { DashboardRibbon } from '../components/DashboardRibbon';
+import { CompactAppLauncher } from '../components/CompactAppLauncher';
+import { useViewportMode } from '../hooks/useViewportMode';
 
 const CHART_COLORS = [
   '#2563eb', // Blue 600
@@ -108,6 +110,7 @@ import {
 
 export function Dashboard() {
   const navigate = useNavigate();
+  const { isDesktop } = useViewportMode();
   const { logout, isConnected, connError, profile, canAccess, isTeacher } = useAuth();
   const { 
     selectedUnitId, 
@@ -1579,7 +1582,7 @@ export function Dashboard() {
   }
 
   return (
-    <div className="space-y-3 sm:space-y-3.5 lg:space-y-4 p-0.5">
+    <div className="w-full max-w-full min-w-0 space-y-3 sm:space-y-3.5 lg:space-y-4 p-0.5">
 
       {(syncError || !isConnected) && (
         <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-[9999]">
@@ -1667,109 +1670,138 @@ export function Dashboard() {
         </div>
       )}
 
-      {/* Barra de Atalhos em Ribbon organizada por módulos e funções */}
+      {/* Desktop (>=1024px / 1360x768): Barra Ribbon original preservada. Tablet/Mobile: Launchpad de toque dedicado */}
       <motion.div
         initial={{ opacity: 0, y: -4 }}
         animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-full min-w-0"
       >
-        <DashboardRibbon canAccess={canAccess} />
+        {isDesktop ? (
+          <DashboardRibbon canAccess={canAccess} />
+        ) : (
+          <CompactAppLauncher canAccess={canAccess} />
+        )}
       </motion.div>
 
-      {/* Indicadores Principais Diocesanos - Paleta Harmonizada sem repetição nem arco-íris */}
+      {/* Indicadores Principais Diocesanos com moldura discreta na cor da unidade ativa */}
       <motion.div
         initial={{ opacity: 0, y: -4 }}
         animate={{ opacity: 1, y: 0 }}
-        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3"
+        className={cn(
+          "rounded-xl border shadow-2xs p-2.5 sm:p-3 transition-colors duration-200",
+          unitTheme.frameBorder,
+          unitTheme.frameBorderTop,
+          unitTheme.frameBg
+        )}
       >
-        {/* Card 1: Alunos / Matrículas (Azul Cobalto Institucional) */}
-        <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-blue-700 via-blue-800 to-blue-900 text-white shadow-xs border border-blue-600/40 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-blue-100 truncate">
-              Alunos Inscritos
-            </span>
-            <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-blue-100 shrink-0">
-              <Users size={14} />
-            </div>
-          </div>
-          <div className="flex items-baseline justify-between mt-0.5">
-            <span className="text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
-              {displayStats.students.active}
-            </span>
-            <span className="text-[10.5px] font-bold text-blue-100/90 truncate ml-1 tabular-nums">
-              {displayStats.students.total} total
+        <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={cn("w-2 h-2 rounded-full shrink-0", unitTheme.dotIndicator)} />
+            <span className={cn("text-[10px] font-black uppercase tracking-wider truncate", unitTheme.textDark)}>
+              Resumo Geral • {getUnitName(selectedUnitId) || selectedUnit?.name || 'Matriz'}
             </span>
           </div>
-          <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-blue-100/85">
-            <span className="truncate">Matrículas Ativas</span>
-          </div>
+          <span className={cn(
+            "text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border shrink-0",
+            unitTheme.badgeBg,
+            unitTheme.badgeText,
+            unitTheme.badgeBorder
+          )}>
+            {(selectedUnit?.is_main || selectedUnitId === 'matriz') ? 'Matriz' : 'Filial / Polo'}
+          </span>
         </div>
 
-        {/* Card 2: Turmas Acadêmicas (Teal da Marca Escmin) */}
-        <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-teal-600 via-teal-700 to-teal-800 text-white shadow-xs border border-teal-500/40 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-teal-100 truncate">
-              Turmas / Polos
-            </span>
-            <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-teal-100 shrink-0">
-              <GraduationCap size={14} />
+        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          {/* Card 1: Alunos / Matrículas (Azul Cobalto Institucional) */}
+          <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-blue-700 via-blue-800 to-blue-900 text-white shadow-xs border border-blue-600/40 relative overflow-hidden">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-blue-100 truncate">
+                Alunos Inscritos
+              </span>
+              <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-blue-100 shrink-0">
+                <Users size={14} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between mt-0.5">
+              <span className="text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
+                {displayStats.students.active}
+              </span>
+              <span className="text-[10.5px] font-bold text-blue-100/90 truncate ml-1 tabular-nums">
+                {displayStats.students.total} total
+              </span>
+            </div>
+            <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-blue-100/85">
+              <span className="truncate">Matrículas Ativas</span>
             </div>
           </div>
-          <div className="flex items-baseline justify-between mt-0.5">
-            <span className="text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
-              {displayStats.classes.active}
-            </span>
-            <span className="text-[10.5px] font-bold text-teal-100/90 truncate ml-1 tabular-nums">
-              {displayStats.classes.total} ativas
-            </span>
-          </div>
-          <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-teal-100/85">
-            <span className="truncate">Ciclo Letivo {currentAcademicYear}</span>
-          </div>
-        </div>
 
-        {/* Card 3: Corpo Docente (Ardósia / Grafite Institucional) */}
-        <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 text-white shadow-xs border border-slate-600/40 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-200 truncate">
-              Corpo Docente
-            </span>
-            <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-slate-200 shrink-0">
-              <UserCheck size={14} />
+          {/* Card 2: Turmas Acadêmicas (Teal da Marca Escmin) */}
+          <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-teal-600 via-teal-700 to-teal-800 text-white shadow-xs border border-teal-500/40 relative overflow-hidden">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-teal-100 truncate">
+                Turmas / Polos
+              </span>
+              <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-teal-100 shrink-0">
+                <GraduationCap size={14} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between mt-0.5">
+              <span className="text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
+                {displayStats.classes.active}
+              </span>
+              <span className="text-[10.5px] font-bold text-teal-100/90 truncate ml-1 tabular-nums">
+                {displayStats.classes.total} ativas
+              </span>
+            </div>
+            <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-teal-100/85">
+              <span className="truncate">Ciclo Letivo {currentAcademicYear}</span>
             </div>
           </div>
-          <div className="flex items-baseline justify-between mt-0.5">
-            <span className="text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
-              {displayStats.teachers.active}
-            </span>
-            <span className="text-[10.5px] font-bold text-slate-200/90 truncate ml-1">
-              Professores
-            </span>
-          </div>
-          <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-slate-200/85">
-            <span className="truncate">Regência Pedagógica</span>
-          </div>
-        </div>
 
-        {/* Card 4: Gestão Financeira (Âmbar / Dourado Institucional) */}
-        <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-amber-600 via-amber-700 to-amber-800 text-white shadow-xs border border-amber-500/40 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-amber-100 truncate">
-              Gestão Financeira
-            </span>
-            <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-amber-100 shrink-0">
-              <Wallet size={14} />
+          {/* Card 3: Corpo Docente (Ardósia / Grafite Institucional) */}
+          <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 text-white shadow-xs border border-slate-600/40 relative overflow-hidden">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-200 truncate">
+                Corpo Docente
+              </span>
+              <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-slate-200 shrink-0">
+                <UserCheck size={14} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between mt-0.5">
+              <span className="text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
+                {displayStats.teachers.active}
+              </span>
+              <span className="text-[10.5px] font-bold text-slate-200/90 truncate ml-1">
+                Professores
+              </span>
+            </div>
+            <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-slate-200/85">
+              <span className="truncate">Regência Pedagógica</span>
             </div>
           </div>
-          <div className="flex items-baseline justify-between mt-0.5">
-            <span className="text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
-              {formatCurrency(currentFinancialStats.totalRevenue)}
-            </span>
-            <span className="text-[10.5px] font-bold text-amber-100/90 truncate ml-1 tabular-nums">
-              {currentFinancialStats.payingCount} em dia ({currentFinancialStats.adimplenciaRate}%)
-            </span>
-          </div>
-          <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-amber-100/85">
-            <span className="truncate">{currentFinancialStats.currentMonthName}: {currentFinancialStats.totalReceipts} {currentFinancialStats.totalReceipts === 1 ? 'recebimento' : 'recebimentos'}</span>
+
+          {/* Card 4: Gestão Financeira (Âmbar / Dourado Institucional) */}
+          <div className="rounded-xl p-3 sm:p-3.5 bg-gradient-to-br from-amber-600 via-amber-700 to-amber-800 text-white shadow-xs border border-amber-500/40 relative overflow-hidden">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-amber-100 truncate">
+                Gestão Financeira
+              </span>
+              <div className="w-6.5 h-6.5 rounded-lg bg-white/10 flex items-center justify-center text-amber-100 shrink-0">
+                <Wallet size={14} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between gap-1 mt-0.5 flex-wrap">
+              <span className="text-lg sm:text-2xl font-black tracking-tight text-white tabular-nums whitespace-nowrap">
+                {formatCurrency(currentFinancialStats.totalRevenue)}
+              </span>
+              <span className="text-[10px] sm:text-[10.5px] font-bold text-amber-100/90 truncate tabular-nums">
+                {currentFinancialStats.payingCount} em dia ({currentFinancialStats.adimplenciaRate}%)
+              </span>
+            </div>
+            <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center justify-between text-[9.5px] text-amber-100/85">
+              <span className="truncate">{currentFinancialStats.currentMonthName}: {currentFinancialStats.totalReceipts} {currentFinancialStats.totalReceipts === 1 ? 'recebimento' : 'recebimentos'}</span>
+            </div>
           </div>
         </div>
       </motion.div>
@@ -1807,7 +1839,7 @@ export function Dashboard() {
           </div>
 
           {/* Barra de Controles Unificada, Moderna e sem Bordas Marcantes */}
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto max-w-full">
             {/* Atalho de Habilitações quando o banner foi dispensado temporariamente */}
             {selectedAcademicYear !== 'Todos' && 
              selectedAcademicYear !== 'ATUAL' && 
@@ -1827,7 +1859,7 @@ export function Dashboard() {
               </button>
             )}
 
-            <div className="inline-flex items-center p-1 bg-slate-100/80 rounded-xl">
+            <div className="inline-flex flex-wrap sm:flex-nowrap items-center p-1 bg-slate-100/80 rounded-xl max-w-full">
               {/* Seletor de Modo: Gráficos vs Cards */}
               <button
                 type="button"
@@ -2418,8 +2450,8 @@ export function Dashboard() {
                 </div>
 
                 {/* Faixa com Resumo Financeiro do Mês Selecionado */}
-                <div className="flex items-center justify-between p-2 bg-slate-50/90 rounded-lg border border-slate-100 mb-2">
-                  <div className="flex items-baseline gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-slate-50/90 rounded-lg border border-slate-100 mb-2">
+                  <div className="flex items-baseline gap-2 min-w-0">
                     <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500">
                       Total no Mês:
                     </span>

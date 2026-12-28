@@ -2881,7 +2881,7 @@ export function Contributions() {
                     </span>
                   </div>
 
-                  <div className="flex-1 overflow-y-auto">
+                  <div className="flex-1 overflow-auto min-w-0">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="bg-slate-200/80 text-slate-700 text-[10px] font-bold uppercase sticky top-0 border-b border-slate-300 select-none z-10">
                         <tr>

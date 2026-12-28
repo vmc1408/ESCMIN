@@ -4275,7 +4275,7 @@ export function AcademicCalendar() {
                             {month}
                           </h3>
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-x divide-y md:divide-y-0 divide-slate-50">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-50">
                           {autoEvents.map(eventItem => {
                             const event = eventItem as any;
                             return (

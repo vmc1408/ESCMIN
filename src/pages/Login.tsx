@@ -7,6 +7,7 @@ import { getItemUnitId, getUserRestrictedUnit } from '../lib/unitService';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { APP_VERSION_LABEL } from '../lib/appVersion';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { useViewportMode } from '../hooks/useViewportMode';
 import sanctuaryBgImg from '../assets/images/login_bg_sanctuary_1794530752025.jpg';
 import seminaryBgImg from '../assets/images/login_bg_seminary_1794530753129.jpg';
 import courtyardBgImg from '../assets/images/login_bg_courtyard_1794530753072.jpg';
@@ -44,6 +45,7 @@ const BACKGROUND_IMAGES = [
 ];
 
 export function Login() {
+  const { mode: viewportMode, isDesktop } = useViewportMode();
   const [email, setEmail] = useState(() => {
     return localStorage.getItem('remembered_email') || '';
   });
@@ -225,8 +227,9 @@ export function Login() {
     }
   }, []);
 
-  // Rotate background images smoothly (respecting prefers-reduced-motion)
+  // Rotate background images smoothly only on desktop (saves bandwidth/battery on mobile & tablet)
   useEffect(() => {
+    if (!isDesktop) return;
     const prefersReducedMotion = typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
@@ -236,7 +239,7 @@ export function Login() {
     }, 8000);
 
     return () => window.clearInterval(timer);
-  }, []);
+  }, [isDesktop]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -739,154 +742,71 @@ export function Login() {
   })();
   const institutionName = institution?.name || 'Escola Diocesana de Ministério';
 
-  return (
-    <div className="min-h-screen w-full bg-[#09292F] relative flex flex-col justify-between items-center px-4 py-6 sm:px-6 sm:py-8 overflow-x-hidden font-sans">
-      {/* Full-Screen Rotating Photographic Backdrop with Teal/Petrol Overlay */}
-      <div data-modal-ignore="true" className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-[#09292F]">
-        {BACKGROUND_IMAGES.map((img, idx) => (
-          !failedBgIndexes[idx] && (
-            <img
-              key={img.alt}
-              src={img.src}
-              alt={img.alt}
-              referrerPolicy="no-referrer"
-              onError={() => setFailedBgIndexes((prev) => ({ ...prev, [idx]: true }))}
-              className={cn(
-                "absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 ease-in-out scale-[1.02]",
-                bgIndex === idx ? "opacity-100" : "opacity-0"
-              )}
-            />
-          )
-        ))}
-        {/* Measured Petrol-Teal Scrim for visual harmony and high legibility */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(7, 45, 52, 0.86) 0%, rgba(13, 89, 92, 0.78) 50%, rgba(6, 33, 38, 0.90) 100%)',
-          }}
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 45%, rgba(20, 184, 166, 0.14) 0%, rgba(4, 24, 28, 0.45) 100%)',
-          }}
-        />
-      </div>
-
-      {/* Connection Error Full-Screen Modal Overlay */}
-      {!isConnected && (
-        <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-[9999]">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="relative overflow-hidden bg-slate-900 border-2 border-red-500 rounded-2xl shadow-2xl max-w-md w-full p-8 text-white flex flex-col items-center text-center"
-          >
-            <div className="absolute inset-0 bg-[linear-gradient(45deg,#ff000005_25%,transparent_25%,transparent_50%,#ff000005_50%,#ff000005_75%,transparent_75%,transparent)] bg-[size:30px_30px] opacity-40 pointer-events-none" />
-
-            <div className="relative mb-6">
-              <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-20 animate-ping" />
-              <div className="relative p-5 bg-red-600 text-white rounded-full border border-red-400 shadow-lg shadow-red-600/30 flex items-center justify-center">
-                <AlertTriangle size={36} className="animate-bounce" />
-              </div>
-            </div>
-
-            <span className="px-3 py-1 bg-red-600/20 border border-red-500/30 text-red-400 text-[10px] font-black uppercase tracking-widest rounded-full mb-3">
-              Alerta de Conectividade
-            </span>
-
-            <h5 className="text-lg font-black uppercase tracking-wider text-white leading-tight">
-              Falha de Conexão com o Servidor
-            </h5>
-
-            <p className="text-xs font-medium text-slate-300 mt-3 leading-relaxed">
-              Não foi possível conectar ao banco de dados principal. Por favor, verifique a sua conexão com a internet.
-            </p>
-
-            <div className="my-4 px-4 py-3 bg-red-950/50 border border-red-900/50 rounded-lg w-full text-left">
-              <span className="text-[8px] font-bold text-red-400 uppercase tracking-widest block mb-0.5">Detalhes da conexão:</span>
-              <p className="text-[11px] font-mono text-red-200 break-words">{connError || 'Dispositivo offline ou rede instável.'}</p>
-            </div>
-
-            <p className="text-xs text-slate-400 font-medium mb-2">
-              Como este sistema opera de modo 100% online, é necessário estabelecer contato estável com o servidor principal para assegurar a integridade das operações.
-            </p>
-
-            <p className="text-xs text-red-400 font-semibold mb-6">
-              Se o problema persistir, sugerimos atualizar a página (F5) ou fechar o sistema e tentar novamente mais tarde.
-            </p>
-
-            <div className="flex flex-col gap-2 w-full">
-              <button
-                onClick={handleManualReconnect}
-                disabled={isRetrying}
-                title="Testar e restabelecer a conexão com o banco de dados"
-                className="w-full py-3 bg-red-600 hover:bg-red-500 disabled:bg-red-800 active:scale-[0.98] text-white font-black text-xs rounded-xl transition-all shadow-lg shadow-red-600/40 uppercase tracking-widest border border-red-500 cursor-pointer flex items-center justify-center gap-2"
-              >
-                {isRetrying ? (
-                  <>
-                    <RefreshCw size={12} className="animate-spin" />
-                    Tentando reconectar...
-                  </>
-                ) : (
-                  'Tentar Reconectar Agora'
-                )}
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
-      {/* Top balance spacer */}
-      <div className="relative z-10 h-2 sm:h-4 shrink-0" />
-
-      {/* Centered Split Login Card (Modeled on Reference Layout) */}
-      <motion.main
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 w-full max-w-[840px] my-auto rounded-2xl bg-white shadow-[0_28px_70px_-15px_rgba(0,0,0,0.6)] border border-white/20 overflow-hidden grid grid-cols-1 md:grid-cols-12"
+  const connectionErrorOverlay = !isConnected ? (
+    <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-[9999]">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="relative overflow-hidden bg-slate-900 border-2 border-red-500 rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8 text-white flex flex-col items-center text-center"
       >
-        {/* Left Brand Panel: Preserves Top-Left Circled Institution Identity */}
-        <div className="md:col-span-5 relative overflow-hidden bg-gradient-to-br from-[#0F766E] via-[#0C5A60] to-[#08343B] text-white px-7 py-8 sm:px-8 sm:py-10 flex flex-col items-center justify-center text-center">
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.14) 0%, transparent 65%)',
-            }}
-          />
+        <div className="absolute inset-0 bg-[linear-gradient(45deg,#ff000005_25%,transparent_25%,transparent_50%,#ff000005_50%,#ff000005_75%,transparent_75%,transparent)] bg-[size:30px_30px] opacity-40 pointer-events-none" />
 
-          <div className="relative z-10 flex flex-col items-center">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 mb-5 flex items-center justify-center">
-              <img
-                src={institution?.logo_url || DEFAULT_LOGO}
-                alt={`Brasão ${institutionName}`}
-                className="w-full h-full object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.45)] transition-transform duration-300 hover:scale-105"
-                referrerPolicy="no-referrer"
-              />
-            </div>
-
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.26em] text-amber-400 mb-2">
-              {dioceseTitle}
-            </p>
-
-            <h1 className="text-xl sm:text-[22px] font-extrabold text-white tracking-tight leading-snug max-w-[260px] text-balance">
-              {institutionName}
-            </h1>
-
-            <div className="w-12 h-px bg-white/25 my-4" />
-
-            <p className="text-xs font-medium text-teal-50/85 leading-relaxed max-w-[240px]">
-              Formação teológica e pastoral para o serviço e missão na Igreja.
-            </p>
+        <div className="relative mb-5">
+          <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-20 animate-ping" />
+          <div className="relative p-4 sm:p-5 bg-red-600 text-white rounded-full border border-red-400 shadow-lg shadow-red-600/30 flex items-center justify-center">
+            <AlertTriangle size={32} className="animate-bounce" />
           </div>
         </div>
 
-        {/* Right Form Panel: Preserves Circled Login Module */}
-        <div className="md:col-span-7 bg-white px-6 py-8 sm:px-10 sm:py-10 flex flex-col justify-center">
-          <div className="w-full max-w-sm mx-auto">
+        <span className="px-3 py-1 bg-red-600/20 border border-red-500/30 text-red-400 text-[10px] font-black uppercase tracking-widest rounded-full mb-3">
+          Alerta de Conectividade
+        </span>
+
+        <h5 className="text-base sm:text-lg font-black uppercase tracking-wider text-white leading-tight">
+          Falha de Conexão com o Servidor
+        </h5>
+
+        <p className="text-xs font-medium text-slate-300 mt-3 leading-relaxed">
+          Não foi possível conectar ao banco de dados principal. Por favor, verifique a sua conexão com a internet.
+        </p>
+
+        <div className="my-4 px-4 py-3 bg-red-950/50 border border-red-900/50 rounded-lg w-full text-left">
+          <span className="text-[8px] font-bold text-red-400 uppercase tracking-widest block mb-0.5">Detalhes da conexão:</span>
+          <p className="text-[11px] font-mono text-red-200 break-words">{connError || 'Dispositivo offline ou rede instável.'}</p>
+        </div>
+
+        <p className="text-xs text-slate-400 font-medium mb-2">
+          Como este sistema opera de modo 100% online, é necessário estabelecer contato estável com o servidor principal para assegurar a integridade das operações.
+        </p>
+
+        <p className="text-xs text-red-400 font-semibold mb-5">
+          Se o problema persistir, sugerimos atualizar a página (F5) ou fechar o sistema e tentar novamente mais tarde.
+        </p>
+
+        <div className="flex flex-col gap-2 w-full">
+          <button
+            onClick={handleManualReconnect}
+            disabled={isRetrying}
+            title="Testar e restabelecer a conexão com o banco de dados"
+            className="w-full py-3 bg-red-600 hover:bg-red-500 disabled:bg-red-800 active:scale-[0.98] text-white font-black text-xs rounded-xl transition-all shadow-lg shadow-red-600/40 uppercase tracking-widest border border-red-500 cursor-pointer flex items-center justify-center gap-2"
+          >
+            {isRetrying ? (
+              <>
+                <RefreshCw size={12} className="animate-spin" />
+                Tentando reconectar...
+              </>
+            ) : (
+              'Tentar Reconectar Agora'
+            )}
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  ) : null;
+
+  const loginFormPanel = (
+    <div className="w-full max-w-sm mx-auto">
+            {/* Placeholder removed: rendered inside layout variants below */}
             {isResettingPassword ? (
               <div className="space-y-6">
                 <div className="text-center mb-6">
@@ -1352,11 +1272,204 @@ export function Login() {
                 </div>
               </div>
             )}
+    </div>
+  );
+
+  // IDENTIDADE PRÓPRIA 1: MOBILE (< 640px) — visual de aplicativo nativo (topo institucional + folha branca de toque)
+  if (viewportMode === 'mobile') {
+    return (
+      <div className="min-h-[100dvh] w-full bg-gradient-to-b from-[#0C5A60] via-[#094349] to-[#083238] flex flex-col font-sans overflow-x-hidden">
+        {connectionErrorOverlay}
+
+        {/* Cabeçalho compacto de app */}
+        <div
+          className="px-6 pt-8 pb-6 flex flex-col items-center text-center text-white shrink-0"
+          style={{ paddingTop: 'max(2rem, env(safe-area-inset-top, 0px))' }}
+        >
+          <div className="w-16 h-16 mb-3 flex items-center justify-center rounded-2xl bg-white/10 backdrop-blur-xs border border-white/20 p-2 shadow-lg">
+            <img
+              src={institution?.logo_url || DEFAULT_LOGO}
+              alt={`Brasão ${institutionName}`}
+              className="w-full h-full object-contain"
+              referrerPolicy="no-referrer"
+            />
           </div>
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.24em] text-amber-300">
+            {dioceseTitle}
+          </p>
+          <h1 className="text-lg font-extrabold text-white tracking-tight leading-snug mt-1 max-w-[280px]">
+            {institutionName}
+          </h1>
+        </div>
+
+        {/* Folha branca estilo app nativo */}
+        <main
+          className="flex-1 bg-white rounded-t-[28px] shadow-[0_-12px_40px_-10px_rgba(0,0,0,0.35)] px-5 pt-7 pb-6 flex flex-col justify-between"
+          style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 0px))' }}
+        >
+          <div>{loginFormPanel}</div>
+
+          <footer className="mt-8 pt-4 border-t border-slate-100 flex flex-col items-center text-center gap-1.5">
+            <div className="flex items-center justify-center gap-1.5 text-slate-500">
+              <CheckCircle className="text-teal-600 shrink-0" size={13} />
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em]">
+                {APP_VERSION_LABEL} · Modo Mobile
+              </span>
+            </div>
+            <PWAInstallButton />
+          </footer>
+        </main>
+      </div>
+    );
+  }
+
+  // IDENTIDADE PRÓPRIA 2: TABLET (640px – 1023px) — cartão único sereno e ergonômico para toque
+  if (viewportMode === 'tablet') {
+    return (
+      <div className="min-h-[100dvh] w-full bg-gradient-to-br from-[#0B3C42] via-[#09292F] to-[#061D22] flex flex-col justify-between items-center px-6 py-8 font-sans overflow-x-hidden">
+        {connectionErrorOverlay}
+
+        <div className="h-2 shrink-0" />
+
+        <motion.main
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full max-w-[460px] my-auto rounded-2xl bg-white shadow-[0_24px_60px_-15px_rgba(0,0,0,0.55)] border border-white/15 overflow-hidden"
+        >
+          {/* Faixa horizontal superior institucional */}
+          <div className="bg-gradient-to-r from-[#0F766E] via-[#0C5A60] to-[#08343B] px-7 py-5 flex items-center gap-4 text-white">
+            <div className="w-14 h-14 shrink-0 flex items-center justify-center rounded-xl bg-white/10 border border-white/20 p-1.5">
+              <img
+                src={institution?.logo_url || DEFAULT_LOGO}
+                alt={`Brasão ${institutionName}`}
+                className="w-full h-full object-contain"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-amber-300 truncate">
+                {dioceseTitle}
+              </p>
+              <h1 className="text-lg font-extrabold text-white tracking-tight leading-tight mt-0.5 truncate">
+                {institutionName}
+              </h1>
+              <p className="text-[11px] text-teal-50/80 mt-0.5">
+                Acesso otimizado para Tablet
+              </p>
+            </div>
+          </div>
+
+          <div className="px-8 py-8">{loginFormPanel}</div>
+        </motion.main>
+
+        <footer className="relative w-full max-w-[680px] pt-5 pb-1 flex flex-col items-center text-center gap-1 shrink-0">
+          <div className="flex items-center justify-center gap-2">
+            <CheckCircle className="text-amber-400 shrink-0" size={14} />
+            <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/90">
+              Sistema de Gestão Acadêmica {APP_VERSION_LABEL}
+            </span>
+          </div>
+          <div className="mt-1 sm:absolute sm:right-0 sm:bottom-1">
+            <PWAInstallButton />
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
+  // IDENTIDADE PRÓPRIA 3: DESKTOP (>= 1024px, resolução mínima recomendada 1360x768) — layout original 100% preservado
+  return (
+    <div className="min-h-screen w-full bg-[#09292F] relative flex flex-col justify-between items-center px-4 py-6 sm:px-6 sm:py-8 overflow-x-hidden font-sans">
+      {/* Full-Screen Rotating Photographic Backdrop with Teal/Petrol Overlay */}
+      <div data-modal-ignore="true" className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-[#09292F]">
+        {BACKGROUND_IMAGES.map((img, idx) => (
+          !failedBgIndexes[idx] && (
+            <img
+              key={img.alt}
+              src={img.src}
+              alt={img.alt}
+              referrerPolicy="no-referrer"
+              onError={() => setFailedBgIndexes((prev) => ({ ...prev, [idx]: true }))}
+              className={cn(
+                "absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 ease-in-out scale-[1.02]",
+                bgIndex === idx ? "opacity-100" : "opacity-0"
+              )}
+            />
+          )
+        ))}
+        {/* Measured Petrol-Teal Scrim for visual harmony and high legibility */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(135deg, rgba(7, 45, 52, 0.86) 0%, rgba(13, 89, 92, 0.78) 50%, rgba(6, 33, 38, 0.90) 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 45%, rgba(20, 184, 166, 0.14) 0%, rgba(4, 24, 28, 0.45) 100%)',
+          }}
+        />
+      </div>
+
+      {connectionErrorOverlay}
+
+      {/* Top balance spacer */}
+      <div className="relative z-10 h-2 sm:h-4 shrink-0" />
+
+      {/* Centered Split Login Card (Original Desktop Identity) */}
+      <motion.main
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        className="relative z-10 w-full max-w-[840px] my-auto rounded-2xl bg-white shadow-[0_28px_70px_-15px_rgba(0,0,0,0.6)] border border-white/20 overflow-hidden grid grid-cols-1 md:grid-cols-12"
+      >
+        {/* Left Brand Panel */}
+        <div className="md:col-span-5 relative overflow-hidden bg-gradient-to-br from-[#0F766E] via-[#0C5A60] to-[#08343B] text-white px-7 py-8 sm:px-8 sm:py-10 flex flex-col items-center justify-center text-center">
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.14) 0%, transparent 65%)',
+            }}
+          />
+
+          <div className="relative z-10 flex flex-col items-center">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 mb-5 flex items-center justify-center">
+              <img
+                src={institution?.logo_url || DEFAULT_LOGO}
+                alt={`Brasão ${institutionName}`}
+                className="w-full h-full object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.45)] transition-transform duration-300 hover:scale-105"
+                referrerPolicy="no-referrer"
+              />
+            </div>
+
+            <p className="text-[11px] font-extrabold uppercase tracking-[0.26em] text-amber-400 mb-2">
+              {dioceseTitle}
+            </p>
+
+            <h1 className="text-xl sm:text-[22px] font-extrabold text-white tracking-tight leading-snug max-w-[260px] text-balance">
+              {institutionName}
+            </h1>
+
+            <div className="w-12 h-px bg-white/25 my-4" />
+
+            <p className="text-xs font-medium text-teal-50/85 leading-relaxed max-w-[240px]">
+              Formação teológica e pastoral para o serviço e missão na Igreja.
+            </p>
+          </div>
+        </div>
+
+        {/* Right Form Panel */}
+        <div className="md:col-span-7 bg-white px-6 py-8 sm:px-10 sm:py-10 flex flex-col justify-center">
+          {loginFormPanel}
         </div>
       </motion.main>
 
-      {/* Bottom Footer Branding: Preserves Bottom-Left Circled System Info */}
+      {/* Bottom Footer Branding */}
       <footer className="relative z-10 w-full pt-5 pb-1 flex flex-col items-center justify-center text-center gap-1 shrink-0">
         <div className="flex items-center justify-center gap-2">
           <CheckCircle className="text-amber-400 shrink-0" size={14} />

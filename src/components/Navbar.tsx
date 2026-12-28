@@ -3,11 +3,15 @@ import { Link } from 'react-router-dom';
 import { Bell, User, LogOut, Database, AlertTriangle, Lock, Unlock } from 'lucide-react';
 import { getInstitutionSettings } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
+import { useUnits } from '../contexts/UnitContext';
+import { getUnitColorTheme } from '../lib/unitColors';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { cn } from '../lib/utils';
 
 export function Navbar() {
   const { profile, logout, lockTimer, lock, isLocked, isLockEnabled } = useAuth();
+  const { selectedUnit, selectedUnitId } = useUnits();
+  const unitTheme = getUnitColorTheme(selectedUnit || selectedUnitId);
   const [institution, setInstitution] = useState<any>(() => {
     try {
       const cached = localStorage.getItem('cached_institution_settings');
@@ -109,18 +113,21 @@ export function Navbar() {
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-slate-200 z-30 relative print:hidden shrink-0">
-        <div className="h-full max-w-[1560px] w-full mx-auto px-3 sm:px-4 md:px-5 flex items-center justify-between gap-2 md:gap-4">
+      <header className={cn(
+        "h-16 bg-white border-b border-slate-200 transition-[border-color] duration-200 z-30 relative print:hidden shrink-0",
+        unitTheme.headerTopBorder
+      )}>
+        <div className="h-full max-w-[1560px] w-full mx-auto px-2.5 sm:px-4 md:px-5 flex items-center justify-between gap-2 md:gap-4 min-w-0">
           {/* Lado Esquerdo: Logo e Instituição (Clique volta para a tela inicial sem animação) */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink-0">
-            <div className="lg:hidden w-9" />
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <div className="lg:hidden w-9 shrink-0" />
             
             <Link 
               to="/" 
-              className="flex items-center gap-2.5 sm:gap-3 select-none cursor-pointer group"
+              className="flex items-center gap-2 sm:gap-3 select-none cursor-pointer group min-w-0 max-w-full"
               title="Voltar para a tela inicial"
             >
-              <div className="flex-shrink-0 w-[52px] h-12 flex items-center justify-center bg-transparent transition-transform duration-200 group-hover:scale-105">
+              <div className="flex-shrink-0 w-9 h-9 sm:w-[52px] sm:h-12 flex items-center justify-center bg-transparent transition-transform duration-200 group-hover:scale-105">
                 <img 
                   src={institution?.logo_url || DEFAULT_LOGO} 
                   alt={institution?.name || "Logo"}
@@ -133,13 +140,13 @@ export function Navbar() {
               </div>
               
               <div className="flex flex-col min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm md:text-base font-bold text-slate-900 truncate tracking-tight leading-tight">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-[13px] sm:text-sm md:text-base font-bold text-slate-900 truncate tracking-tight leading-tight">
                     {institution?.name || 'Escola Diocesana de Ministério'}
                   </h2>
                 </div>
                 {(institution?.city || 'Diocese de Guarulhos') && (
-                  <p className="text-[10px] font-semibold text-slate-600 uppercase tracking-widest truncate leading-tight mt-0.5">
+                  <p className="text-[9px] sm:text-[10px] font-semibold text-slate-600 uppercase tracking-wider sm:tracking-widest truncate leading-tight mt-0.5">
                     {institution?.city || 'Diocese de Guarulhos'}
                   </p>
                 )}
@@ -148,13 +155,13 @@ export function Navbar() {
           </div>
 
           {/* Lado Direito: Ações, Bloqueio e Perfil */}
-          <div className="flex items-center gap-2 md:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0">
 
             {!isLocked && (
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={lock}
-                  className="group relative flex items-center justify-center p-2 bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-300 hover:border-amber-400 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer shadow-2xs"
+                  className="group relative flex items-center justify-center p-1.5 sm:p-2 bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-300 hover:border-amber-400 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer shadow-2xs"
                   title="Bloquear sistema agora"
                 >
                   {/* Cadeado aberto quando o sistema está desbloqueado */}
@@ -165,16 +172,16 @@ export function Navbar() {
               </div>
             )}
 
-            <div className="flex items-center gap-2 md:gap-4 text-slate-500 border-l border-slate-300 pl-2.5 md:pl-4">
+            <div className="flex items-center gap-1.5 sm:gap-2 md:gap-4 text-slate-500 border-l border-slate-300 pl-2 sm:pl-2.5 md:pl-4">
             <div
-              className="relative cursor-pointer hover:text-teal-600 transition-colors hidden xs:block"
+              className="relative cursor-pointer hover:text-teal-600 transition-colors hidden sm:block"
               title="Notificações e avisos do sistema"
             >
               <Bell size={18} />
               <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full border border-white"></span>
             </div>
             
-            <div className="flex items-center gap-2 md:gap-3 ml-1 md:ml-2" title={`Usuário conectado: ${userName} (${userRole})`}>
+            <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 ml-0 sm:ml-1 md:ml-2" title={`Usuário conectado: ${userName} (${userRole})`}>
               <div className="text-right hidden sm:block">
                 <p className="text-xs font-semibold text-slate-900 leading-none truncate max-w-[120px]">{userName}</p>
                 <p className="text-[10px] font-semibold text-slate-600 mt-1 truncate">{userRole}</p>
@@ -196,7 +203,7 @@ export function Navbar() {
               </div>
               <button 
                 onClick={logout}
-                className="ml-2 p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-lg transition-all active:scale-90"
+                className="ml-0.5 sm:ml-2 p-1.5 sm:p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 rounded-lg transition-all active:scale-90 cursor-pointer"
                 title="Sair do Sistema"
               >
                 <LogOut size={18} />

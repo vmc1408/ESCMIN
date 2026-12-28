@@ -832,7 +832,7 @@ export function ArchivePage() {
       )}
 
       {/* General summary row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card Alunos */}
         <div className="bg-white border border-slate-200 p-5 flex flex-col justify-between">
           <div className="flex justify-between items-center">

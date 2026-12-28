@@ -721,7 +721,7 @@ export function Users() {
 
       <div className="w-full flex flex-col gap-3 sm:gap-3.5">
         {/* Operational Indicators - Compact */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4">
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <User size={20} />
@@ -1190,7 +1190,7 @@ export function Users() {
       </div>
       </>
       ) : (
-        <div className="bg-white rounded-3xl border border-slate-100 shadow-lg overflow-hidden p-8 space-y-8 animate-fadeIn">
+        <div className="bg-white rounded-3xl border border-slate-100 shadow-lg overflow-hidden p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8 animate-fadeIn">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-6">
             <div>
               <h3 className="text-lg font-black text-[#131b2e] uppercase tracking-tight flex items-center gap-2">
@@ -1444,7 +1444,7 @@ export function Users() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-white rounded-[2rem] p-8 w-full max-w-md shadow-2xl relative z-10 space-y-6"
+              className="bg-white rounded-[2rem] p-5 sm:p-8 w-full max-w-md shadow-2xl relative z-10 space-y-6"
             >
               <div className="w-16 h-16 bg-red-50 rounded-2xl flex items-center justify-center text-red-500 mx-auto">
                 <Trash2 size={32} />

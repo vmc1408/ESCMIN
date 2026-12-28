@@ -232,7 +232,13 @@ export const pushUnitsToCloudRegistry = async (unitsList: Unit[]): Promise<void>
     // 2. Salva em paralelo na tabela nativa 'units' caso já tenha sido criada no Supabase
     for (const u of unitsList) {
       if (u.id && !deletedSet.has(u.id.toLowerCase())) {
-        await saveData('units', u.id, u, 5000).catch(() => {});
+        try {
+          await saveData('units', u.id, u, 5000);
+        } catch {
+          // Caso a tabela nativa 'units' ainda não possua a coluna 'color', salva os demais campos sem erro
+          const { color: _ignoredColor, ...unitWithoutColor } = u as Unit & { color?: string };
+          await saveData('units', u.id, unitWithoutColor, 5000).catch(() => {});
+        }
       }
     }
   } catch (err: any) {
@@ -255,7 +261,14 @@ export const syncMatrizWithInstitution = async (institutionData: any): Promise<U
 
   const index = currentList.findIndex(u => u.id === 'matriz' || u.is_main);
   if (index >= 0) {
-    currentList[index] = { ...currentList[index], ...matriz, id: 'matriz', is_main: true, active: true };
+    currentList[index] = {
+      ...currentList[index],
+      ...matriz,
+      color: currentList[index].color || matriz.color,
+      id: 'matriz',
+      is_main: true,
+      active: true
+    };
   } else {
     currentList.unshift(matriz);
   }
@@ -342,19 +355,30 @@ export const getUnits = async (): Promise<Unit[]> => {
   });
 
   // 4. Tenta carregar da tabela nativa 'units' no Supabase
+  const pickSavedColor = (incoming?: string | null, existing?: string | null): string | undefined => {
+    const cleanIncoming = typeof incoming === 'string' ? incoming.trim() : '';
+    if (cleanIncoming) return cleanIncoming;
+    const cleanExisting = typeof existing === 'string' ? existing.trim() : '';
+    return cleanExisting || undefined;
+  };
+
   try {
     const tableData = await fetchAll('units', '*', 'name', true).catch(() => []);
     if (Array.isArray(tableData) && tableData.length > 0) {
       tableData.forEach((u: any) => {
         if (u && u.id) {
           if (u.id === 'matriz' || u.is_main) {
+            const existing = mergedMap.get('matriz');
             const customName = u?.name?.trim();
             const resolvedName = (customName && customName !== 'Sede / Matriz' && customName !== 'Sede - Matriz' && customName !== '') 
               ? customName 
               : (dynamicMatriz.name || 'Matriz - Itapegica');
+            const resolvedColor = pickSavedColor(u.color, existing?.color);
             mergedMap.set('matriz', {
               ...dynamicMatriz,
+              ...existing,
               ...u,
+              ...(resolvedColor ? { color: resolvedColor } : {}),
               name: resolvedName,
               id: 'matriz',
               code: 'MAT',
@@ -367,7 +391,14 @@ export const getUnits = async (): Promise<Unit[]> => {
               Promise.resolve(supabase.from('units').delete().eq('id', u.id)).catch(() => {});
             }
           } else {
-            mergedMap.set(u.id, { ...u, is_main: false });
+            const existing = mergedMap.get(u.id);
+            const resolvedColor = pickSavedColor(u.color, existing?.color);
+            mergedMap.set(u.id, {
+              ...existing,
+              ...u,
+              ...(resolvedColor ? { color: resolvedColor } : {}),
+              is_main: false
+            });
           }
         }
       });
@@ -404,13 +435,17 @@ export const getUnits = async (): Promise<Unit[]> => {
       cloudUnits.forEach((u: any) => {
         if (u && u.id) {
           if (u.id === 'matriz' || u.is_main) {
+            const existing = mergedMap.get('matriz');
             const customName = u?.name?.trim();
             const resolvedName = (customName && customName !== 'Sede / Matriz' && customName !== 'Sede - Matriz' && customName !== '') 
               ? customName 
               : (dynamicMatriz.name || 'Matriz - Itapegica');
+            const resolvedColor = pickSavedColor(u.color, existing?.color);
             mergedMap.set('matriz', {
               ...dynamicMatriz,
+              ...existing,
               ...u,
+              ...(resolvedColor ? { color: resolvedColor } : {}),
               name: resolvedName,
               id: 'matriz',
               code: 'MAT',
@@ -418,7 +453,14 @@ export const getUnits = async (): Promise<Unit[]> => {
               active: true
             });
           } else if (!isDiscarded(u)) {
-            mergedMap.set(u.id, { ...u, is_main: false });
+            const existing = mergedMap.get(u.id);
+            const resolvedColor = pickSavedColor(u.color, existing?.color);
+            mergedMap.set(u.id, {
+              ...existing,
+              ...u,
+              ...(resolvedColor ? { color: resolvedColor } : {}),
+              is_main: false
+            });
           }
         }
       });
@@ -464,6 +506,7 @@ export const saveUnit = async (unit: Partial<Unit>): Promise<Unit> => {
     cnpj: unit.cnpj?.trim() || '',
     phone: unit.phone?.trim() || '',
     email: unit.email?.trim() || '',
+    ...(unit.color?.trim() ? { color: unit.color.trim() } : {}),
     active: isMatriz ? true : (unit.active !== undefined ? unit.active : true),
     created_at: unit.created_at || new Date().toISOString()
   };

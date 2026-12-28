@@ -2235,12 +2235,12 @@ export function PixConference() {
                 </div>
               ) : (
               <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden border-t-4 border-t-indigo-600 animate-in slide-in-from-bottom-2 duration-500">
-                <div className="p-8 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-8 bg-slate-50/30">
-                  <div className="flex items-center gap-5">
-                    <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-100">
-                      <FileSpreadsheet size={28} />
+                <div className="p-4 sm:p-6 lg:p-8 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-8 bg-slate-50/30">
+                  <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+                    <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-100 shrink-0">
+                      <FileSpreadsheet size={24} className="sm:w-7 sm:h-7" />
                     </div>
-                    <div className="flex-1 min-w-[320px]">
+                    <div className="flex-1 min-w-0 sm:min-w-[320px]">
                       <div className="flex items-center gap-2 group relative">
                         <input
                           type="text"
@@ -3485,8 +3485,8 @@ export function PixConference() {
                       <h4 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Detalhamento das Transações</h4>
                       <div className="h-px flex-1 bg-slate-200" />
                     </div>
-                    <div className="overflow-hidden rounded-3xl border border-slate-100 shadow-sm">
-                      <table className="w-full border-collapse">
+                    <div className="overflow-x-auto rounded-3xl border border-slate-100 shadow-sm">
+                      <table className="w-full border-collapse min-w-[680px]">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-100">
                             <th className="py-5 px-6 text-left text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">Data</th>

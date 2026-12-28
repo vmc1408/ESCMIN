@@ -49,6 +49,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { getFavoritePaths, toggleFavoritePath, subscribeToFavorites, MAX_FAVORITES } from '../lib/favoriteShortcuts';
 
 import { useAuth } from '../contexts/AuthContext';
+import { useUnits } from '../contexts/UnitContext';
+import { getUnitColorTheme } from '../lib/unitColors';
 import { SidebarUnitSwitcher } from './SidebarUnitSwitcher';
 import { RibbonIcon } from './RibbonIcons';
 
@@ -186,6 +188,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { profile, logout, canAccess, isAdmin, lock, latency: authLatency, isConnected } = useAuth();
+  const { selectedUnit, selectedUnitId } = useUnits();
+  const unitTheme = getUnitColorTheme(selectedUnit || selectedUnitId);
 
   const [dbStatus, setDbStatus] = useState<'checking' | 'online' | 'offline'>(
     isDbConnected || isConnected ? 'online' : 'checking'
@@ -617,12 +621,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               className={cn(
                 "w-full flex items-center justify-between gap-1 rounded-md transition-all duration-200 group",
                 isOwnPathActive
-                  ? "bg-teal-600 text-white shadow-sm ring-1 ring-teal-400/50 font-semibold"
+                  ? unitTheme.sidebarActiveBg
                   : isActive && !isOpen
-                    ? "bg-teal-800/50 text-white"
+                    ? unitTheme.sidebarActiveSoftBg
                     : isActive && isOpen
-                      ? "bg-teal-900/45 text-white"
-                      : "text-slate-200 hover:text-white hover:bg-teal-800/45"
+                      ? unitTheme.sidebarActiveOpenBg
+                      : cn("text-slate-200 hover:text-white", unitTheme.sidebarHoverBg)
               )}
             >
               <button
@@ -727,8 +731,9 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                   className="overflow-hidden"
                 >
                   <div className={cn(
-                    "space-y-0.5 mt-0.5",
-                    depth === 0 ? "ml-3 border-l border-teal-500/30 pl-1.5" : "ml-2.5 border-l border-teal-500/30 pl-1.5"
+                    "space-y-0.5 mt-0.5 border-l pl-1.5",
+                    unitTheme.sidebarSubBorder,
+                    depth === 0 ? "ml-3" : "ml-2.5"
                   )}>
                     {renderNavItems(item.children, depth + 1, item.label)}
                   </div>
@@ -758,8 +763,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             className={cn(
               "flex-1 flex items-center gap-2 px-2 py-1.5 rounded-md transition-all duration-200 min-w-0",
               isActive 
-                ? "bg-teal-600 text-white shadow-sm ring-1 ring-teal-400/50 font-semibold" 
-                : "text-slate-200 hover:text-white hover:bg-teal-800/45"
+                ? unitTheme.sidebarActiveBg
+                : cn("text-slate-200 hover:text-white", unitTheme.sidebarHoverBg)
             )}
           >
             {(item.path || item.icon) && (
@@ -804,7 +809,10 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   };
 
   return (
-    <aside className="h-full max-h-screen w-[280px] bg-[#0F2A30] text-white flex flex-col border-r border-[#1F4A54] print:hidden overflow-hidden shrink-0 select-none">
+    <aside className={cn(
+      "h-full max-h-full w-[280px] max-w-full bg-[#0F2A30] text-white flex flex-col border-r border-[#1F4A54] transition-[border-color] duration-200 print:hidden overflow-hidden shrink-0 select-none",
+      unitTheme.sidebarEdge
+    )}>
       <div className="h-16 px-3 bg-[#0B2025] border-b border-[#1F4A54] flex items-center justify-between shrink-0 overflow-hidden">
         <div className="flex-1 h-full flex items-center justify-start pl-2 gap-[18px] min-w-0 select-none">
           <div className="w-12 h-12 flex items-center justify-center shrink-0">
