@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, User, LogOut, Database, AlertTriangle, Lock, Unlock } from 'lucide-react';
+import { User, LogOut, Database, AlertTriangle, Lock, Unlock } from 'lucide-react';
 import { getInstitutionSettings } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
@@ -180,14 +180,6 @@ export function Navbar() {
             )}
 
             <div className="flex items-center gap-1.5 sm:gap-2 md:gap-4 text-slate-500 border-l border-slate-300 pl-2 sm:pl-2.5 md:pl-4">
-            <div
-              className="relative cursor-pointer hover:text-teal-600 transition-colors hidden sm:block"
-              title="Notificações e avisos do sistema"
-            >
-              <Bell size={18} />
-              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 bg-red-500 rounded-full border border-white"></span>
-            </div>
-            
             <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 ml-0 sm:ml-1 md:ml-2" title={`Usuário conectado: ${userName} (${userRole})`}>
               <div className="text-right hidden sm:block">
                 <p className="text-xs font-semibold text-slate-900 leading-none truncate max-w-[120px]">{userName}</p>
