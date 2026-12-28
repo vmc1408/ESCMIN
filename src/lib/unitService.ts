@@ -1,6 +1,7 @@
 import { Unit, InstitutionSettings } from '../types';
 import { fetchAll, saveData, deleteData, fetchById, deleteLocalItem } from './database';
 import { supabase, isSupabaseConfigured, fetchWithTimeout } from './supabase';
+import { sanitizeInstitutionSettings } from './institutionIdentity';
 
 /**
  * Constrói o objeto da unidade Matriz a partir das configurações da Instituição.
@@ -514,7 +515,8 @@ export const saveUnit = async (unit: Partial<Unit>): Promise<Unit> => {
   // Se a unidade estava na lista de excluídos e está sendo recriada/salva, remove do tombstone
   unmarkUnitAsDeleted(completeUnit.id, completeUnit.code);
 
-  // Se for a Matriz, atualiza também a Instituição para manter sincronia perfeita
+  // Se for a Matriz, sincroniza apenas dados cadastrais/contato/endereço da Instituição
+  // NUNCA sobrescreve institution_settings.name (identificação oficial da escola) com o nome da unidade
   if (isMatriz) {
     try {
       let cachedInst: any = {};
@@ -525,9 +527,8 @@ export const saveUnit = async (unit: Partial<Unit>): Promise<Unit> => {
         ? `${completeUnit.city}${completeUnit.state ? ` - ${completeUnit.state}` : ''}`
         : (cachedInst.city_uf || '');
 
-      const updatedInst = {
+      const updatedInst = sanitizeInstitutionSettings({
         ...cachedInst,
-        name: completeUnit.name,
         address: completeUnit.address,
         cep: completeUnit.cep,
         cnpj: completeUnit.cnpj,
@@ -535,7 +536,7 @@ export const saveUnit = async (unit: Partial<Unit>): Promise<Unit> => {
         email: completeUnit.email,
         city_uf: cityUf,
         updated_at: new Date().toISOString()
-      };
+      }, [completeUnit.name]);
 
       localStorage.setItem('cached_institution_settings', JSON.stringify(updatedInst));
       saveData('institution_settings', cachedInst.id || '1', updatedInst).catch(() => {});

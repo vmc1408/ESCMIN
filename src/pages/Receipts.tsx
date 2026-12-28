@@ -24,6 +24,7 @@ import { PageHeader } from '../components/PageHeader';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
+import { resolveOfficialInstitutionName } from '../lib/institutionIdentity';
 import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { PinInput } from '../components/PinInput';
@@ -554,7 +555,7 @@ export function Receipts() {
 
       doc.setFontSize(13);
       doc.setTextColor(15, 23, 42); // slate-900
-      const instName = institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS';
+      const instName = resolveOfficialInstitutionName(institution);
       doc.text(instName.toUpperCase(), 105, yOffset + 25.5, { align: 'center' });
       
       if (institution?.subtitle) {
@@ -609,7 +610,7 @@ export function Receipts() {
       doc.setTextColor(51, 65, 85); // slate-700
       
       const amountInWords = numberToPortugueseWords(receipt.amount);
-      const institutionName = institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS';
+      const institutionName = resolveOfficialInstitutionName(institution);
       const institutionCNPJ = institution?.cnpj ? `CNPJ Nº ${institution.cnpj}` : '';
       const institutionAddress = institution?.address || '';
       

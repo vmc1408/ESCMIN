@@ -20,6 +20,7 @@ import {
 import { SYS_BTN } from '../../lib/buttonStyles';
 import { DEFAULT_LOGO } from '../../lib/default-logo';
 import { drawStandardReportFooter } from '../../lib/pdfReportHelper';
+import { resolveOfficialInstitutionName } from '../../lib/institutionIdentity';
 import { StandardReportSheet } from './StandardPrintLayout';
 import type { TeacherScope } from '../../lib/teacherScope';
 
@@ -557,7 +558,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
       const dioceseLabel = institution?.city_uf
         ? `DIOCESE DE ${String(institution.city_uf).split('/')[0].toUpperCase()}`
         : (institution?.diocese_name || 'DIOCESE DE GUARULHOS');
-      const schoolName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
+      const schoolName = resolveOfficialInstitutionName(institution).toUpperCase();
       const schoolSub = (institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO').toUpperCase();
 
       const totalPages = studentPages.length;
@@ -903,7 +904,7 @@ export const AssessmentGradeSheetModal: React.FC<AssessmentGradeSheetModalProps>
     const dioceseLabel = institution?.city_uf
       ? `DIOCESE DE ${String(institution.city_uf).split('/')[0].toUpperCase()}`
       : (institution?.diocese_name || 'DIOCESE DE GUARULHOS');
-    const schoolName = institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS';
+    const schoolName = resolveOfficialInstitutionName(institution);
     const schoolSub = institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO';
     const address = institution?.address || 'Av. Venus, 195 - Itapegica';
     const cep = institution?.cep || '07044-170';

@@ -31,6 +31,7 @@ import { getStudentContributionPlan, formatContributionMonth, isPeriodOverdue } 
 import { useUnits } from '../contexts/UnitContext';
 import { getItemUnitId, isItemInUnit } from '../lib/unitService';
 import { DEFAULT_LOGO } from '../lib/default-logo';
+import { resolveOfficialInstitutionName } from '../lib/institutionIdentity';
 
 type PrintType = 'declaracao' | 'ficha' | 'carteirinhas' | 'quitacao' | 'carta' | 'etiquetas';
 
@@ -384,7 +385,7 @@ export function Impressos() {
     return 'Guarulhos';
   }, [institution]);
 
-  const institutionNameLabel = institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS';
+  const institutionNameLabel = resolveOfficialInstitutionName(institution);
   const institutionSubtitleLabel = institution?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO';
 
   // Find pending payments for the activeStudent respecting [enrollment_date .. inactivation_date]

@@ -7,34 +7,31 @@ import { useUnits } from '../contexts/UnitContext';
 import { getUnitColorTheme } from '../lib/unitColors';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { cn } from '../lib/utils';
+import { resolveOfficialInstitutionName, sanitizeInstitutionSettings } from '../lib/institutionIdentity';
 
 export function Navbar() {
   const { profile, logout, lockTimer, lock, isLocked, isLockEnabled } = useAuth();
-  const { selectedUnit, selectedUnitId, getUnitName } = useUnits();
+  const { selectedUnit, selectedUnitId, hasMultipleUnits, getUnitName } = useUnits();
   const unitTheme = getUnitColorTheme(selectedUnit || selectedUnitId);
   const [institution, setInstitution] = useState<any>(() => {
     try {
       const cached = localStorage.getItem('cached_institution_settings');
       if (cached) {
-        const parsed = JSON.parse(cached);
+        const parsed = sanitizeInstitutionSettings(JSON.parse(cached));
         if (parsed?.name) return parsed;
       }
     } catch {}
-    return {
-      name: 'Escola Diocesana de Ministério',
+    return sanitizeInstitutionSettings({
       city: 'Diocese de Guarulhos',
       logo_url: DEFAULT_LOGO
-    };
+    });
   });
-  const isMainUnit = Boolean(!selectedUnitId || selectedUnitId === 'all' || selectedUnit?.is_main || selectedUnitId === 'matriz');
+  const officialInstitutionName = resolveOfficialInstitutionName(institution);
   const activeUnitLabel = (selectedUnitId && selectedUnitId !== 'all')
     ? (getUnitName(selectedUnitId) || selectedUnit?.name || '')
     : '';
-  const displayUnitTitle = (selectedUnitId && selectedUnitId !== 'all' && !isMainUnit && activeUnitLabel)
-    ? activeUnitLabel
-    : (institution?.name || 'Escola Diocesana de Ministério');
-  const displayUnitSubtitle = (selectedUnitId && selectedUnitId !== 'all' && !isMainUnit)
-    ? `${institution?.city || 'Diocese de Guarulhos'} • Filial / Polo`
+  const displaySubtitle = (hasMultipleUnits && activeUnitLabel)
+    ? `${institution?.city || 'Diocese de Guarulhos'} • ${activeUnitLabel}`
     : (institution?.city || 'Diocese de Guarulhos');
   const [avatarError, setAvatarError] = useState(false);
 
@@ -140,7 +137,7 @@ export function Navbar() {
               <div className="flex-shrink-0 w-9 h-9 sm:w-[52px] sm:h-12 flex items-center justify-center bg-transparent transition-transform duration-200 group-hover:scale-105">
                 <img 
                   src={institution?.logo_url || DEFAULT_LOGO} 
-                  alt={institution?.name || "Logo"}
+                  alt={officialInstitutionName}
                   className="w-full h-full object-contain filter drop-shadow-xs"
                   referrerPolicy="no-referrer"
                   onError={(e) => {
@@ -152,12 +149,12 @@ export function Navbar() {
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-[13px] sm:text-sm md:text-base font-bold text-slate-900 truncate tracking-tight leading-tight">
-                    {displayUnitTitle}
+                    {officialInstitutionName}
                   </h2>
                 </div>
-                {displayUnitSubtitle && (
+                {displaySubtitle && (
                   <p className="text-[9px] sm:text-[10px] font-semibold text-slate-600 uppercase tracking-wider sm:tracking-widest truncate leading-tight mt-0.5">
-                    {displayUnitSubtitle}
+                    {displaySubtitle}
                   </p>
                 )}
               </div>

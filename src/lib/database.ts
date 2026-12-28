@@ -1,6 +1,7 @@
 import { supabase, fetchRecursive, isSupabaseConfigured, fetchWithTimeout, isDbConnected, connectionError, isJwtOrTokenError, clearCorruptedAuthTokens } from './supabase';
 import { detectCourseFromClass, normalizeSearchString, normalizeRegistrationNumber } from './utils';
 import { academicSecurityService } from '../services/academicSecurityService';
+import { DEFAULT_OFFICIAL_INSTITUTION_NAME, sanitizeInstitutionSettings } from './institutionIdentity';
 
 // Auto-purga de caches locais residuais para garantir operação 100% direta no banco de dados real
 export const clearAllDatabaseFallbacks = () => {
@@ -102,7 +103,9 @@ export const fetchAll = async (collectionName: string, select = '*', orderCol = 
     });
 
     if (Array.isArray(sbData)) {
-      return sbData;
+      return collectionName === 'institution_settings'
+        ? sbData.map((row: any) => sanitizeInstitutionSettings(row))
+        : sbData;
     }
     return [];
   } catch (err: any) {
@@ -117,7 +120,11 @@ export const fetchAll = async (collectionName: string, select = '*', orderCol = 
     if (effectiveOrderCol && err?.message && (err.message.includes('column') || err.message.includes('order'))) {
       try {
         const retryData = await fetchRecursive(collectionName, { select, orderCol: '', ascending, timeoutMs: 30000 });
-        if (Array.isArray(retryData)) return retryData;
+        if (Array.isArray(retryData)) {
+          return collectionName === 'institution_settings'
+            ? retryData.map((row: any) => sanitizeInstitutionSettings(row))
+            : retryData;
+        }
       } catch (retryErr) {}
     }
 
@@ -1155,20 +1162,19 @@ export const standardizeStudentRegistrationNumbers = async (): Promise<{
  * Busca direta das configurações da instituição no Supabase.
  */
 export const getInstitutionSettings = async () => {
+  const defaultFallback = {
+    id: '1',
+    name: DEFAULT_OFFICIAL_INSTITUTION_NAME,
+    city: 'Diocese de Guarulhos',
+    admission_norms: '',
+    presentation_info: ''
+  };
   try {
     let cachedInst: any = null;
     try {
       const raw = localStorage.getItem('cached_institution_settings');
-      if (raw) cachedInst = JSON.parse(raw);
+      if (raw) cachedInst = sanitizeInstitutionSettings(JSON.parse(raw));
     } catch {}
-
-    const defaultFallback = {
-      id: '1',
-      name: 'Escola Diocesana de Ministério',
-      city: 'Diocese de Guarulhos',
-      admission_norms: '',
-      presentation_info: ''
-    };
 
     if (!isSupabaseConfigured) {
       return cachedInst || defaultFallback;
@@ -1189,7 +1195,8 @@ export const getInstitutionSettings = async () => {
       throw result.error;
     }
 
-    const data = result?.data || cachedInst || defaultFallback;
+    const rawData = result?.data || cachedInst || defaultFallback;
+    const data = sanitizeInstitutionSettings(rawData);
     if (data && data.name) {
       try {
         localStorage.setItem('cached_institution_settings', JSON.stringify(data));
@@ -1200,15 +1207,9 @@ export const getInstitutionSettings = async () => {
     console.warn('[Supabase] Aviso ao buscar configurações da instituição:', err?.message || err);
     try {
       const raw = localStorage.getItem('cached_institution_settings');
-      if (raw) return JSON.parse(raw);
+      if (raw) return sanitizeInstitutionSettings(JSON.parse(raw));
     } catch {}
-    return {
-      id: '1',
-      name: 'Escola Diocesana de Ministério',
-      city: 'Diocese de Guarulhos',
-      admission_norms: '',
-      presentation_info: ''
-    };
+    return defaultFallback;
   }
 };
 

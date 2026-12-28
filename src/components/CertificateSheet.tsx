@@ -1,6 +1,7 @@
 import React from 'react';
 import type { InstitutionSettings } from '../types';
 import { parseSafeDateOrNull } from '../lib/utils';
+import { resolveOfficialInstitutionName } from '../lib/institutionIdentity';
 
 export interface CertificateSheetProps {
   type: string;
@@ -122,7 +123,7 @@ export const renderCertificateInnerContent = (
   issuanceDate: string,
   institution?: Partial<InstitutionSettings> | null
 ) => {
-  const institutionName = institution?.name || 'Escola Diocesana de Ministério';
+  const institutionName = resolveOfficialInstitutionName(institution);
   const institutionLocation = institution?.city_uf || 'Guarulhos/SP';
 
   if (type === 'participação') {
@@ -311,7 +312,7 @@ export const CertificateSheet: React.FC<CertificateSheetProps> = ({
           )}
           <div className="text-left space-y-1">
             <h2 className="text-2xl font-black uppercase tracking-[0.2em] text-black font-sans leading-tight">
-              {institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
+              {resolveOfficialInstitutionName(institution).toUpperCase()}
             </h2>
             <p className="text-xs font-sans font-bold uppercase text-amber-600 tracking-[0.15em] mt-1">
               {institution?.subtitle || 'PASTORAL E REGISTRO ACADÊMICO'}

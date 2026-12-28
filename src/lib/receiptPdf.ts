@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Class, Contribution, Student } from '../types';
 import { formatContributionMonth } from './contributionRules';
+import { resolveOfficialInstitutionName } from './institutionIdentity';
 import {
   formatCurrency,
   formatDateForDisplay,
@@ -164,7 +165,7 @@ export function downloadContributionReceiptPdf({
   const margin = 15;
   const centerX = pageWidth / 2;
 
-  const instName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
+  const instName = resolveOfficialInstitutionName(institution).toUpperCase();
   const instSubtitle = (institution?.subtitle || '').toUpperCase();
   const dioceseLine = resolveReceiptDioceseLine(institution);
   const contactInfo = [

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Class, Student } from '../types';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { formatContributionMonth } from '../lib/contributionRules';
+import { resolveOfficialInstitutionName } from '../lib/institutionIdentity';
 import {
   classifyReceiptItems,
   formatReceiptPaymentMethod,
@@ -52,7 +53,7 @@ export const ReceiptDocumentSheet: React.FC<ReceiptDocumentSheetProps> = ({
   });
 
   const meta = classifyReceiptItems(sortedItems);
-  const instName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
+  const instName = resolveOfficialInstitutionName(institution).toUpperCase();
   const instSubtitle = (institution?.subtitle || '').toUpperCase();
   const dioceseLine = resolveReceiptDioceseLine(institution);
   const instLogo = institution?.logo_url || DEFAULT_LOGO;

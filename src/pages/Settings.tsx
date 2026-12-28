@@ -59,6 +59,7 @@ import { UnitsSettingsTab } from '../components/UnitsSettingsTab';
 import { FinancialSettingsTab } from '../components/FinancialSettingsTab';
 import { DatabaseSettingsTab, DatabaseScriptKey } from '../components/DatabaseSettingsTab';
 import { syncMatrizWithInstitution } from '../lib/unitService';
+import { isUnitLabelAsInstitutionName } from '../lib/institutionIdentity';
 import { financialService } from '../services/financialService';
 import { PageHeader } from '../components/PageHeader';
 import { schemaService } from '../services/schemaService';
@@ -734,6 +735,14 @@ export function Settings() {
 
   const handleSaveInstitution = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isUnitLabelAsInstitutionName(institution.name)) {
+      setNotification({
+        type: 'error',
+        message: 'Informe o nome oficial da instituição (ex.: Escola Diocesana de Ministérios), e não o nome de uma unidade/polo como Matriz ou Filial.'
+      });
+      setTimeout(() => setNotification(null), 8000);
+      return;
+    }
     try {
       setSaving(true);
       
@@ -1221,10 +1230,20 @@ export function Settings() {
                       title="Informe o nome oficial da instituição de ensino"
                       value={institution.name || ''}
                       onChange={(e) => setInstitution({...institution, name: e.target.value})}
-                      className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-md focus:ring-1 focus:ring-indigo-500/20 focus:border-indigo-300 outline-none transition-all font-bold text-slate-700 text-[13px]"
-                      placeholder="Ex: Escola ESCMIN"
+                      className={cn(
+                        "w-full px-4 py-2.5 bg-white border rounded-md focus:ring-1 outline-none transition-all font-bold text-slate-700 text-[13px]",
+                        institution.name && isUnitLabelAsInstitutionName(institution.name)
+                          ? "border-rose-400 focus:ring-rose-500/20 focus:border-rose-500"
+                          : "border-slate-200 focus:ring-indigo-500/20 focus:border-indigo-300"
+                      )}
+                      placeholder="Ex: Escola Diocesana de Ministérios"
                       required
                     />
+                    {institution.name && isUnitLabelAsInstitutionName(institution.name) && (
+                      <p className="text-[10px] font-semibold text-rose-600 pl-1">
+                        Use a identificação oficial da instituição, não o nome da unidade/polo.
+                      </p>
+                    )}
                   </div>
                   <div className="md:col-span-3 space-y-1.5">
                     <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-1">Subtítulo / Patrono / Complemento</label>

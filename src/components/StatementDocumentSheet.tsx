@@ -3,6 +3,7 @@ import { Class, Contribution, Student } from '../types';
 import { DEFAULT_LOGO } from '../lib/default-logo';
 import { FooterWhatsAppIcon } from './print/StandardPrintLayout';
 import { isReceiptItemWaived, resolveReceiptDioceseLine } from '../lib/receiptPdf';
+import { resolveOfficialInstitutionName } from '../lib/institutionIdentity';
 import {
   cn,
   formatCurrency,
@@ -44,7 +45,7 @@ export const StatementDocumentSheet: React.FC<StatementDocumentSheetProps> = ({
   facultativeMonths = [],
   forPrint = false
 }) => {
-  const instName = (institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase();
+  const instName = resolveOfficialInstitutionName(institution).toUpperCase();
   const instSubtitle = (institution?.subtitle || '').toUpperCase();
   const dioceseLine = resolveReceiptDioceseLine(institution);
   const instLogo = institution?.logo_url || DEFAULT_LOGO;

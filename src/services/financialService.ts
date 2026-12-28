@@ -1,4 +1,5 @@
 import { supabase, fetchRecursive, isSupabaseConfigured } from '../lib/supabase';
+import { sanitizeInstitutionSettings } from '../lib/institutionIdentity';
 
 export interface PixReconciliationSQL {
   id: string;
@@ -127,14 +128,14 @@ export const financialService = {
         throw error;
       }
 
-      return data || { id: '1', admission_norms: '', presentation_info: '' };
+      return sanitizeInstitutionSettings(data || { id: '1', admission_norms: '', presentation_info: '' });
     } catch (err: any) {
       console.warn('[financialService] Aviso ao buscar configurações da instituição:', err?.message || err);
-      return {
+      return sanitizeInstitutionSettings({
         id: '1',
         admission_norms: '',
         presentation_info: ''
-      };
+      });
     }
   },
 
