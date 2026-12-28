@@ -97,19 +97,21 @@ export function UnitProvider({ children }: { children: React.ReactNode }) {
     const handleSyncUnit = () => {
       try {
         const stored = localStorage.getItem('selected_global_unit_id');
-        if (stored && stored !== selectedUnitIdState) {
-          setSelectedUnitIdState(stored);
+        if (stored) {
+          setSelectedUnitIdState(prev => (stored !== prev ? stored : prev));
         }
       } catch {}
     };
 
     window.addEventListener('units-updated', handleSyncUnit);
+    window.addEventListener('selected-unit-changed', handleSyncUnit);
     window.addEventListener('storage', handleSyncUnit);
     return () => {
       window.removeEventListener('units-updated', handleSyncUnit);
+      window.removeEventListener('selected-unit-changed', handleSyncUnit);
       window.removeEventListener('storage', handleSyncUnit);
     };
-  }, [selectedUnitIdState]);
+  }, []);
 
   // 2. Determina se o usuário possui restrição de unidade pelo seu cadastro:
   // - Se tiver uma unidade específica definida no cadastro -> estritamente restrito a essa unidade.
@@ -198,8 +200,12 @@ export function UnitProvider({ children }: { children: React.ReactNode }) {
     setSelectedUnitIdState(id);
     try {
       localStorage.setItem('selected_global_unit_id', id);
+      sessionStorage.removeItem('just_logged_in');
+      const sessionKey = `unit_session_init_${profile?.id || profile?.email || 'privileged_user'}`;
+      sessionStorage.setItem(sessionKey, 'true');
+      window.dispatchEvent(new CustomEvent('selected-unit-changed', { detail: { unitId: id } }));
     } catch {}
-  }, [canSwitchUnit, restrictedUnitId]);
+  }, [canSwitchUnit, restrictedUnitId, profile?.id, profile?.email]);
 
   const activeUnits = useMemo(() => {
     return units.filter(u => u.active !== false);

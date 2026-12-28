@@ -10,7 +10,7 @@ import { cn } from '../lib/utils';
 
 export function Navbar() {
   const { profile, logout, lockTimer, lock, isLocked, isLockEnabled } = useAuth();
-  const { selectedUnit, selectedUnitId } = useUnits();
+  const { selectedUnit, selectedUnitId, getUnitName } = useUnits();
   const unitTheme = getUnitColorTheme(selectedUnit || selectedUnitId);
   const [institution, setInstitution] = useState<any>(() => {
     try {
@@ -26,6 +26,16 @@ export function Navbar() {
       logo_url: DEFAULT_LOGO
     };
   });
+  const isMainUnit = Boolean(!selectedUnitId || selectedUnitId === 'all' || selectedUnit?.is_main || selectedUnitId === 'matriz');
+  const activeUnitLabel = (selectedUnitId && selectedUnitId !== 'all')
+    ? (getUnitName(selectedUnitId) || selectedUnit?.name || '')
+    : '';
+  const displayUnitTitle = (selectedUnitId && selectedUnitId !== 'all' && !isMainUnit && activeUnitLabel)
+    ? activeUnitLabel
+    : (institution?.name || 'Escola Diocesana de Ministério');
+  const displayUnitSubtitle = (selectedUnitId && selectedUnitId !== 'all' && !isMainUnit)
+    ? `${institution?.city || 'Diocese de Guarulhos'} • Filial / Polo`
+    : (institution?.city || 'Diocese de Guarulhos');
   const [avatarError, setAvatarError] = useState(false);
 
   const fetchInstitution = async () => {
@@ -142,12 +152,12 @@ export function Navbar() {
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-[13px] sm:text-sm md:text-base font-bold text-slate-900 truncate tracking-tight leading-tight">
-                    {institution?.name || 'Escola Diocesana de Ministério'}
+                    {displayUnitTitle}
                   </h2>
                 </div>
-                {(institution?.city || 'Diocese de Guarulhos') && (
+                {displayUnitSubtitle && (
                   <p className="text-[9px] sm:text-[10px] font-semibold text-slate-600 uppercase tracking-wider sm:tracking-widest truncate leading-tight mt-0.5">
-                    {institution?.city || 'Diocese de Guarulhos'}
+                    {displayUnitSubtitle}
                   </p>
                 )}
               </div>

@@ -26,7 +26,7 @@ import { cn, formatDateForDisplay, DATE_INPUT_MIN, DATE_INPUT_MAX, isValidDateSt
 import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { motion, AnimatePresence } from 'motion/react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getStudentContributionPlan, formatContributionMonth, isPeriodOverdue } from '../lib/contributionRules';
 import { useUnits } from '../contexts/UnitContext';
 import { getItemUnitId, isItemInUnit } from '../lib/unitService';
@@ -1429,6 +1429,23 @@ export function Impressos() {
               </p>
             </div>
           </div>
+
+          <Link
+            to="/documents"
+            title="Ir para o módulo de Certificados e Diplomas em Avaliações"
+            className="p-3.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg flex items-start gap-3 transition-colors group"
+          >
+            <FileCheck className="text-slate-500 group-hover:text-teal-700 shrink-0 mt-0.5 transition-colors" size={15} />
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between gap-2">
+                <span>Certificados e Diplomas</span>
+                <ChevronRight size={13} className="text-slate-400 group-hover:text-teal-700 shrink-0 transition-colors" />
+              </p>
+              <p className="text-[10px] leading-relaxed text-slate-500 font-medium">
+                Por exigirem validação de notas, frequência e registro oficial, certificados e diplomas ficam em <strong className="text-slate-700">Avaliações</strong>.
+              </p>
+            </div>
+          </Link>
         </div>
 
         {/* Right Preview Pane (80% / 8 columns) */}

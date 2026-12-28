@@ -58,7 +58,7 @@ export function Layout() {
           <Navbar />
         </div>
         <main 
-          className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 sm:px-3.5 lg:px-5 pb-24 lg:pb-6 pt-2 custom-scrollbar print:block print:w-full print:overflow-visible print:p-0 [overflow-anchor:none]"
+          className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 sm:px-3.5 lg:px-5 pb-24 lg:pb-6 pt-0 custom-scrollbar print:block print:w-full print:overflow-visible print:p-0 [overflow-anchor:none]"
           style={{ overflowAnchor: 'none' }}
         >
           <div className="max-w-[1560px] w-full min-w-0 mx-auto print:block print:w-full print:max-w-none">

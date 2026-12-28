@@ -2697,7 +2697,7 @@ export function AcademicCalendar() {
     <>
       <div className="w-full space-y-3 sm:space-y-3.5 pb-6 print:hidden">
         {/* Sticky Header Wrapper */}
-        <div className="sticky top-0 z-20 bg-[#E7EEF5]/95 backdrop-blur-md py-2.5 sm:py-3 border-b-2 border-slate-300 -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 space-y-2.5 shadow-xs mb-2.5 sm:mb-3.5">
+        <div className="sticky top-0 z-[25] bg-[#E7EEF5] py-2.5 sm:py-3 border-b-2 border-slate-300 -mx-2 sm:-mx-3.5 lg:-mx-5 px-2 sm:px-3.5 lg:px-5 space-y-2.5 shadow-xs mb-2.5 sm:mb-3.5">
           {/* Row 1: Identidade da Página e Hierarquia de Ações (Configurar -> Imprimir -> Criar) */}
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2.5 md:gap-4">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">

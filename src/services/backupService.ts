@@ -259,6 +259,7 @@ const TIMESTAMP_FIELDS = new Set([
   'last_login',
   'registered_at',
   'reverted_at',
+  'override_at',
   'date'
 ]);
 
@@ -587,7 +588,7 @@ export async function generateBackupPackage(params: {
   const manifest: BackupManifest = {
     app: 'SISTEMA ACADEMICO ESCMIN - GESTÃO EDUCACIONAL',
     version: '4.2.0-unit-scoped',
-    schema_version: `${BACKUP_COLLECTIONS.length}-tables-v4`,
+    schema_version: `${BACKUP_COLLECTIONS.length}-tables-v5`,
     timestamp: new Date().toISOString(),
     generated_by: generatedBy || undefined,
     backup_type: backupType,
@@ -821,6 +822,44 @@ export function sortTablesForClean(tableIds: string[]): string[] {
 }
 
 /**
+ * Normaliza campos obrigatórios e de auditoria de exceção administrativa na tabela certificates
+ * para restauração segura tanto de backups legados quanto de backups v5+.
+ */
+export function sanitizeCertificateOverrideFieldsForRestore(record: any): any {
+  if (!record.issuance_date) {
+    record.issuance_date = formatLocalYYYYMMDD(new Date());
+  }
+
+  const rawFlag = record.is_override;
+  const isOverride =
+    rawFlag === true ||
+    rawFlag === 1 ||
+    String(rawFlag ?? '').trim().toLowerCase() === 'true';
+
+  record.is_override = isOverride;
+
+  if (!isOverride) {
+    record.override_reason = null;
+    record.override_by = null;
+    record.override_by_name = null;
+    record.override_at = null;
+    return record;
+  }
+
+  const trimmedReason = typeof record.override_reason === 'string' ? record.override_reason.trim() : '';
+  const trimmedBy = typeof record.override_by === 'string' ? record.override_by.trim() : '';
+  const trimmedByName = typeof record.override_by_name === 'string' ? record.override_by_name.trim() : '';
+  const rawAt = typeof record.override_at === 'string' ? record.override_at.trim() : '';
+
+  record.override_reason = trimmedReason || null;
+  record.override_by = trimmedBy || null;
+  record.override_by_name = trimmedByName || 'Administrador';
+  record.override_at = rawAt || record.created_at || new Date().toISOString();
+
+  return record;
+}
+
+/**
  * Sanitiza cada registro antes de enviar ao Supabase, prevenindo falhas de tipo
  * (ex: strings vazias "" em campos timestamp/numéricos ou ausência de ID).
  */
@@ -916,7 +955,7 @@ function sanitizeRecordForRestore(tableId: string, raw: any, rowIndex: number): 
     if (!record.reference_month) record.reference_month = now.getMonth() + 1;
     if (!record.reference_year) record.reference_year = now.getFullYear();
   } else if (tableId === 'certificates') {
-    if (!record.issuance_date) record.issuance_date = formatLocalYYYYMMDD(new Date());
+    sanitizeCertificateOverrideFieldsForRestore(record);
   }
 
   return record;

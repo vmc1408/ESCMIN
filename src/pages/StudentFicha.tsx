@@ -26,6 +26,15 @@ import { SYS_BTN } from '../lib/buttonStyles';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { PageHeader } from '../components/PageHeader';
 import { CertificateSheet, getCertificateTypeLabel, isDiplomaCertificateType } from '../components/CertificateSheet';
+import { CertificateDuplicateNotice, CertificateOverridePanel } from '../components/CertificateOverridePanel';
+import {
+  buildCertificateOverrideFields,
+  evaluateCertificateEligibility,
+  findDuplicateCertificate,
+  formatOverrideAuditTooltip,
+  isCertificateOverride,
+  validateAdminOverride,
+} from '../lib/certificateRules';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { fetchAll, saveData, deleteData, fetchQuery } from '../lib/database';
 import { getClassSchoolDays, getScheduledDaysByMonth, getSubjectTotalClassDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
@@ -46,7 +55,7 @@ const MONTHS = [
 
 export function StudentFicha() {
   const location = useLocation();
-  const { canDelete } = useAuth();
+  const { userAuth, profile, isAdmin, canDelete } = useAuth();
   const { selectedUnitId, selectedUnit, activeUnits, getUnitName } = useUnits();
   const [students, setStudents] = useState<Student[]>([]);
   const [classes, setClasses] = useState<Class[]>([]);
@@ -114,6 +123,15 @@ export function StudentFicha() {
     issuance_date: getTodayLocalYYYYMMDD(),
     course: ''
   });
+  const [certOverrideEnabled, setCertOverrideEnabled] = useState(false);
+  const [certOverrideReason, setCertOverrideReason] = useState('');
+
+  useEffect(() => {
+    if (!isIssuing) {
+      setCertOverrideEnabled(false);
+      setCertOverrideReason('');
+    }
+  }, [isIssuing]);
 
   const [certScale, setCertScale] = useState(1);
   const certWrapperRef = React.useRef<HTMLDivElement>(null);
@@ -706,57 +724,63 @@ export function StudentFicha() {
 
   const handleIssueCertificate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeStudent || !activeStudentMetrics) return;
+    if (!activeStudent || !activeStudentMetrics || isSavingCert) return;
 
     if (!certFormData.issuance_date || !isValidDateString(certFormData.issuance_date)) {
       showToast('error', 'Data de emissão inválida. Informe uma data real com ano entre 1900 e 2100.');
       return;
     }
 
-    // Enforce Approval status
-    if (activeStudentMetrics.finalStatus !== 'Aprovado') {
-      showToast('error', 'Emissão Bloqueada! Aluno está com o status de "' + activeStudentMetrics.finalStatus + '"');
+    const effectiveCourse = certFormData.course || activeStudentMetrics.cls?.name || 'Curso Diaconal/Teologia';
+    const duplicateCert = findDuplicateCertificate(certificates, {
+      studentId: activeStudent.id,
+      type: certFormData.type,
+      course: effectiveCourse,
+    });
+    if (duplicateCert) {
+      showToast(
+        'error',
+        `Este aluno já possui este mesmo documento registrado (${formatDateForDisplay(duplicateCert.issuance_date)}).`
+      );
       return;
     }
 
-    // Enforce Diploma limits
-    if (isDiplomaCertificateType(certFormData.type)) {
-      let yearsCompleted = 0;
-      if (activeStudent.start_date) {
-        let startYearStr = '';
-        if (activeStudent.start_date.includes('/')) {
-          startYearStr = activeStudent.start_date.split('/').pop() || '';
-        } else if (activeStudent.start_date.includes('-')) {
-          startYearStr = activeStudent.start_date.split('-')[0] || '';
-        }
-        const startYear = parseInt(startYearStr, 10);
-        const issuanceYear = (parseSafeDateOrNull(certFormData.issuance_date) ?? new Date()).getFullYear();
-        if (!isNaN(startYear) && !isNaN(issuanceYear)) {
-          yearsCompleted = issuanceYear - startYear;
-        }
-      }
+    const studentClass = classes.find(c => c.id === activeStudent.class_id);
+    const eligibility = evaluateCertificateEligibility({
+      student: activeStudent,
+      studentClass,
+      finalStatus: activeStudentMetrics.finalStatus,
+      certificateType: certFormData.type,
+      issuanceDate: certFormData.issuance_date,
+      grades: dbGrades,
+      approvalGrade: academicParams.approval_grade || 7.0,
+    });
 
-      const completedDisciplines = dbGrades.filter(g => 
-        g.student_id === activeStudent.id && 
-        g.period === 'Resultado Final' && 
-        g.value !== null && g.value !== undefined && g.value !== '' &&
-        (typeof g.value === 'string' ? parseFloat(g.value.replace(',', '.')) : g.value) >= (academicParams.approval_grade || 7.0)
-      ).length;
-
-      const studentClass = classes.find(c => c.id === activeStudent.class_id);
-      const isSpecialClass = studentClass?.is_special === true;
-      const diplomaRequirementsMet = isSpecialClass 
-        ? yearsCompleted >= 1 
-        : (yearsCompleted >= 4 || completedDisciplines >= 16);
-
-      if (!diplomaRequirementsMet) {
-        const errorMsg = isSpecialClass
-          ? `Emissão Bloqueada! Curso especial exige tempo mínimo de 1 ano letivo (Concluído: ${yearsCompleted}/1 ano).`
-          : `Emissão Bloqueada! Requisitos faltantes: ${yearsCompleted}/4 anos ou ${completedDisciplines}/16 disciplinas aprovadas.`;
-        showToast('error', errorMsg);
+    if (!eligibility.eligible) {
+      const overrideCheck = validateAdminOverride({
+        isAdmin,
+        enabled: certOverrideEnabled,
+        reason: certOverrideReason,
+      });
+      if (!overrideCheck.allowed) {
+        showToast('error', overrideCheck.error || `Emissão Bloqueada! ${eligibility.blockMessage}`);
         return;
       }
     }
+
+    const overrideFields = eligibility.eligible
+      ? buildCertificateOverrideFields({
+          isAdmin: false,
+          enabled: false,
+          reason: '',
+        })
+      : buildCertificateOverrideFields({
+          isAdmin,
+          enabled: certOverrideEnabled,
+          reason: certOverrideReason,
+          userId: userAuth?.uid,
+          userName: profile?.name || userAuth?.email || 'Administrador',
+        });
 
     setIsSavingCert(true);
     const verificationCode = `REG-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -769,12 +793,18 @@ export function StudentFicha() {
       issuance_date: certFormData.issuance_date,
       verification_code: verificationCode,
       unit_id: (activeStudent as any).unit_id || activeStudentMetrics.cls?.unit_id || (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz'),
+      user_id: userAuth?.uid || undefined,
+      ...overrideFields,
       created_at: new Date().toISOString()
     };
 
     try {
       await saveData('certificates', undefined, newCert);
-      showToast('success', 'Certificado emitido e registrado no histórico do aluno!');
+      showToast('success', overrideFields.is_override
+        ? 'Certificado emitido por exceção administrativa e registrado!'
+        : 'Certificado emitido e registrado no histórico do aluno!');
+      setCertOverrideEnabled(false);
+      setCertOverrideReason('');
       setIsIssuing(false);
       loadData();
     } catch (err: any) {
@@ -1363,7 +1393,7 @@ export function StudentFicha() {
                       activeStudentMetrics.studentDocs.map((doc, dIdx) => (
                         <div key={`ficha-doc-${doc.id || dIdx}-${dIdx}`} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/50 transition-colors">
                           <div className="space-y-0.5">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className={cn(
                                 "px-1.5 py-0.2 text-[7.5px] font-extrabold uppercase tracking-wider border",
                                 doc.type === 'conclusão' ? "bg-slate-50 text-slate-800 border-slate-200" :
@@ -1372,10 +1402,19 @@ export function StudentFicha() {
                               )}>
                                 {getCertificateTypeLabel(doc.type)}
                               </span>
+                              {isCertificateOverride(doc) && (
+                                <span
+                                  title={formatOverrideAuditTooltip(doc)}
+                                  className="px-1.5 py-0.2 text-[7.5px] font-black uppercase tracking-wider border bg-amber-100 text-amber-800 border-amber-300"
+                                >
+                                  Exceção
+                                </span>
+                              )}
                               <span className="text-xs font-bold text-slate-800 uppercase">{doc.course}</span>
                             </div>
                             <p className="text-[9px] font-semibold text-slate-500 font-mono uppercase">
                               Cód: {doc.verification_code} | Data: {formatDateForDisplay(doc.issuance_date)}
+                              {isCertificateOverride(doc) && doc.override_reason ? ` | Motivo: ${doc.override_reason}` : ''}
                             </p>
                           </div>
 
@@ -1430,76 +1469,45 @@ export function StudentFicha() {
 
               {/* Requirement indicators and validation feedback */}
               {(() => {
-                const fStatus = activeStudentMetrics.finalStatus;
-
-                let yearsCompleted = 0;
-                if (activeStudent.start_date) {
-                  let startYearStr = '';
-                  if (activeStudent.start_date.includes('/')) {
-                    startYearStr = activeStudent.start_date.split('/').pop() || '';
-                  } else if (activeStudent.start_date.includes('-')) {
-                    startYearStr = activeStudent.start_date.split('-')[0] || '';
-                  }
-                  const startYear = parseInt(startYearStr, 10);
-                  const issuanceYear = (parseSafeDateOrNull(certFormData.issuance_date) ?? new Date()).getFullYear();
-                  if (!isNaN(startYear) && !isNaN(issuanceYear)) {
-                    yearsCompleted = issuanceYear - startYear;
-                  }
+                const effectiveCourse = certFormData.course || activeStudentMetrics.cls?.name || 'Curso Diaconal/Teologia';
+                const duplicateCert = findDuplicateCertificate(certificates, {
+                  studentId: activeStudent.id,
+                  type: certFormData.type,
+                  course: effectiveCourse,
+                });
+                if (duplicateCert) {
+                  return (
+                    <CertificateDuplicateNotice
+                      existingCertificate={duplicateCert}
+                      onViewExisting={() => {
+                        setIsIssuing(false);
+                        setViewingCertificate(duplicateCert);
+                      }}
+                    />
+                  );
                 }
-
-                const completedDisciplines = dbGrades.filter(g => 
-                  g.student_id === activeStudent.id && 
-                  g.period === 'Resultado Final' && 
-                  g.value !== null && g.value !== undefined && g.value !== '' &&
-                  (typeof g.value === 'string' ? parseFloat(g.value.replace(',', '.')) : g.value) >= (academicParams.approval_grade || 7.0)
-                ).length;
 
                 const studentClass = classes.find(c => c.id === activeStudent.class_id);
-                const isSpecialClass = studentClass?.is_special === true;
-                const diplomaRequirementsMet = isSpecialClass 
-                  ? yearsCompleted >= 1 
-                  : (yearsCompleted >= 4 || completedDisciplines >= 16);
+                const eligibility = evaluateCertificateEligibility({
+                  student: activeStudent,
+                  studentClass,
+                  finalStatus: activeStudentMetrics.finalStatus,
+                  certificateType: certFormData.type,
+                  issuanceDate: certFormData.issuance_date,
+                  grades: dbGrades,
+                  approvalGrade: academicParams.approval_grade || 7.0,
+                });
 
-                if (fStatus !== 'Aprovado') {
-                  return (
-                    <div className="bg-rose-50 border border-rose-300 p-4 rounded-lg space-y-1.5 text-rose-800 text-[10.5px] font-medium leading-normal">
-                      <h5 className="font-bold text-rose-800 text-xs font-sans uppercase flex items-center gap-1">
-                        <AlertCircle size={14} /> IMPEDIMENTO ACADÊMICO
-                      </h5>
-                      <p>Este estudante está com o status de <strong>"{fStatus}"</strong> no boletim final.</p>
-                      <p className="font-bold">A emissão de qualquer certificado ou diploma exige que o estudante atinja status de "Aprovado" (média e presenças suficientes).</p>
-                    </div>
-                  );
-                }
-
-                if (isDiplomaCertificateType(certFormData.type) && !diplomaRequirementsMet) {
-                  return (
-                    <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-2 text-amber-800 text-[10.5px] font-medium leading-normal">
-                      <h5 className="font-bold text-amber-900 text-xs font-sans uppercase flex items-center gap-1">
-                        <AlertCircle size={14} /> CRITÉRIOS DE DIPLOMA PENDENTES
-                      </h5>
-                      {isSpecialClass ? (
-                        <p>Para emitir o Diploma de Conclusão de uma Turma Especial, o estudante necessita cumprir o requisito de tempo de curso (mínimo de 1 ano letivo):</p>
-                      ) : (
-                        <p>Para emitir o Diploma de Conclusão, o estudante necessita cumprir as exigências (mínimo de 4 anos de duração do curso ou 16 disciplinas aprovadas):</p>
-                      )}
-                      <div className="grid grid-cols-2 gap-2 text-[10px] mt-1 font-sans">
-                        <div className="bg-white/45 p-2 border border-amber-200 col-span-2">
-                          <p className="font-bold uppercase text-[8px] text-amber-700">Tempo de Curso</p>
-                          <span className="font-extrabold text-[11px]">{yearsCompleted} / {isSpecialClass ? 1 : 4} {isSpecialClass ? 'ano' : 'anos'}</span>
-                        </div>
-                        {!isSpecialClass && (
-                          <div className="bg-white/45 p-2 border border-amber-200 col-span-2">
-                            <p className="font-bold uppercase text-[8px] text-amber-700">Disciplinas Concluídas</p>
-                            <span className="font-extrabold text-[11px]">{completedDisciplines} / 16</span>
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-[10px] font-bold text-amber-700">O botão de registrar emissão está desativado.</p>
-                    </div>
-                  );
-                }
-                return null;
+                return (
+                  <CertificateOverridePanel
+                    eligibility={eligibility}
+                    isAdmin={isAdmin}
+                    overrideEnabled={certOverrideEnabled}
+                    overrideReason={certOverrideReason}
+                    onToggleOverride={setCertOverrideEnabled}
+                    onChangeReason={setCertOverrideReason}
+                  />
+                );
               })()}
 
               <div className="space-y-1">
@@ -1566,43 +1574,34 @@ export function StudentFicha() {
                   type="submit"
                   title="Confirmar e registrar emissão oficial do certificado" 
                   disabled={isSavingCert || (() => {
-                    if (activeStudentMetrics.finalStatus !== 'Aprovado') return true;
+                    const effectiveCourse = certFormData.course || activeStudentMetrics.cls?.name || 'Curso Diaconal/Teologia';
+                    const duplicateCert = findDuplicateCertificate(certificates, {
+                      studentId: activeStudent.id,
+                      type: certFormData.type,
+                      course: effectiveCourse,
+                    });
+                    if (duplicateCert) return true;
 
-                    if (isDiplomaCertificateType(certFormData.type)) {
-                      let yearsCompleted = 0;
-                      if (activeStudent.start_date) {
-                        let startYearStr = '';
-                        if (activeStudent.start_date.includes('/')) {
-                          startYearStr = activeStudent.start_date.split('/').pop() || '';
-                        } else if (activeStudent.start_date.includes('-')) {
-                          startYearStr = activeStudent.start_date.split('-')[0] || '';
-                        }
-                        const startYear = parseInt(startYearStr, 10);
-                        const issuanceYear = (parseSafeDateOrNull(certFormData.issuance_date) ?? new Date()).getFullYear();
-                        if (!isNaN(startYear) && !isNaN(issuanceYear)) {
-                          yearsCompleted = issuanceYear - startYear;
-                        }
-                      }
-
-                      const completedDisciplines = dbGrades.filter(g => 
-                        g.student_id === activeStudent.id && 
-                        g.period === 'Resultado Final' && 
-                        g.value !== null && g.value !== undefined && g.value !== '' &&
-                        (typeof g.value === 'string' ? parseFloat(g.value.replace(',', '.')) : g.value) >= (academicParams.approval_grade || 7.0)
-                      ).length;
-
-                      const studentClass = classes.find(c => c.id === activeStudent.class_id);
-                      const isSpecialClass = studentClass?.is_special === true;
-                      if (isSpecialClass) {
-                        return yearsCompleted < 1;
-                      }
-                      return yearsCompleted < 4 && completedDisciplines < 16;
-                    }
-                    return false;
+                    const studentClass = classes.find(c => c.id === activeStudent.class_id);
+                    const eligibility = evaluateCertificateEligibility({
+                      student: activeStudent,
+                      studentClass,
+                      finalStatus: activeStudentMetrics.finalStatus,
+                      certificateType: certFormData.type,
+                      issuanceDate: certFormData.issuance_date,
+                      grades: dbGrades,
+                      approvalGrade: academicParams.approval_grade || 7.0,
+                    });
+                    if (eligibility.eligible) return false;
+                    return !validateAdminOverride({
+                      isAdmin,
+                      enabled: certOverrideEnabled,
+                      reason: certOverrideReason,
+                    }).allowed;
                   })()}
                   className={cn(SYS_BTN.save, "px-5 py-2 font-bold uppercase tracking-wider text-[9px] font-sans")}
                 >
-                  {isSavingCert ? 'Salvando...' : 'Registrar Emissão'}
+                  {isSavingCert ? 'Salvando...' : (certOverrideEnabled && isAdmin ? 'Emitir por Exceção' : 'Registrar Emissão')}
                 </button>
               </div>
             </form>

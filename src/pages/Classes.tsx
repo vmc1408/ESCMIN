@@ -2799,7 +2799,7 @@ export function Classes() {
   return (
     <>
       <div className={cn(
-        "print:hidden h-auto lg:h-[calc(100vh-4.5rem)] min-h-[calc(100vh-4.5rem)] lg:min-h-0 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
+        "print:hidden h-auto lg:h-[calc(100vh-4rem)] min-h-[calc(100vh-4rem)] lg:min-h-0 pt-2 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
         actualListCollapsed ? "justify-center" : "justify-start"
       )}>
       {/* Green Hover Sensor / Marker */}

@@ -386,6 +386,11 @@ export interface Certificate {
   verification_code: string;
   unit_id?: string;
   user_id?: string;
+  is_override?: boolean;
+  override_reason?: string | null;
+  override_by?: string | null;
+  override_by_name?: string | null;
+  override_at?: string | null;
   created_at?: string;
 }
 

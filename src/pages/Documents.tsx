@@ -24,6 +24,16 @@ import { UnitConflictBanner } from '../components/UnitConflictBanner';
 import { financialService } from '../services/financialService';
 import { motion, AnimatePresence } from 'motion/react';
 
+import { CertificateDuplicateNotice, CertificateOverridePanel } from '../components/CertificateOverridePanel';
+import {
+  buildCertificateOverrideFields,
+  evaluateCertificateEligibility,
+  findDuplicateCertificate,
+  formatOverrideAuditTooltip,
+  isCertificateOverride,
+  validateAdminOverride,
+} from '../lib/certificateRules';
+
 interface Certificate {
   id: string;
   student_id: string;
@@ -33,6 +43,11 @@ interface Certificate {
   course: string;
   verification_code: string;
   user_id: string;
+  is_override?: boolean;
+  override_reason?: string | null;
+  override_by?: string | null;
+  override_by_name?: string | null;
+  override_at?: string | null;
 }
 
 interface Student {
@@ -90,7 +105,7 @@ interface Attendance {
 
 
 export function Documents() {
-  const { userAuth, isAdmin, isDirector, canDelete } = useAuth();
+  const { userAuth, profile, isAdmin, isDirector, canDelete } = useAuth();
   const { selectedUnitId, selectedUnit, activeUnits, getUnitName } = useUnits();
   
   // Tabs & Filters
@@ -149,13 +164,13 @@ export function Documents() {
 
   // Auto clear selected class or student if not in active unit
   useEffect(() => {
-    if (selectedClassId && scopedClasses.length > 0) {
+    if (selectedClassId && !loading && classes.length > 0) {
       const exists = scopedClasses.some(c => c.id === selectedClassId);
       if (!exists) {
         setSelectedClassId('');
       }
     }
-  }, [selectedClassId, scopedClasses]);
+  }, [selectedClassId, scopedClasses, loading, classes.length]);
 
   useEffect(() => {
     if (selectedFichaStudentId && students.length > 0 && !scopedStudents.some(s => s.id === selectedFichaStudentId)) {
@@ -165,6 +180,7 @@ export function Documents() {
   
   // Modals / Issue Action State
   const [isIssuing, setIsIssuing] = useState(false);
+  const [isSubmittingCert, setIsSubmittingCert] = useState(false);
   const [viewingCertificate, setViewingCertificate] = useState<Certificate | null>(null);
   const [issuingStudentData, setIssuingStudentData] = useState<any | null>(null);
   const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<{ id: string; name: string } | null>(null);
@@ -176,6 +192,15 @@ export function Documents() {
     issuance_date: getTodayLocalYYYYMMDD(),
     course: ''
   });
+  const [overrideEnabled, setOverrideEnabled] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
+
+  useEffect(() => {
+    if (!isIssuing) {
+      setOverrideEnabled(false);
+      setOverrideReason('');
+    }
+  }, [isIssuing]);
 
   const [certScale, setCertScale] = useState(1);
   const certWrapperRef = React.useRef<HTMLDivElement>(null);
@@ -611,7 +636,7 @@ export function Documents() {
 
   const handleIssueSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userAuth) return;
+    if (!userAuth || isSubmittingCert) return;
 
     const student = scopedStudents.find(s => s.id === formData.student_id);
     if (!student) {
@@ -621,6 +646,19 @@ export function Documents() {
 
     if (!formData.issuance_date || !isValidDateString(formData.issuance_date)) {
       showToast('error', 'Data de emissão inválida. Informe uma data real com ano entre 1900 e 2100.');
+      return;
+    }
+
+    const duplicateCert = findDuplicateCertificate(certificates, {
+      studentId: student.id,
+      type: formData.type,
+      course: formData.course,
+    });
+    if (duplicateCert) {
+      showToast(
+        'error',
+        `Este aluno já possui este mesmo documento registrado (${formatDateForDisplay(duplicateCert.issuance_date)}).`
+      );
       return;
     }
 
@@ -652,53 +690,46 @@ export function Documents() {
       }
     }
 
-    if (finalStatus !== 'Aprovado') {
-      showToast('error', `Emissão Bloqueada! Aluno está com o status de "${finalStatus}". Qualquer certificado ou diploma exige "Aprovado" no boletim final.`);
-      return;
-    }
+    const studentClass = classes.find(c => c.id === student.class_id);
+    const eligibility = evaluateCertificateEligibility({
+      student,
+      studentClass,
+      finalStatus,
+      certificateType: formData.type,
+      issuanceDate: formData.issuance_date,
+      grades: dbGrades,
+      approvalGrade: academicParams.approval_grade || 7.0,
+    });
 
-    // 2. Validate Diploma criteria: 4 years or 16 completed disciplines
-    if (isDiplomaCertificateType(formData.type)) {
-      let yearsCompleted = 0;
-      if (student.start_date) {
-        let startYearStr = '';
-        if (student.start_date.includes('/')) {
-          startYearStr = student.start_date.split('/').pop() || '';
-        } else if (student.start_date.includes('-')) {
-          startYearStr = student.start_date.split('-')[0] || '';
-        }
-        const startYear = parseInt(startYearStr, 10);
-        const issuanceYear = (parseSafeDateOrNull(formData.issuance_date) ?? new Date()).getFullYear();
-        if (!isNaN(startYear) && !isNaN(issuanceYear)) {
-          yearsCompleted = issuanceYear - startYear;
-        }
-      }
-
-      const completedDisciplines = dbGrades.filter(g => 
-        g.student_id === student.id && 
-        g.period === 'Resultado Final' && 
-        g.value !== null && g.value !== undefined && g.value !== '' &&
-        (typeof g.value === 'string' ? parseFloat(g.value.replace(',', '.')) : g.value) >= (academicParams.approval_grade || 7.0)
-      ).length;
-
-      const studentClass = classes.find(c => c.id === student.class_id);
-      const isSpecialClass = studentClass?.is_special === true;
-
-      const isYearsComplete = isSpecialClass ? (yearsCompleted >= 1) : (yearsCompleted >= 4);
-      const isDisciplinesComplete = isSpecialClass ? true : (completedDisciplines >= 16);
-
-      if (!isYearsComplete && !isDisciplinesComplete) {
-        if (isSpecialClass) {
-          showToast('error', `Emissão de Diploma Bloqueada! O aluno em curso especial possui atualmente ${yearsCompleted}/1 ano de curso. O diploma especial exige no mínimo 1 ano de curso.`);
-        } else {
-          showToast('error', `Emissão de Diploma Bloqueada! O aluno possui atualmente ${yearsCompleted}/4 anos de curso e concluiu ${completedDisciplines}/16 disciplinas. O diploma exige no mínimo 4 anos de curso OU 16 disciplinas cumpridas.`);
-        }
+    if (!eligibility.eligible) {
+      const overrideCheck = validateAdminOverride({
+        isAdmin,
+        enabled: overrideEnabled,
+        reason: overrideReason,
+      });
+      if (!overrideCheck.allowed) {
+        showToast('error', overrideCheck.error || `Emissão Bloqueada! ${eligibility.blockMessage}`);
         return;
       }
     }
 
+    const overrideFields = eligibility.eligible
+      ? buildCertificateOverrideFields({
+          isAdmin: false,
+          enabled: false,
+          reason: '',
+        })
+      : buildCertificateOverrideFields({
+          isAdmin,
+          enabled: overrideEnabled,
+          reason: overrideReason,
+          userId: userAuth.uid,
+          userName: profile?.name || userAuth.email || 'Administrador',
+        });
+
     const verificationCode = Math.random().toString(36).substring(2, 10).toUpperCase();
 
+    setIsSubmittingCert(true);
     try {
       const newDocId = crypto.randomUUID();
       const payload = {
@@ -711,10 +742,13 @@ export function Documents() {
         verification_code: verificationCode,
         unit_id: (student as any)?.unit_id || (selectedUnitId && selectedUnitId !== 'all' ? selectedUnitId : 'matriz'),
         user_id: userAuth.uid,
+        ...overrideFields,
         created_at: new Date().toISOString()
       };
 
       await saveData('certificates', newDocId, payload);
+      setOverrideEnabled(false);
+      setOverrideReason('');
 
       setIsIssuing(false);
       setFormData({
@@ -729,6 +763,8 @@ export function Documents() {
     } catch (error) {
       console.error("Error issuing certificate:", error);
       showToast('error', 'Houve um erro técnico ao registrar o documento no banco de dados.');
+    } finally {
+      setIsSubmittingCert(false);
     }
   };
 
@@ -777,7 +813,7 @@ export function Documents() {
   });
 
   return (
-    <div className="w-full space-y-3 sm:space-y-4 pb-10">
+    <div className="w-full flex flex-col lg:h-[calc(100vh-5.5rem)] lg:overflow-hidden pb-10 lg:pb-0">
       {/* Clean Toast Notification */}
       {notification && (
         <div className={cn(
@@ -836,7 +872,7 @@ export function Documents() {
       </PageHeader>
 
       {/* Unit Conflict Banner */}
-      <div className="print:hidden">
+      <div className="print:hidden shrink-0">
         <UnitConflictBanner
           moduleName="Certificados & Documentos"
           entityNameSingular="documento"
@@ -853,12 +889,12 @@ export function Documents() {
           <Loader2 className="w-7 h-7 animate-spin text-indigo-600" />
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="flex flex-col lg:flex-1 lg:min-h-0">
           {/* TAB 1: ISSUE WORKFLOW */}
           {activeTab === 'issue' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 print:hidden">
-              {/* Left Selector Side: Class select */}
-              <div className="lg:col-span-4 space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:flex-1 lg:min-h-0 print:hidden">
+              {/* Left Selector Side: Class select (always fixed & visible) */}
+              <div className="lg:col-span-4 space-y-3 shrink-0">
                 <div className="bg-white border border-slate-200 p-4 sm:p-5 rounded-xl space-y-3">
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-slate-700">Turma</label>
@@ -888,8 +924,8 @@ export function Documents() {
                 </div>
               </div>
 
-              {/* Right Side: Eligible Student Listing */}
-              <div className="lg:col-span-8">
+              {/* Right Side: Eligible Student Listing (only rows scroll) */}
+              <div className="lg:col-span-8 lg:min-h-0 lg:flex lg:flex-col">
                 {!selectedClassId ? (
                   <div className="bg-white border border-dashed border-slate-200 py-14 px-6 text-center rounded-xl">
                     <p className="text-sm font-medium text-slate-500">
@@ -897,8 +933,8 @@ export function Documents() {
                     </p>
                   </div>
                 ) : (
-                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                    <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="bg-white border border-slate-200 rounded-xl overflow-hidden lg:flex lg:flex-col lg:h-full lg:min-h-0">
+                    <div className="px-5 py-3.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
                       <h4 className="text-xs font-bold text-slate-800">
                         Elegibilidade para Certificação
                       </h4>
@@ -909,7 +945,7 @@ export function Documents() {
                       </span>
                     </div>
 
-                    <div className="divide-y divide-slate-100">
+                    <div className="divide-y divide-slate-100 lg:flex-1 lg:min-h-0 lg:overflow-y-auto custom-scrollbar">
                       {calculatedClassStudents.length === 0 ? (
                         <div className="p-10 text-center text-sm font-medium text-slate-500">
                           Nenhum estudante matriculado nesta turma.
@@ -1010,9 +1046,9 @@ export function Documents() {
 
           {/* TAB 2: REGISTER VIEW & PRINT */}
           {activeTab === 'list' && (
-            <div className="space-y-4 print:hidden">
-              {/* Single Lightweight Toolbar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col gap-4 lg:flex-1 lg:min-h-0 print:hidden">
+              {/* Single Lightweight Toolbar (always fixed) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3 flex-1 max-w-md">
                   <input
                     type="text"
@@ -1036,7 +1072,7 @@ export function Documents() {
 
                 <div className="flex items-center justify-between sm:justify-end gap-4">
                   <span className="text-xs font-medium text-slate-500 tabular-nums">
-                    {filteredCertificates.length} de {certificates.length} documentos
+                    {filteredCertificates.length} de {scopedCertificates.length} documentos
                   </span>
                   <button
                     type="button"
@@ -1052,7 +1088,8 @@ export function Documents() {
                 </div>
               </div>
 
-              {/* Grid cards */}
+              {/* Grid cards (only grid scrolls) */}
+              <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto custom-scrollbar lg:pr-1 pb-2">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredCertificates.length > 0 ? (
                   filteredCertificates.map((cert, certIdx) => (
@@ -1065,14 +1102,24 @@ export function Documents() {
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className={cn(
-                            "text-xs font-semibold capitalize",
-                            cert.type === 'conclusão' ? "text-slate-600" :
-                            isDiplomaCertificateType(cert.type) ? "text-amber-700" :
-                            "text-indigo-700"
-                          )}>
-                            {getCertificateTypeLabel(cert.type)}
-                          </span>
+                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                            <span className={cn(
+                              "text-xs font-semibold capitalize",
+                              cert.type === 'conclusão' ? "text-slate-600" :
+                              isDiplomaCertificateType(cert.type) ? "text-amber-700" :
+                              "text-indigo-700"
+                            )}>
+                              {getCertificateTypeLabel(cert.type)}
+                            </span>
+                            {isCertificateOverride(cert) && (
+                              <span
+                                title={formatOverrideAuditTooltip(cert)}
+                                className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-black uppercase tracking-wider shrink-0"
+                              >
+                                Exceção
+                              </span>
+                            )}
+                          </div>
 
                           <div className="flex items-center gap-1">
                             <button 
@@ -1106,8 +1153,16 @@ export function Documents() {
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 mt-4 flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                      <div className="pt-3 border-t border-slate-100 mt-4 flex items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
                         <span>Emitido em {formatDateForDisplay(cert.issuance_date)}</span>
+                        {isCertificateOverride(cert) && cert.override_by_name && (
+                          <span
+                            title={formatOverrideAuditTooltip(cert)}
+                            className="text-[10px] font-medium text-amber-700 truncate max-w-[140px]"
+                          >
+                            {cert.override_by_name}
+                          </span>
+                        )}
                       </div>
                     </motion.div>
                   ))
@@ -1118,6 +1173,7 @@ export function Documents() {
                     </p>
                   </div>
                 )}
+              </div>
               </div>
             </div>
           )}
@@ -1364,7 +1420,7 @@ export function Documents() {
                           studentFichaData.studentDocs.map((doc, docIdx) => (
                             <div key={`doc-stdoc-${doc.id || docIdx}-${docIdx}`} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors">
                               <div className="space-y-1">
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
                                   <span className={cn(
                                     "px-1.5 py-0.5 text-[8px] font-extrabold uppercase tracking-wider border shadow-none",
                                     doc.type === 'conclusão' ? "bg-slate-50 text-slate-700 border-slate-200" :
@@ -1373,10 +1429,19 @@ export function Documents() {
                                   )}>
                                     {getCertificateTypeLabel(doc.type)}
                                   </span>
+                                  {isCertificateOverride(doc) && (
+                                    <span
+                                      title={formatOverrideAuditTooltip(doc)}
+                                      className="px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider border bg-amber-100 text-amber-800 border-amber-300"
+                                    >
+                                      Exceção
+                                    </span>
+                                  )}
                                   <span className="text-xs font-bold text-slate-800 uppercase">{doc.course}</span>
                                 </div>
                                 <p className="text-[9.5px] font-semibold text-slate-400">
                                   Emitido em: {formatDateForDisplay(doc.issuance_date)}
+                                  {isCertificateOverride(doc) && doc.override_reason ? ` • Exceção: ${doc.override_reason}` : ''}
                                 </p>
                               </div>
 
@@ -1450,83 +1515,53 @@ export function Documents() {
                   </div>
                 )}
 
-                {/* Requisitions Validation Alert */}
+                {/* Requisitions Validation Alert & Admin Override */}
                 {(() => {
                   const currentStudId = formData.student_id || (issuingStudentData?.student.id);
                   const currentStud = scopedStudents.find(s => s.id === currentStudId);
                   if (!currentStud) return null;
 
+                  const duplicateCert = findDuplicateCertificate(certificates, {
+                    studentId: currentStud.id,
+                    type: formData.type,
+                    course: formData.course,
+                  });
+                  if (duplicateCert) {
+                    return (
+                      <CertificateDuplicateNotice
+                        existingCertificate={duplicateCert}
+                        onViewExisting={() => {
+                          setIsIssuing(false);
+                          setViewingCertificate(duplicateCert);
+                        }}
+                      />
+                    );
+                  }
+
                   const foundCs = calculatedClassStudents.find(c => c.student.id === currentStud.id) || issuingStudentData;
                   const fStatus = foundCs ? foundCs.finalStatus : 'Aprovado';
-
-                  let yearsCompleted = 0;
-                  if (currentStud.start_date) {
-                    let startYearStr = '';
-                    if (currentStud.start_date.includes('/')) {
-                      startYearStr = currentStud.start_date.split('/').pop() || '';
-                    } else if (currentStud.start_date.includes('-')) {
-                      startYearStr = currentStud.start_date.split('-')[0] || '';
-                    }
-                    const startYear = parseInt(startYearStr, 10);
-                    const issuanceYear = (parseSafeDateOrNull(formData.issuance_date) ?? new Date()).getFullYear();
-                    if (!isNaN(startYear) && !isNaN(issuanceYear)) {
-                      yearsCompleted = issuanceYear - startYear;
-                    }
-                  }
-
-                  const completedDisciplines = dbGrades.filter(g => 
-                    g.student_id === currentStud.id && 
-                    g.period === 'Resultado Final' && 
-                    g.value !== null && g.value !== undefined && g.value !== '' &&
-                    (typeof g.value === 'string' ? parseFloat(g.value.replace(',', '.')) : g.value) >= (academicParams.approval_grade || 7.0)
-                  ).length;
-
                   const studentClass = classes.find(c => c.id === currentStud.class_id);
-                  const isSpecialClass = studentClass?.is_special === true;
-                  const diplomaRequirementsMet = isSpecialClass 
-                    ? yearsCompleted >= 1 
-                    : (yearsCompleted >= 4 || completedDisciplines >= 16);
-                  
-                  if (fStatus !== 'Aprovado') {
-                    return (
-                      <div className="bg-rose-50 border border-rose-300 p-4 rounded-lg space-y-1 text-rose-800 text-[10.5px] font-medium leading-normal">
-                        <h5 className="font-bold text-rose-800 text-xs uppercase flex items-center gap-1">
-                          <AlertCircle size={14} /> IMPEDIMENTO DETECTADO
-                        </h5>
-                        <p>Este aluno está atualmente com o status de <strong>"{fStatus}"</strong>.</p>
-                        <p className="font-bold">Para emissão de qualquer documento, o estudante deve estar "Aprovado" cumprindo a média e presença mínimas.</p>
-                      </div>
-                    );
-                  }
 
-                  if (isDiplomaCertificateType(formData.type) && !diplomaRequirementsMet) {
-                    return (
-                      <div className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-1.5 text-amber-800 text-[10.5px] font-medium leading-normal">
-                        <h5 className="font-bold text-amber-800 text-xs uppercase flex items-center gap-1">
-                          <AlertCircle size={14} /> REPOSITÓRIO: DIPLOMA PENDENTE
-                        </h5>
-                        {isSpecialClass ? (
-                          <>
-                            <p>O Diploma Especial exige a seguinte condição:</p>
-                            <ul className="list-disc pl-4 space-y-0.5">
-                              <li><strong>Tempo mínimo de 1 Ano Letivo</strong> (Concluído: <span className="underline">{yearsCompleted} de 1 ano</span>)</li>
-                            </ul>
-                          </>
-                        ) : (
-                          <>
-                            <p>O Diploma exige pelo menos uma das condições:</p>
-                            <ul className="list-disc pl-4 space-y-0.5">
-                              <li><strong>Tempo mínimo de 4 Anos</strong> (Concluído: <span className="underline">{yearsCompleted} de 4 anos</span>)</li>
-                              <li><strong>Mínimo de 16 disciplinas cumpridas</strong> (Concluiu: <span className="underline">{completedDisciplines} de 16 disciplinas</span>)</li>
-                            </ul>
-                          </>
-                        )}
-                        <p className="text-[9.5px] text-amber-700 font-bold mt-1">O botão de emissão está bloqueado para este aluno.</p>
-                      </div>
-                    );
-                  }
+                  const eligibility = evaluateCertificateEligibility({
+                    student: currentStud,
+                    studentClass,
+                    finalStatus: fStatus,
+                    certificateType: formData.type,
+                    issuanceDate: formData.issuance_date,
+                    grades: dbGrades,
+                    approvalGrade: academicParams.approval_grade || 7.0,
+                  });
 
-                  return null;
+                  return (
+                    <CertificateOverridePanel
+                      eligibility={eligibility}
+                      isAdmin={isAdmin}
+                      overrideEnabled={overrideEnabled}
+                      overrideReason={overrideReason}
+                      onToggleOverride={setOverrideEnabled}
+                      onChangeReason={setOverrideReason}
+                    />
+                  );
                 })()}
 
                 <div className="space-y-4">
@@ -1627,54 +1662,43 @@ export function Documents() {
                   <button 
                     type="submit"
                     title="Registrar emissão oficial e salvar documento no acervo"
-                    disabled={(() => {
+                    disabled={isSubmittingCert || (() => {
                       const currentStudId = formData.student_id || (issuingStudentData?.student.id);
                       if (!currentStudId) return true;
                       const currentStud = scopedStudents.find(s => s.id === currentStudId);
                       if (!currentStud) return true;
 
+                      const duplicateCert = findDuplicateCertificate(certificates, {
+                        studentId: currentStud.id,
+                        type: formData.type,
+                        course: formData.course,
+                      });
+                      if (duplicateCert) return true;
+
                       const foundCs = calculatedClassStudents.find(c => c.student.id === currentStud.id) || issuingStudentData;
                       const fStatus = foundCs ? foundCs.finalStatus : 'Aprovado';
+                      const studentClass = classes.find(c => c.id === currentStud.class_id);
 
-                      if (fStatus !== 'Aprovado') return true;
+                      const eligibility = evaluateCertificateEligibility({
+                        student: currentStud,
+                        studentClass,
+                        finalStatus: fStatus,
+                        certificateType: formData.type,
+                        issuanceDate: formData.issuance_date,
+                        grades: dbGrades,
+                        approvalGrade: academicParams.approval_grade || 7.0,
+                      });
 
-                      if (isDiplomaCertificateType(formData.type)) {
-                        let yearsCompleted = 0;
-                        if (currentStud.start_date) {
-                          let startYearStr = '';
-                          if (currentStud.start_date.includes('/')) {
-                            startYearStr = currentStud.start_date.split('/').pop() || '';
-                          } else if (currentStud.start_date.includes('-')) {
-                            startYearStr = currentStud.start_date.split('-')[0] || '';
-                          }
-                          const startYear = parseInt(startYearStr, 10);
-                          const issuanceYear = (parseSafeDateOrNull(formData.issuance_date) ?? new Date()).getFullYear();
-                          if (!isNaN(startYear) && !isNaN(issuanceYear)) {
-                            yearsCompleted = issuanceYear - startYear;
-                          }
-                        }
-
-                        const studentClass = classes.find(c => c.id === currentStud.class_id);
-                        const isSpecialClass = studentClass?.is_special === true;
-
-                        if (isSpecialClass) {
-                          return yearsCompleted < 1;
-                        }
-
-                        const completedDisciplines = dbGrades.filter(g => 
-                          g.student_id === currentStud.id && 
-                          g.period === 'Resultado Final' && 
-                          g.value !== null && g.value !== undefined && g.value !== '' &&
-                          (typeof g.value === 'string' ? parseFloat(g.value.replace(',', '.')) : g.value) >= (academicParams.approval_grade || 7.0)
-                        ).length;
-
-                        return yearsCompleted < 4 && completedDisciplines < 16;
-                      }
-                      return false;
+                      if (eligibility.eligible) return false;
+                      return !validateAdminOverride({
+                        isAdmin,
+                        enabled: overrideEnabled,
+                        reason: overrideReason,
+                      }).allowed;
                     })()}
                     className={cn(SYS_BTN.save, "flex-1 py-2.5 text-[10px] font-bold uppercase tracking-widest")}
                   >
-                    Emitir & Registrar
+                    {isSubmittingCert ? 'Salvando...' : (overrideEnabled && isAdmin ? 'Emitir por Exceção' : 'Emitir & Registrar')}
                   </button>
                 </div>
               </form>

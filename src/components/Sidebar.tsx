@@ -91,7 +91,7 @@ const navItems = [
           { icon: FileText, label: 'Cadastrar Avaliação', path: '/assessments', tooltip: 'Criar e programar provas, trabalhos e atividades avaliativas' },
           { icon: GradesIcon, label: 'Apontamento de Notas', path: '/grades', tooltip: 'Lançar e atualizar notas dos alunos por turma e disciplina' },
           { icon: FileText, label: 'Boletim de Notas', path: '/bulletin', tooltip: 'Consultar e imprimir boletins individuais de desempenho' },
-          { icon: CertificateIcon, label: 'Certificados e Diplomas', path: '/documents', tooltip: 'Emitir certificados de conclusão, diplomas e declarações' },
+          { icon: CertificateIcon, label: 'Certificados e Diplomas', path: '/documents', tooltip: 'Emitir e gerenciar certificados de conclusão, participação, honra e diplomas com validação acadêmica' },
         ]
       },
       {

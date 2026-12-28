@@ -557,6 +557,11 @@ CREATE TABLE IF NOT EXISTS public.certificates (
     verification_code TEXT,
     unit_id TEXT DEFAULT 'matriz',
     user_id TEXT,
+    is_override BOOLEAN DEFAULT false,
+    override_reason TEXT,
+    override_by TEXT,
+    override_by_name TEXT,
+    override_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -744,6 +749,16 @@ CREATE INDEX IF NOT EXISTS idx_financial_transactions_account ON public.financia
 CREATE INDEX IF NOT EXISTS idx_financial_transactions_unit_id ON public.financial_transactions(unit_id);
 CREATE INDEX IF NOT EXISTS idx_accounts_payable_due ON public.accounts_payable(due_date);
 CREATE INDEX IF NOT EXISTS idx_accounts_payable_unit_id ON public.accounts_payable(unit_id);
+
+-- Migração idempotente de auditoria de exceção administrativa em certificados/diplomas
+ALTER TABLE public.certificates ADD COLUMN IF NOT EXISTS is_override BOOLEAN DEFAULT false;
+ALTER TABLE public.certificates ADD COLUMN IF NOT EXISTS override_reason TEXT;
+ALTER TABLE public.certificates ADD COLUMN IF NOT EXISTS override_by TEXT;
+ALTER TABLE public.certificates ADD COLUMN IF NOT EXISTS override_by_name TEXT;
+ALTER TABLE public.certificates ADD COLUMN IF NOT EXISTS override_at TIMESTAMP WITH TIME ZONE;
+CREATE INDEX IF NOT EXISTS idx_certificates_student_id ON public.certificates(student_id);
+CREATE INDEX IF NOT EXISTS idx_certificates_unit_id ON public.certificates(unit_id);
+CREATE INDEX IF NOT EXISTS idx_certificates_is_override ON public.certificates(is_override) WHERE is_override = true;
 
 -- Habilitar RLS com acesso restrito a usuários autenticados (bloqueando escrita/leitura anônima)
 DO $$

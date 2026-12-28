@@ -362,18 +362,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (event === 'SIGNED_IN') {
         sessionStorage.setItem('app_session_active', 'true');
-        const metaUnit = session?.user?.user_metadata?.unit_id;
-        const initialUnit = (metaUnit && metaUnit !== 'all' && metaUnit !== 'todas' && metaUnit !== 'global') ? metaUnit : 'matriz';
-        localStorage.setItem('selected_global_unit_id', initialUnit);
-        sessionStorage.setItem('just_logged_in', 'true');
-        try {
-          Object.keys(sessionStorage).forEach(k => {
-            if (k.startsWith('unit_session_init_')) {
-              sessionStorage.removeItem(k);
-            }
-          });
-        } catch {}
-        window.dispatchEvent(new Event('units-updated'));
+        const isSameAuthenticatedUser = Boolean(
+          userRef.current?.uid &&
+          session?.user?.id &&
+          userRef.current.uid === session.user.id
+        );
+        if (!isSameAuthenticatedUser) {
+          const metaUnit = session?.user?.user_metadata?.unit_id;
+          const initialUnit = (metaUnit && metaUnit !== 'all' && metaUnit !== 'todas' && metaUnit !== 'global') ? metaUnit : 'matriz';
+          localStorage.setItem('selected_global_unit_id', initialUnit);
+          sessionStorage.setItem('just_logged_in', 'true');
+          try {
+            Object.keys(sessionStorage).forEach(k => {
+              if (k.startsWith('unit_session_init_')) {
+                sessionStorage.removeItem(k);
+              }
+            });
+          } catch {}
+          window.dispatchEvent(new Event('units-updated'));
+        }
       }
 
       if (event === 'PASSWORD_RECOVERY') {

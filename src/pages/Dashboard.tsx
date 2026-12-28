@@ -1582,7 +1582,7 @@ export function Dashboard() {
   }
 
   return (
-    <div className="w-full max-w-full min-w-0 space-y-3 sm:space-y-3.5 lg:space-y-4 p-0.5">
+    <div className="w-full max-w-full min-w-0 space-y-3 sm:space-y-3.5 lg:space-y-4 p-0.5 pt-2">
 
       {(syncError || !isConnected) && (
         <div className="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-[9999]">

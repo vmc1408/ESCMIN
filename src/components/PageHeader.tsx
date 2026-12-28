@@ -21,14 +21,17 @@ export function PageHeader({ title, description, icon: Icon, badge, children, cl
   const unitTheme = getUnitColorTheme(selectedUnit || selectedUnitId);
   const isMainUnit = Boolean(selectedUnit?.is_main || selectedUnitId === 'matriz');
   const unitLabel = getUnitName(selectedUnitId) || selectedUnit?.name || (isMainUnit ? 'Matriz' : 'Filial');
+  const unitBadgeText = isMainUnit && unitLabel.toLowerCase().startsWith('matriz')
+    ? unitLabel
+    : `${isMainUnit ? 'Matriz' : 'Filial'} · ${unitLabel}`;
   const fullPath = `${location.pathname}${location.search}`;
   const useUnifiedIcon = hasRibbonIcon(fullPath);
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-20 w-[calc(100%+1.25rem)] sm:w-[calc(100%+1.75rem)] lg:w-[calc(100%+2.5rem)] -mx-2.5 sm:-mx-3.5 lg:-mx-5 px-2.5 sm:px-3.5 lg:px-5 py-2 sm:py-2.5 mb-2.5 sm:mb-3.5",
-        "bg-[#E7EEF5]/95 backdrop-blur-md shadow-xs",
+        "sticky top-0 z-[25] shrink-0 w-[calc(100%+1.25rem)] sm:w-[calc(100%+1.75rem)] lg:w-[calc(100%+2.5rem)] -mx-2.5 sm:-mx-3.5 lg:-mx-5 px-2.5 sm:px-3.5 lg:px-5 py-2.5 sm:py-3 mb-2.5 sm:mb-3.5",
+        "bg-[#E7EEF5] shadow-xs",
         unitTheme.pageHeaderBorder,
         "transition-colors duration-200",
         "print:static print:w-full print:m-0 print:p-0 print:bg-transparent print:border-none print:shadow-none",
@@ -80,7 +83,7 @@ export function PageHeader({ title, description, icon: Icon, badge, children, cl
                   title={`Unidade ativa: ${unitLabel} (${isMainUnit ? 'Matriz' : 'Filial / Polo'})`}
                 >
                   <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", unitTheme.dotIndicator)} />
-                  <span className="truncate">{isMainUnit ? 'Matriz' : 'Filial'} · {unitLabel}</span>
+                  <span className="truncate">{unitBadgeText}</span>
                 </span>
               )}
             </div>

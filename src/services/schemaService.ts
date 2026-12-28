@@ -187,6 +187,9 @@ export const schemaService = {
     ) {
       return 'TEXT';
     } 
+    if (col === 'override_at') {
+      return 'TIMESTAMP WITH TIME ZONE';
+    }
     else if (col.includes('timestamp') || col === 'created_at' || col === 'updated_at' || col.endsWith('_at') || col === 'last_login') {
       return "TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now())";
     }
@@ -695,6 +698,11 @@ BEGIN
   IF to_regclass('public.accounts_payable') IS NOT NULL THEN
     CREATE INDEX IF NOT EXISTS idx_accounts_payable_due ON public.accounts_payable(due_date);
     CREATE INDEX IF NOT EXISTS idx_accounts_payable_unit_id ON public.accounts_payable(unit_id);
+  END IF;
+  IF to_regclass('public.certificates') IS NOT NULL THEN
+    CREATE INDEX IF NOT EXISTS idx_certificates_student_id ON public.certificates(student_id);
+    CREATE INDEX IF NOT EXISTS idx_certificates_unit_id ON public.certificates(unit_id);
+    CREATE INDEX IF NOT EXISTS idx_certificates_is_override ON public.certificates(is_override) WHERE is_override = true;
   END IF;
 END $$;
 `;

@@ -509,6 +509,11 @@
         "verification_code": { "type": "string" },
         "unit_id": { "type": "string" },
         "user_id": { "type": "string" },
+        "is_override": { "type": "boolean" },
+        "override_reason": { "type": "string" },
+        "override_by": { "type": "string" },
+        "override_by_name": { "type": "string" },
+        "override_at": { "type": "string", "format": "date-time" },
         "created_at": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "student_id", "type", "issuance_date"]

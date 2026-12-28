@@ -172,7 +172,7 @@ export function SidebarUnitSwitcher() {
               <div className="space-y-0.5 max-h-52 overflow-y-auto sidebar-scrollbar">
                 {activeUnits.map(u => {
                   const isMain = u.is_main || u.id === 'matriz';
-                  const isSelected = selectedUnitId === u.id;
+                  const isSelected = (selectedUnitId || '').trim().toLowerCase() === (u.id || '').trim().toLowerCase();
                   const uTheme = getUnitColorTheme(u);
 
                   return (
