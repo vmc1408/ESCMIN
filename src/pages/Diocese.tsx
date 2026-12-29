@@ -1038,7 +1038,10 @@ export function Diocese() {
         const bannerText = `${forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}${forania.name.toUpperCase()}${vicarText} (${filtered.length})`;
         currentY = drawGroupBanner(bannerText, currentY);
 
-        const tableData = filtered.length > 0 ? buildParishRows(filtered) : [['Nenhuma paróquia vinculada.', '—', '—', '—']];
+        const tableData =
+          filtered.length > 0
+            ? buildParishRows(filtered)
+            : [Array(parishHead[0].length).fill('—').map((v, i) => (i === 0 ? 'Nenhuma paróquia vinculada.' : v))];
         autoTable(doc, {
           startY: currentY,
           head: parishHead,
@@ -2403,7 +2406,14 @@ export function Diocese() {
                 break-after: avoid !important;
                 page-break-after: avoid !important;
               }
-              #printable-diocese-report .diocese-group-break:not(:first-child) {
+              #printable-diocese-report .diocese-group-page {
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                min-height: ${reportOrientation === 'landscape' ? '185mm' : '272mm'} !important;
+                box-sizing: border-box !important;
+              }
+              #printable-diocese-report .diocese-group-page + .diocese-group-page {
                 break-before: page !important;
                 page-break-before: always !important;
               }
@@ -2414,7 +2424,11 @@ export function Diocese() {
             const isFull = reportDetailMode === 'completo';
             const isSimplified = reportDetailMode === 'simplificado';
             const isCompact = reportDetailMode === 'resumido';
-            const groupBlockClass = reportPrintMode === 'group_per_page' ? 'diocese-group-break mb-5' : 'mb-5';
+            const splitByGroup =
+              reportPrintMode === 'group_per_page' &&
+              (reportType === 'parishes_by_forania' ||
+                (reportType === 'clergy_directory' && reportClergyGroupBy !== 'none'));
+
             const renderHeader = () => (
               <StandardReportHeader
                 inst={institution}
@@ -2424,542 +2438,585 @@ export function Diocese() {
               />
             );
             const renderFooter = () => (
-              <div className="mt-5">
-                <StandardReportFooter inst={institution} hidePagination />
-              </div>
+              <StandardReportFooter inst={institution} hidePagination />
+            );
+            const renderGroupPage = (key: string, content: React.ReactNode) => (
+              <article key={key} className="diocese-group-page w-full bg-white text-slate-900">
+                {renderHeader()}
+                <div className="flex-1 mt-2">{content}</div>
+                <div className="mt-4">{renderFooter()}</div>
+              </article>
             );
 
-            return (
-              <div className="w-full bg-white text-slate-900">
-                {renderHeader()}
+            // Model 1: parishes_by_forania
+            if (reportType === 'parishes_by_forania') {
+              const targetForaries = reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter);
+              const groupNodes: { key: string; node: React.ReactNode }[] = [];
 
-                {/* Model 1: parishes_by_forania */}
-                {reportType === 'parishes_by_forania' && (
-                  <div className="mt-2">
-                    {(reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter)).map((forania, fIdx) => {
-                      const baseList = parishes.filter(p => p.forania_id === forania.id);
-                      const filteredForaniaParishes = sortReportParishes(
-                        reportSearch.trim()
-                          ? baseList.filter(p => {
-                              const q = reportSearch.toLowerCase().trim();
-                              const cData = getParishClergy(p, clergy);
-                              return (
-                                p.name.toLowerCase().includes(q) ||
-                                (p.cnpj && p.cnpj.toLowerCase().includes(q)) ||
-                                cData.priests.some(pr => pr.name.toLowerCase().includes(q)) ||
-                                cData.deacons.some(d => d.toLowerCase().includes(q))
-                              );
-                            })
-                          : baseList,
-                        reportParishesByForaniaSort
-                      );
-
-                      if (filteredForaniaParishes.length === 0 && reportSearch.trim()) return null;
-
-                      return (
-                        <section key={`dio-prn-for-${forania.id || fIdx}-${fIdx}`} className={groupBlockClass}>
-                          <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-[8.5pt] uppercase tracking-wider">
-                                {forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}
-                                {forania.name}
-                              </span>
-                              {forania.priest_name && !isCompact && (
-                                <span className="text-[7.5pt] font-medium text-slate-600 border-l border-slate-300 pl-2">
-                                  Padre Forâneo: <strong className="text-slate-900 font-bold">Pe. {forania.priest_name}</strong>
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[7.5pt] font-bold uppercase tracking-wider text-slate-700 whitespace-nowrap">
-                              {filteredForaniaParishes.length} {filteredForaniaParishes.length === 1 ? 'Paróquia' : 'Paróquias'}
-                            </span>
-                          </div>
-
-                          <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
-                            <thead>
-                              <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
-                                {isFull && (
-                                  <>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[35%]">Paróquia / Endereço / Contato</th>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[17%]">CNPJ</th>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[28%]">Padre(s) e Função</th>
-                                    <th className="py-1.5 px-2.5 w-[20%]">Diácono(s)</th>
-                                  </>
-                                )}
-                                {isSimplified && (
-                                  <>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[40%]">Paróquia</th>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
-                                    <th className="py-1.5 px-2.5 w-[41%]">Clero Responsável</th>
-                                  </>
-                                )}
-                                {isCompact && (
-                                  <>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[42%]">Paróquia</th>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[26%]">Pároco / Resp.</th>
-                                    <th className="py-1.5 px-2.5 text-right whitespace-nowrap w-[13%]">Clero</th>
-                                  </>
-                                )}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200">
-                              {filteredForaniaParishes.length > 0 ? (
-                                filteredForaniaParishes.map((parish, pIdx) => {
-                                  const clergyData = getParishClergy(parish, clergy);
-                                  const primaryPriest = clergyData.priests[0];
-                                  const clergyNames = [...clergyData.priests.map(pr => pr.name), ...clergyData.deacons];
-                                  const compactParts: string[] = [];
-                                  if (clergyData.priests.length > 0) compactParts.push(`${clergyData.priests.length} Pe.`);
-                                  if (clergyData.deacons.length > 0) compactParts.push(`${clergyData.deacons.length} Diác.`);
-                                  return (
-                                    <tr key={`dio-prn-par-${parish.id || pIdx}-${pIdx}`} className="border-b border-slate-200">
-                                      {isFull && (
-                                        <>
-                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200">
-                                            <p className="font-bold text-slate-900 uppercase text-[7.8pt] leading-tight">{parish.name}</p>
-                                            {(parish.address_neighborhood || parish.address_city) && (
-                                              <p className="text-[7pt] text-slate-600 mt-0.5">
-                                                {[parish.address_neighborhood, parish.address_city ? `${parish.address_city}${parish.address_state ? `/${parish.address_state}` : ''}` : ''].filter(Boolean).join(' · ')}
-                                              </p>
-                                            )}
-                                            {(parish.phone || parish.email) && (
-                                              <p className="text-[6.8pt] text-slate-500 mt-0.5 break-all">
-                                                {[parish.phone ? `Tel: ${parish.phone}` : '', parish.email].filter(Boolean).join(' · ')}
-                                              </p>
-                                            )}
-                                          </td>
-                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.5pt]">
-                                            {formatCNPJ(parish.cnpj)}
-                                          </td>
-                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200">
-                                            {clergyData.priests.length > 0 ? (
-                                              <div className="space-y-0.5">
-                                                {clergyData.priests.map((p, idx) => (
-                                                  <div key={`dio-prn-pr-${p.name}-${idx}`} className="leading-tight">
-                                                    <span className="font-bold text-slate-800 text-[7.5pt]">{p.name}</span>
-                                                    <span className="text-[6.8pt] font-medium uppercase text-slate-500 ml-1">({p.role})</span>
-                                                  </div>
-                                                ))}
-                                              </div>
-                                            ) : (
-                                              <span className="text-slate-400 italic text-[7pt]">A designar</span>
-                                            )}
-                                          </td>
-                                          <td className="px-2.5 py-1.5 align-top">
-                                            {clergyData.deacons.length > 0 ? (
-                                              <div className="space-y-0.5">
-                                                {clergyData.deacons.map((d, idx) => (
-                                                  <p key={`dio-prn-dc-${d}-${idx}`} className="font-semibold text-slate-700 text-[7.5pt] leading-tight">{d}</p>
-                                                ))}
-                                              </div>
-                                            ) : (
-                                              <span className="text-slate-400 text-[7pt]">—</span>
-                                            )}
-                                          </td>
-                                        </>
-                                      )}
-
-                                      {isSimplified && (
-                                        <>
-                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200 font-bold text-slate-900 uppercase text-[7.6pt] leading-tight">
-                                            {parish.name}
-                                          </td>
-                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.5pt]">
-                                            {formatCNPJ(parish.cnpj)}
-                                          </td>
-                                          <td className="px-2.5 py-1.5 align-top text-slate-700 text-[7.5pt] leading-snug">
-                                            {clergyNames.length > 0 ? clergyNames.join(' · ') : <span className="text-slate-400 italic">A designar</span>}
-                                          </td>
-                                        </>
-                                      )}
-
-                                      {isCompact && (
-                                        <>
-                                          <td className="px-2.5 py-1 align-middle border-r border-slate-200 font-bold text-slate-900 uppercase text-[7.4pt] leading-tight">
-                                            {parish.name}
-                                          </td>
-                                          <td className="px-2.5 py-1 align-middle border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.3pt]">
-                                            {formatCNPJ(parish.cnpj)}
-                                          </td>
-                                          <td className="px-2.5 py-1 align-middle border-r border-slate-200 text-slate-700 text-[7.3pt] leading-tight">
-                                            {primaryPriest ? primaryPriest.name : <span className="text-slate-400 italic">A designar</span>}
-                                          </td>
-                                          <td className="px-2.5 py-1 align-middle text-right text-slate-700 text-[7.3pt] whitespace-nowrap">
-                                            {compactParts.join(' · ') || '—'}
-                                          </td>
-                                        </>
-                                      )}
-                                    </tr>
-                                  );
-                                })
-                              ) : (
-                                <tr>
-                                  <td colSpan={isSimplified ? 3 : 4} className="py-2.5 text-center text-slate-400 italic text-[7.5pt]">
-                                    Nenhuma paróquia vinculada.
-                                  </td>
-                                </tr>
-                              )}
-                            </tbody>
-                          </table>
-                        </section>
-                      );
-                    })}
-
-                    {reportForaniaFilter === 'all' && (() => {
-                      const unassigned = sortReportParishes(
-                        parishes.filter(p => {
-                          if (p.forania_id && foraries.some(f => f.id === p.forania_id)) return false;
-                          const q = reportSearch.toLowerCase().trim();
-                          if (!q) return true;
-                          const cData = getParishClergy(p, clergy);
-                          return (
-                            p.name.toLowerCase().includes(q) ||
-                            (p.cnpj && p.cnpj.toLowerCase().includes(q)) ||
-                            cData.priests.some(pr => pr.name.toLowerCase().includes(q)) ||
-                            cData.deacons.some(d => d.toLowerCase().includes(q))
-                          );
-                        }),
-                        reportParishesByForaniaSort
-                      );
-                      if (unassigned.length === 0) return null;
-                      return (
-                        <section className={groupBlockClass}>
-                          <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
-                            <span className="font-bold text-[8.5pt] uppercase tracking-wider">Sem Forania Definida</span>
-                            <span className="text-[7.5pt] font-bold uppercase tracking-wider text-slate-700 whitespace-nowrap">
-                              {unassigned.length} {unassigned.length === 1 ? 'Paróquia' : 'Paróquias'}
-                            </span>
-                          </div>
-                          <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
-                            <thead>
-                              <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
-                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[34%]">Paróquia</th>
-                                <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
-                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[27%]">Padre(s)</th>
-                                <th className="py-1.5 px-2.5 w-[20%]">Diácono(s)</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200">
-                              {unassigned.map((parish, pIdx) => {
-                                const clergyData = getParishClergy(parish, clergy);
-                                return (
-                                  <tr key={`dio-prn-un-${parish.id || pIdx}-${pIdx}`} className="border-b border-slate-200">
-                                    <td className="py-1.5 px-2.5 font-bold text-slate-900 uppercase border-r border-slate-200">{parish.name}</td>
-                                    <td className="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">{formatCNPJ(parish.cnpj)}</td>
-                                    <td className="py-1.5 px-2.5 border-r border-slate-200">
-                                      {clergyData.priests.length > 0 ? clergyData.priests.map(pr => (isFull ? `${pr.name} (${pr.role})` : pr.name)).join('; ') : 'A designar'}
-                                    </td>
-                                    <td className="py-1.5 px-2.5">{clergyData.deacons.length > 0 ? clergyData.deacons.join('; ') : '—'}</td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </section>
-                      );
-                    })()}
-                  </div>
-                )}
-
-                {/* Model 2: forania_summary */}
-                {reportType === 'forania_summary' && (() => {
-                  const summaryRows = (reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter))
-                    .filter(f => {
-                      const q = reportSearch.toLowerCase().trim();
-                      if (!q) return true;
-                      return f.name.toLowerCase().includes(q) || (f.priest_name && f.priest_name.toLowerCase().includes(q));
-                    })
-                    .map(forania => {
-                      const foraniaParishes = parishes.filter(p => p.forania_id === forania.id);
-                      let pCount = 0;
-                      let dCount = 0;
-                      foraniaParishes.forEach(p => {
+              targetForaries.forEach((forania, fIdx) => {
+                const baseList = parishes.filter(p => p.forania_id === forania.id);
+                const filteredForaniaParishes = sortReportParishes(
+                  reportSearch.trim()
+                    ? baseList.filter(p => {
+                        const q = reportSearch.toLowerCase().trim();
                         const cData = getParishClergy(p, clergy);
-                        pCount += cData.priests.length;
-                        dCount += cData.deacons.length;
-                      });
-                      return { forania, parishesCount: foraniaParishes.length, pCount, dCount };
-                    });
-                  const totalParishes = summaryRows.reduce((acc, r) => acc + r.parishesCount, 0);
-                  const totalPriests = summaryRows.reduce((acc, r) => acc + r.pCount, 0);
-                  const totalDeacons = summaryRows.reduce((acc, r) => acc + r.dCount, 0);
+                        return (
+                          p.name.toLowerCase().includes(q) ||
+                          (p.cnpj && p.cnpj.toLowerCase().includes(q)) ||
+                          cData.priests.some(pr => pr.name.toLowerCase().includes(q)) ||
+                          cData.deacons.some(d => d.toLowerCase().includes(q))
+                        );
+                      })
+                    : baseList,
+                  reportParishesByForaniaSort
+                );
 
-                  return (
-                    <table className="w-full text-left text-[8pt] border-collapse border border-slate-300 mt-2">
-                      <thead>
-                        <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7.2pt]">
-                          {(isFull || isCompact) && <th className="py-1.5 px-2.5 border-r border-slate-300 w-14 text-center">Cód.</th>}
-                          <th className="py-1.5 px-2.5 border-r border-slate-300">Forania</th>
-                          {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300">Vigário Forâneo</th>}
-                          <th className="py-1.5 px-2.5 text-right w-20 border-r border-slate-300">Paróquias</th>
-                          {isFull && (
-                            <>
-                              <th className="py-1.5 px-2.5 text-right w-16 border-r border-slate-300">Padres</th>
-                              <th className="py-1.5 px-2.5 text-right w-18 border-r border-slate-300">Diáconos</th>
-                              <th className="py-1.5 px-2.5 text-right w-20">Total Clero</th>
-                            </>
+                if (filteredForaniaParishes.length === 0 && reportSearch.trim()) return;
+
+                groupNodes.push({
+                  key: `dio-prn-for-${forania.id || fIdx}-${fIdx}`,
+                  node: (
+                    <section className={splitByGroup ? '' : 'mb-5'}>
+                      <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-[8.5pt] uppercase tracking-wider">
+                            {forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}
+                            {forania.name}
+                          </span>
+                          {forania.priest_name && !isCompact && (
+                            <span className="text-[7.5pt] font-medium text-slate-600 border-l border-slate-300 pl-2">
+                              Padre Forâneo: <strong className="text-slate-900 font-bold">Pe. {forania.priest_name}</strong>
+                            </span>
                           )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {summaryRows.map(({ forania, parishesCount, pCount, dCount }, fIdx) => (
-                          <tr key={`dio-prn-sum-for-${forania.id || fIdx}-${fIdx}`} className="border-b border-slate-200">
-                            {(isFull || isCompact) && (
-                              <td className="py-1.5 px-2.5 text-center font-mono text-slate-600 border-r border-slate-200">
-                                {forania.code || '—'}
-                              </td>
-                            )}
-                            <td className="py-1.5 px-2.5 font-bold text-slate-900 uppercase border-r border-slate-200">
-                              {forania.name}
-                            </td>
-                            {!isCompact && (
-                              <td className="py-1.5 px-2.5 text-slate-800 border-r border-slate-200">
-                                {forania.priest_name ? `Pe. ${forania.priest_name}` : <span className="text-slate-400 italic">A designar</span>}
-                              </td>
-                            )}
-                            <td className="py-1.5 px-2.5 text-right font-bold text-slate-800 border-r border-slate-200">{parishesCount}</td>
+                        </div>
+                        <span className="text-[7.5pt] font-bold uppercase tracking-wider text-slate-700 whitespace-nowrap">
+                          {filteredForaniaParishes.length} {filteredForaniaParishes.length === 1 ? 'Paróquia' : 'Paróquias'}
+                        </span>
+                      </div>
+
+                      <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
                             {isFull && (
                               <>
-                                <td className="py-1.5 px-2.5 text-right text-slate-700 border-r border-slate-200">{pCount}</td>
-                                <td className="py-1.5 px-2.5 text-right text-slate-700 border-r border-slate-200">{dCount}</td>
-                                <td className="py-1.5 px-2.5 text-right font-bold text-slate-900">{pCount + dCount}</td>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[35%]">Paróquia / Endereço / Contato</th>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[17%]">CNPJ</th>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[28%]">Padre(s) e Função</th>
+                                <th className="py-1.5 px-2.5 w-[20%]">Diácono(s)</th>
+                              </>
+                            )}
+                            {isSimplified && (
+                              <>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[40%]">Paróquia</th>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
+                                <th className="py-1.5 px-2.5 w-[41%]">Clero Responsável</th>
+                              </>
+                            )}
+                            {isCompact && (
+                              <>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[42%]">Paróquia</th>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
+                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[26%]">Pároco / Resp.</th>
+                                <th className="py-1.5 px-2.5 text-right whitespace-nowrap w-[13%]">Clero</th>
                               </>
                             )}
                           </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="bg-slate-50 border-t border-slate-300 font-bold text-slate-900 text-[7.5pt]">
-                          <td colSpan={isCompact ? 2 : isFull ? 3 : 2} className="py-1.5 px-2.5 uppercase border-r border-slate-200">
-                            Total ({summaryRows.length} {summaryRows.length === 1 ? 'forania' : 'foranias'})
-                          </td>
-                          <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalParishes}</td>
-                          {isFull && (
-                            <>
-                              <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalPriests}</td>
-                              <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalDeacons}</td>
-                              <td className="py-1.5 px-2.5 text-right">{totalPriests + totalDeacons}</td>
-                            </>
-                          )}
-                        </tr>
-                      </tfoot>
-                    </table>
-                  );
-                })()}
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {filteredForaniaParishes.length > 0 ? (
+                            filteredForaniaParishes.map((parish, pIdx) => {
+                              const clergyData = getParishClergy(parish, clergy);
+                              const primaryPriest = clergyData.priests[0];
+                              const clergyNames = [...clergyData.priests.map(pr => pr.name), ...clergyData.deacons];
+                              const compactParts: string[] = [];
+                              if (clergyData.priests.length > 0) compactParts.push(`${clergyData.priests.length} Pe.`);
+                              if (clergyData.deacons.length > 0) compactParts.push(`${clergyData.deacons.length} Diác.`);
+                              return (
+                                <tr key={`dio-prn-par-${parish.id || pIdx}-${pIdx}`} className="border-b border-slate-200">
+                                  {isFull && (
+                                    <>
+                                      <td className="px-2.5 py-1.5 align-top border-r border-slate-200">
+                                        <p className="font-bold text-slate-900 uppercase text-[7.8pt] leading-tight">{parish.name}</p>
+                                        {(parish.address_neighborhood || parish.address_city) && (
+                                          <p className="text-[7pt] text-slate-600 mt-0.5">
+                                            {[parish.address_neighborhood, parish.address_city ? `${parish.address_city}${parish.address_state ? `/${parish.address_state}` : ''}` : ''].filter(Boolean).join(' · ')}
+                                          </p>
+                                        )}
+                                        {(parish.phone || parish.email) && (
+                                          <p className="text-[6.8pt] text-slate-500 mt-0.5 break-all">
+                                            {[parish.phone ? `Tel: ${parish.phone}` : '', parish.email].filter(Boolean).join(' · ')}
+                                          </p>
+                                        )}
+                                      </td>
+                                      <td className="px-2.5 py-1.5 align-top border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.5pt]">
+                                        {formatCNPJ(parish.cnpj)}
+                                      </td>
+                                      <td className="px-2.5 py-1.5 align-top border-r border-slate-200">
+                                        {clergyData.priests.length > 0 ? (
+                                          <div className="space-y-0.5">
+                                            {clergyData.priests.map((p, idx) => (
+                                              <div key={`dio-prn-pr-${p.name}-${idx}`} className="leading-tight">
+                                                <span className="font-bold text-slate-800 text-[7.5pt]">{p.name}</span>
+                                                <span className="text-[6.8pt] font-medium uppercase text-slate-500 ml-1">({p.role})</span>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <span className="text-slate-400 italic text-[7pt]">A designar</span>
+                                        )}
+                                      </td>
+                                      <td className="px-2.5 py-1.5 align-top">
+                                        {clergyData.deacons.length > 0 ? (
+                                          <div className="space-y-0.5">
+                                            {clergyData.deacons.map((d, idx) => (
+                                              <p key={`dio-prn-dc-${d}-${idx}`} className="font-semibold text-slate-700 text-[7.5pt] leading-tight">{d}</p>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <span className="text-slate-400 text-[7pt]">—</span>
+                                        )}
+                                      </td>
+                                    </>
+                                  )}
 
-                {/* Model 3: clergy_directory */}
-                {reportType === 'clergy_directory' && (() => {
-                  const filteredClergy = clergy.filter(c => {
-                    if (reportForaniaFilter !== 'all') {
-                      const parish = parishes.find(p => p.id === c.parish_id);
-                      if ((parish?.forania_id || c.forania_id) !== reportForaniaFilter) return false;
-                    }
-                    if (reportClergyRoleFilter !== 'all' && (c.role || '').toLowerCase() !== reportClergyRoleFilter.toLowerCase()) {
-                      return false;
-                    }
+                                  {isSimplified && (
+                                    <>
+                                      <td className="px-2.5 py-1.5 align-top border-r border-slate-200 font-bold text-slate-900 uppercase text-[7.6pt] leading-tight">
+                                        {parish.name}
+                                      </td>
+                                      <td className="px-2.5 py-1.5 align-top border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.5pt]">
+                                        {formatCNPJ(parish.cnpj)}
+                                      </td>
+                                      <td className="px-2.5 py-1.5 align-top text-slate-700 text-[7.5pt] leading-snug">
+                                        {clergyNames.length > 0 ? clergyNames.join(' · ') : <span className="text-slate-400 italic">A designar</span>}
+                                      </td>
+                                    </>
+                                  )}
+
+                                  {isCompact && (
+                                    <>
+                                      <td className="px-2.5 py-1 align-middle border-r border-slate-200 font-bold text-slate-900 uppercase text-[7.4pt] leading-tight">
+                                        {parish.name}
+                                      </td>
+                                      <td className="px-2.5 py-1 align-middle border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.3pt]">
+                                        {formatCNPJ(parish.cnpj)}
+                                      </td>
+                                      <td className="px-2.5 py-1 align-middle border-r border-slate-200 text-slate-700 text-[7.3pt] leading-tight">
+                                        {primaryPriest ? primaryPriest.name : <span className="text-slate-400 italic">A designar</span>}
+                                      </td>
+                                      <td className="px-2.5 py-1 align-middle text-right text-slate-700 text-[7.3pt] whitespace-nowrap">
+                                        {compactParts.join(' · ') || '—'}
+                                      </td>
+                                    </>
+                                  )}
+                                </tr>
+                              );
+                            })
+                          ) : (
+                            <tr>
+                              <td colSpan={isSimplified ? 3 : 4} className="py-2.5 text-center text-slate-400 italic text-[7.5pt]">
+                                Nenhuma paróquia vinculada.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </section>
+                  )
+                });
+              });
+
+              if (reportForaniaFilter === 'all') {
+                const unassigned = sortReportParishes(
+                  parishes.filter(p => {
+                    if (p.forania_id && foraries.some(f => f.id === p.forania_id)) return false;
                     const q = reportSearch.toLowerCase().trim();
                     if (!q) return true;
-                    const parish = parishes.find(p => p.id === c.parish_id);
+                    const cData = getParishClergy(p, clergy);
                     return (
-                      c.name.toLowerCase().includes(q) ||
-                      (c.role && c.role.toLowerCase().includes(q)) ||
-                      (c.email && c.email.toLowerCase().includes(q)) ||
-                      (c.phone && c.phone.toLowerCase().includes(q)) ||
-                      (parish?.name?.toLowerCase().includes(q) || false)
+                      p.name.toLowerCase().includes(q) ||
+                      (p.cnpj && p.cnpj.toLowerCase().includes(q)) ||
+                      cData.priests.some(pr => pr.name.toLowerCase().includes(q)) ||
+                      cData.deacons.some(d => d.toLowerCase().includes(q))
                     );
+                  }),
+                  reportParishesByForaniaSort
+                );
+                if (unassigned.length > 0) {
+                  groupNodes.push({
+                    key: 'dio-prn-unassigned',
+                    node: (
+                      <section className={splitByGroup ? '' : 'mb-5'}>
+                        <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
+                          <span className="font-bold text-[8.5pt] uppercase tracking-wider">Sem Forania Definida</span>
+                          <span className="text-[7.5pt] font-bold uppercase tracking-wider text-slate-700 whitespace-nowrap">
+                            {unassigned.length} {unassigned.length === 1 ? 'Paróquia' : 'Paróquias'}
+                          </span>
+                        </div>
+                        <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
+                              <th className="py-1.5 px-2.5 border-r border-slate-300 w-[34%]">Paróquia</th>
+                              <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
+                              <th className="py-1.5 px-2.5 border-r border-slate-300 w-[27%]">Padre(s)</th>
+                              <th className="py-1.5 px-2.5 w-[20%]">Diácono(s)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {unassigned.map((parish, pIdx) => {
+                              const clergyData = getParishClergy(parish, clergy);
+                              return (
+                                <tr key={`dio-prn-un-${parish.id || pIdx}-${pIdx}`} className="border-b border-slate-200">
+                                  <td className="py-1.5 px-2.5 font-bold text-slate-900 uppercase border-r border-slate-200">{parish.name}</td>
+                                  <td className="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">{formatCNPJ(parish.cnpj)}</td>
+                                  <td className="py-1.5 px-2.5 border-r border-slate-200">
+                                    {clergyData.priests.length > 0 ? clergyData.priests.map(pr => (isFull ? `${pr.name} (${pr.role})` : pr.name)).join('; ') : 'A designar'}
+                                  </td>
+                                  <td className="py-1.5 px-2.5">{clergyData.deacons.length > 0 ? clergyData.deacons.join('; ') : '—'}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </section>
+                    )
                   });
+                }
+              }
 
-                  if (reportClergyGroupBy === 'forania') {
-                    const foraniasToDisplay = reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter);
-                    return (
-                      <div className="mt-2">
-                        {foraniasToDisplay.map((forania, fIdx) => {
-                          const list = filteredClergy
-                            .filter(c => {
-                              const parish = parishes.find(p => p.id === c.parish_id);
-                              return (parish?.forania_id || c.forania_id) === forania.id;
-                            })
-                            .sort((a, b) => {
-                              const rankA = getClergyRoleRank(a.role);
-                              const rankB = getClergyRoleRank(b.role);
-                              if (rankA !== rankB) return rankA - rankB;
-                              return a.name.localeCompare(b.name);
-                            });
-                          if (list.length === 0 && (reportSearch.trim() || reportClergyRoleFilter !== 'all')) return null;
-                          return (
-                            <section key={`dio-prn-c-for-${forania.id || fIdx}-${fIdx}`} className={groupBlockClass}>
-                              <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
-                                <span className="font-bold text-[8.5pt] uppercase tracking-wider">
-                                  {forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}{forania.name}
-                                  {forania.priest_name && !isCompact ? ` • Vigário Forâneo: Pe. ${forania.priest_name}` : ''}
-                                </span>
-                                <span className="text-[7.5pt] font-bold uppercase whitespace-nowrap">{list.length}</span>
-                              </div>
-                              <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
-                                <thead>
-                                  <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300">Nome</th>
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[20%]">Função</th>
-                                    {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[28%]">Paróquia</th>}
-                                    {isFull && <th className="py-1.5 px-2.5 w-[22%]">Contato</th>}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {list.map((c, cIdx) => {
-                                    const parish = parishes.find(p => p.id === c.parish_id);
-                                    return (
-                                      <tr key={`dio-prn-cf-${c.id || cIdx}-${cIdx}`} className="border-b border-slate-200">
-                                        <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
-                                        <td className="py-1.5 px-2.5 font-semibold uppercase text-[7pt] border-r border-slate-200">{c.role || 'Clérigo'}</td>
-                                        {!isCompact && <td className="py-1.5 px-2.5 border-r border-slate-200">{parish ? parish.name : 'Cúria / Geral'}</td>}
-                                        {isFull && <td className="py-1.5 px-2.5 text-[7pt] break-all">{[c.phone, c.email].filter(Boolean).join(' • ') || '—'}</td>}
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            </section>
-                          );
-                        })}
-                      </div>
-                    );
-                  }
+              if (splitByGroup && groupNodes.length > 0) {
+                return (
+                  <div className="w-full">
+                    {groupNodes.map(item => renderGroupPage(item.key, item.node))}
+                  </div>
+                );
+              }
 
-                  if (reportClergyGroupBy === 'role') {
-                    const rolesList = Array.from(new Set(filteredClergy.map(c => c.role || 'Outros'))).sort((a, b) => {
-                      const rankA = getClergyRoleRank(a);
-                      const rankB = getClergyRoleRank(b);
-                      if (rankA !== rankB) return rankA - rankB;
-                      return a.localeCompare(b);
-                    });
-                    return (
-                      <div className="mt-2">
-                        {rolesList.map((roleName, rIdx) => {
-                          const list = filteredClergy
-                            .filter(c => (c.role || 'Outros') === roleName)
-                            .sort((a, b) => a.name.localeCompare(b.name));
-                          return (
-                            <section key={`dio-prn-c-r-${roleName}-${rIdx}`} className={groupBlockClass}>
-                              <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
-                                <span className="font-bold text-[8.5pt] uppercase tracking-wider">{roleName}</span>
-                                <span className="text-[7.5pt] font-bold uppercase whitespace-nowrap">{list.length}</span>
-                              </div>
-                              <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
-                                <thead>
-                                  <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300">Nome</th>
-                                    {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[30%]">Paróquia</th>}
-                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[20%]">Forania</th>
-                                    {isFull && <th className="py-1.5 px-2.5 w-[22%]">Contato</th>}
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {list.map((c, cIdx) => {
-                                    const parish = parishes.find(p => p.id === c.parish_id);
-                                    const forania = foraries.find(f => f.id === (parish?.forania_id || c.forania_id));
-                                    return (
-                                      <tr key={`dio-prn-cr-${c.id || cIdx}-${cIdx}`} className="border-b border-slate-200">
-                                        <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
-                                        {!isCompact && <td className="py-1.5 px-2.5 border-r border-slate-200">{parish ? parish.name : 'Cúria / Geral'}</td>}
-                                        <td className="py-1.5 px-2.5 border-r border-slate-200">{forania ? forania.name : '—'}</td>
-                                        {isFull && <td className="py-1.5 px-2.5 text-[7pt] break-all">{[c.phone, c.email].filter(Boolean).join(' • ') || '—'}</td>}
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            </section>
-                          );
-                        })}
-                      </div>
-                    );
-                  }
+              return renderGroupPage(
+                'dio-prn-for-continuous',
+                groupNodes.length > 0 ? (
+                  <div>{groupNodes.map(item => <React.Fragment key={item.key}>{item.node}</React.Fragment>)}</div>
+                ) : (
+                  <p className="py-8 text-center text-[8pt] text-slate-400 italic">Nenhum registro encontrado para os filtros aplicados.</p>
+                )
+              );
+            }
 
-                  return (
-                    <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300 mt-2">
-                      <thead>
-                        <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
-                          <th className="py-1.5 px-2.5 border-r border-slate-300">Nome</th>
-                          <th className="py-1.5 px-2.5 border-r border-slate-300 w-[18%]">Função</th>
-                          {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[28%]">Paróquia</th>}
-                          {isFull && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[15%]">Forania</th>}
-                          {isFull && <th className="py-1.5 px-2.5 w-[20%]">Contato</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {filteredClergy
-                          .slice()
-                          .sort((a, b) => a.name.localeCompare(b.name))
-                          .map((c, cIdx) => {
-                            const parish = parishes.find(p => p.id === c.parish_id);
-                            const forania = foraries.find(f => f.id === (parish?.forania_id || c.forania_id));
-                            return (
-                              <tr key={`dio-prn-c-${c.id || cIdx}-${cIdx}`} className="border-b border-slate-200">
-                                <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
-                                <td className="py-1.5 px-2.5 font-semibold text-slate-700 uppercase text-[7pt] border-r border-slate-200">{c.role || 'Clérigo'}</td>
-                                {!isCompact && (
-                                  <td className="py-1.5 px-2.5 text-slate-800 border-r border-slate-200">{parish ? parish.name : 'Cúria / Geral'}</td>
-                                )}
-                                {isFull && <td className="py-1.5 px-2.5 text-slate-700 border-r border-slate-200">{forania ? forania.name : '—'}</td>}
-                                {isFull && <td className="py-1.5 px-2.5 text-slate-600 text-[7pt] break-all">{[c.phone, c.email].filter(Boolean).join(' • ') || '—'}</td>}
-                              </tr>
-                            );
-                          })}
-                      </tbody>
-                    </table>
-                  );
-                })()}
+            // Model 2: forania_summary
+            if (reportType === 'forania_summary') {
+              const summaryRows = (reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter))
+                .filter(f => {
+                  const q = reportSearch.toLowerCase().trim();
+                  if (!q) return true;
+                  return f.name.toLowerCase().includes(q) || (f.priest_name && f.priest_name.toLowerCase().includes(q));
+                })
+                .map(forania => {
+                  const foraniaParishes = parishes.filter(p => p.forania_id === forania.id);
+                  let pCount = 0;
+                  let dCount = 0;
+                  foraniaParishes.forEach(p => {
+                    const cData = getParishClergy(p, clergy);
+                    pCount += cData.priests.length;
+                    dCount += cData.deacons.length;
+                  });
+                  return { forania, parishesCount: foraniaParishes.length, pCount, dCount };
+                });
+              const totalParishes = summaryRows.reduce((acc, r) => acc + r.parishesCount, 0);
+              const totalPriests = summaryRows.reduce((acc, r) => acc + r.pCount, 0);
+              const totalDeacons = summaryRows.reduce((acc, r) => acc + r.dCount, 0);
 
-                {/* Model 4: parishes_cnpj_list */}
-                {reportType === 'parishes_cnpj_list' && (
-                  <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300 mt-2">
-                    <thead>
-                      <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
-                        <th className="py-1.5 px-2.5 border-r border-slate-300">Paróquia</th>
-                        <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
-                        {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[18%]">Forania</th>}
-                        {isSimplified && <th className="py-1.5 px-2.5 w-[20%]">Cidade</th>}
-                        {isFull && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[22%]">Bairro / Cidade</th>}
-                        {isFull && <th className="py-1.5 px-2.5 w-[18%]">Contato</th>}
+              return renderGroupPage(
+                'dio-prn-for-summary',
+                <table className="w-full text-left text-[8pt] border-collapse border border-slate-300">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7.2pt]">
+                      {(isFull || isCompact) && <th className="py-1.5 px-2.5 border-r border-slate-300 w-14 text-center">Cód.</th>}
+                      <th className="py-1.5 px-2.5 border-r border-slate-300">Forania</th>
+                      {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300">Vigário Forâneo</th>}
+                      <th className="py-1.5 px-2.5 text-right w-20 border-r border-slate-300">Paróquias</th>
+                      {isFull && (
+                        <>
+                          <th className="py-1.5 px-2.5 text-right w-16 border-r border-slate-300">Padres</th>
+                          <th className="py-1.5 px-2.5 text-right w-18 border-r border-slate-300">Diáconos</th>
+                          <th className="py-1.5 px-2.5 text-right w-20">Total Clero</th>
+                        </>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {summaryRows.map(({ forania, parishesCount, pCount, dCount }, fIdx) => (
+                      <tr key={`dio-prn-sum-for-${forania.id || fIdx}-${fIdx}`} className="border-b border-slate-200">
+                        {(isFull || isCompact) && (
+                          <td className="py-1.5 px-2.5 text-center font-mono text-slate-600 border-r border-slate-200">
+                            {forania.code || '—'}
+                          </td>
+                        )}
+                        <td className="py-1.5 px-2.5 font-bold text-slate-900 uppercase border-r border-slate-200">
+                          {forania.name}
+                        </td>
+                        {!isCompact && (
+                          <td className="py-1.5 px-2.5 text-slate-800 border-r border-slate-200">
+                            {forania.priest_name ? `Pe. ${forania.priest_name}` : <span className="text-slate-400 italic">A designar</span>}
+                          </td>
+                        )}
+                        <td className="py-1.5 px-2.5 text-right font-bold text-slate-800 border-r border-slate-200">{parishesCount}</td>
+                        {isFull && (
+                          <>
+                            <td className="py-1.5 px-2.5 text-right text-slate-700 border-r border-slate-200">{pCount}</td>
+                            <td className="py-1.5 px-2.5 text-right text-slate-700 border-r border-slate-200">{dCount}</td>
+                            <td className="py-1.5 px-2.5 text-right font-bold text-slate-900">{pCount + dCount}</td>
+                          </>
+                        )}
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {sortReportParishes(
-                        parishes.filter(p => {
-                          if (reportForaniaFilter !== 'all' && p.forania_id !== reportForaniaFilter) return false;
-                          const q = reportSearch.toLowerCase().trim();
-                          if (!q) return true;
-                          return p.name.toLowerCase().includes(q) || (p.cnpj && p.cnpj.toLowerCase().includes(q));
-                        }),
-                        reportParishesCnpjSort
-                      ).map((p, pIdx) => {
-                        const f = foraries.find(forania => forania.id === p.forania_id);
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-50 border-t border-slate-300 font-bold text-slate-900 text-[7.5pt]">
+                      <td colSpan={isCompact ? 2 : isFull ? 3 : 2} className="py-1.5 px-2.5 uppercase border-r border-slate-200">
+                        Total ({summaryRows.length} {summaryRows.length === 1 ? 'forania' : 'foranias'})
+                      </td>
+                      <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalParishes}</td>
+                      {isFull && (
+                        <>
+                          <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalPriests}</td>
+                          <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalDeacons}</td>
+                          <td className="py-1.5 px-2.5 text-right">{totalPriests + totalDeacons}</td>
+                        </>
+                      )}
+                    </tr>
+                  </tfoot>
+                </table>
+              );
+            }
+
+            // Model 3: clergy_directory
+            if (reportType === 'clergy_directory') {
+              const filteredClergy = clergy.filter(c => {
+                if (reportForaniaFilter !== 'all') {
+                  const parish = parishes.find(p => p.id === c.parish_id);
+                  if ((parish?.forania_id || c.forania_id) !== reportForaniaFilter) return false;
+                }
+                if (reportClergyRoleFilter !== 'all' && (c.role || '').toLowerCase() !== reportClergyRoleFilter.toLowerCase()) {
+                  return false;
+                }
+                const q = reportSearch.toLowerCase().trim();
+                if (!q) return true;
+                const parish = parishes.find(p => p.id === c.parish_id);
+                return (
+                  c.name.toLowerCase().includes(q) ||
+                  (c.role && c.role.toLowerCase().includes(q)) ||
+                  (c.email && c.email.toLowerCase().includes(q)) ||
+                  (c.phone && c.phone.toLowerCase().includes(q)) ||
+                  (parish?.name?.toLowerCase().includes(q) || false)
+                );
+              });
+
+              if (reportClergyGroupBy === 'forania') {
+                const foraniasToDisplay = reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter);
+                const groupNodes: { key: string; node: React.ReactNode }[] = [];
+
+                foraniasToDisplay.forEach((forania, fIdx) => {
+                  const list = filteredClergy
+                    .filter(c => {
+                      const parish = parishes.find(p => p.id === c.parish_id);
+                      return (parish?.forania_id || c.forania_id) === forania.id;
+                    })
+                    .sort((a, b) => {
+                      const rankA = getClergyRoleRank(a.role);
+                      const rankB = getClergyRoleRank(b.role);
+                      if (rankA !== rankB) return rankA - rankB;
+                      return a.name.localeCompare(b.name);
+                    });
+                  if (list.length === 0 && (reportSearch.trim() || reportClergyRoleFilter !== 'all')) return;
+                  groupNodes.push({
+                    key: `dio-prn-c-for-${forania.id || fIdx}-${fIdx}`,
+                    node: (
+                      <section className={splitByGroup ? '' : 'mb-5'}>
+                        <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
+                          <span className="font-bold text-[8.5pt] uppercase tracking-wider">
+                            {forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}{forania.name}
+                            {forania.priest_name && !isCompact ? ` • Vigário Forâneo: Pe. ${forania.priest_name}` : ''}
+                          </span>
+                          <span className="text-[7.5pt] font-bold uppercase whitespace-nowrap">{list.length}</span>
+                        </div>
+                        <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
+                              <th className="py-1.5 px-2.5 border-r border-slate-300">Nome</th>
+                              <th className="py-1.5 px-2.5 border-r border-slate-300 w-[20%]">Função</th>
+                              {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[28%]">Paróquia</th>}
+                              {isFull && <th className="py-1.5 px-2.5 w-[22%]">Contato</th>}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {list.map((c, cIdx) => {
+                              const parish = parishes.find(p => p.id === c.parish_id);
+                              return (
+                                <tr key={`dio-prn-cf-${c.id || cIdx}-${cIdx}`} className="border-b border-slate-200">
+                                  <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
+                                  <td className="py-1.5 px-2.5 font-semibold uppercase text-[7pt] border-r border-slate-200">{c.role || 'Clérigo'}</td>
+                                  {!isCompact && <td className="py-1.5 px-2.5 border-r border-slate-200">{parish ? parish.name : 'Cúria / Geral'}</td>}
+                                  {isFull && <td className="py-1.5 px-2.5 text-[7pt] break-all">{[c.phone, c.email].filter(Boolean).join(' • ') || '—'}</td>}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </section>
+                    )
+                  });
+                });
+
+                if (splitByGroup && groupNodes.length > 0) {
+                  return <div className="w-full">{groupNodes.map(item => renderGroupPage(item.key, item.node))}</div>;
+                }
+                return renderGroupPage(
+                  'dio-prn-c-for-continuous',
+                  <div>{groupNodes.map(item => <React.Fragment key={item.key}>{item.node}</React.Fragment>)}</div>
+                );
+              }
+
+              if (reportClergyGroupBy === 'role') {
+                const rolesList = Array.from(new Set(filteredClergy.map(c => c.role || 'Outros'))).sort((a, b) => {
+                  const rankA = getClergyRoleRank(a);
+                  const rankB = getClergyRoleRank(b);
+                  if (rankA !== rankB) return rankA - rankB;
+                  return a.localeCompare(b);
+                });
+                const groupNodes: { key: string; node: React.ReactNode }[] = [];
+
+                rolesList.forEach((roleName, rIdx) => {
+                  const list = filteredClergy
+                    .filter(c => (c.role || 'Outros') === roleName)
+                    .sort((a, b) => a.name.localeCompare(b.name));
+                  groupNodes.push({
+                    key: `dio-prn-c-r-${roleName}-${rIdx}`,
+                    node: (
+                      <section className={splitByGroup ? '' : 'mb-5'}>
+                        <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
+                          <span className="font-bold text-[8.5pt] uppercase tracking-wider">{roleName}</span>
+                          <span className="text-[7.5pt] font-bold uppercase whitespace-nowrap">{list.length}</span>
+                        </div>
+                        <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
+                              <th className="py-1.5 px-2.5 border-r border-slate-300">Nome</th>
+                              {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[30%]">Paróquia</th>}
+                              <th className="py-1.5 px-2.5 border-r border-slate-300 w-[20%]">Forania</th>
+                              {isFull && <th className="py-1.5 px-2.5 w-[22%]">Contato</th>}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {list.map((c, cIdx) => {
+                              const parish = parishes.find(p => p.id === c.parish_id);
+                              const forania = foraries.find(f => f.id === (parish?.forania_id || c.forania_id));
+                              return (
+                                <tr key={`dio-prn-cr-${c.id || cIdx}-${cIdx}`} className="border-b border-slate-200">
+                                  <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
+                                  {!isCompact && <td className="py-1.5 px-2.5 border-r border-slate-200">{parish ? parish.name : 'Cúria / Geral'}</td>}
+                                  <td className="py-1.5 px-2.5 border-r border-slate-200">{forania ? forania.name : '—'}</td>
+                                  {isFull && <td className="py-1.5 px-2.5 text-[7pt] break-all">{[c.phone, c.email].filter(Boolean).join(' • ') || '—'}</td>}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </section>
+                    )
+                  });
+                });
+
+                if (splitByGroup && groupNodes.length > 0) {
+                  return <div className="w-full">{groupNodes.map(item => renderGroupPage(item.key, item.node))}</div>;
+                }
+                return renderGroupPage(
+                  'dio-prn-c-role-continuous',
+                  <div>{groupNodes.map(item => <React.Fragment key={item.key}>{item.node}</React.Fragment>)}</div>
+                );
+              }
+
+              return renderGroupPage(
+                'dio-prn-c-flat',
+                <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
+                      <th className="py-1.5 px-2.5 border-r border-slate-300">Nome</th>
+                      <th className="py-1.5 px-2.5 border-r border-slate-300 w-[18%]">Função</th>
+                      {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[28%]">Paróquia</th>}
+                      {isFull && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[15%]">Forania</th>}
+                      {isFull && <th className="py-1.5 px-2.5 w-[20%]">Contato</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {filteredClergy
+                      .slice()
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((c, cIdx) => {
+                        const parish = parishes.find(p => p.id === c.parish_id);
+                        const forania = foraries.find(f => f.id === (parish?.forania_id || c.forania_id));
                         return (
-                          <tr key={`dio-prn-cnpj-p-${p.id || pIdx}-${pIdx}`} className="border-b border-slate-200">
-                            <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{p.name}</td>
-                            <td className="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">{formatCNPJ(p.cnpj)}</td>
-                            {!isCompact && <td className="py-1.5 px-2.5 text-slate-700 border-r border-slate-200">{f ? f.name : 'Sem Forania'}</td>}
-                            {isSimplified && <td className="py-1.5 px-2.5 text-slate-600">{p.address_city || '—'}</td>}
-                            {isFull && (
-                              <td className="py-1.5 px-2.5 text-slate-600 border-r border-slate-200">
-                                {[p.address_neighborhood, p.address_city].filter(Boolean).join(' · ') || '—'}
-                              </td>
+                          <tr key={`dio-prn-c-${c.id || cIdx}-${cIdx}`} className="border-b border-slate-200">
+                            <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{c.name}</td>
+                            <td className="py-1.5 px-2.5 font-semibold text-slate-700 uppercase text-[7pt] border-r border-slate-200">{c.role || 'Clérigo'}</td>
+                            {!isCompact && (
+                              <td className="py-1.5 px-2.5 text-slate-800 border-r border-slate-200">{parish ? parish.name : 'Cúria / Geral'}</td>
                             )}
-                            {isFull && (
-                              <td className="py-1.5 px-2.5 text-slate-600 text-[7pt] break-all">
-                                {[p.phone, p.email].filter(Boolean).join(' · ') || '—'}
-                              </td>
-                            )}
+                            {isFull && <td className="py-1.5 px-2.5 text-slate-700 border-r border-slate-200">{forania ? forania.name : '—'}</td>}
+                            {isFull && <td className="py-1.5 px-2.5 text-slate-600 text-[7pt] break-all">{[c.phone, c.email].filter(Boolean).join(' • ') || '—'}</td>}
                           </tr>
                         );
                       })}
-                    </tbody>
-                  </table>
-                )}
+                  </tbody>
+                </table>
+              );
+            }
 
-                {renderFooter()}
-              </div>
+            // Model 4: parishes_cnpj_list
+            return renderGroupPage(
+              'dio-prn-cnpj',
+              <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
+                <thead>
+                  <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
+                    <th className="py-1.5 px-2.5 border-r border-slate-300">Paróquia</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
+                    {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[18%]">Forania</th>}
+                    {isSimplified && <th className="py-1.5 px-2.5 w-[20%]">Cidade</th>}
+                    {isFull && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[22%]">Bairro / Cidade</th>}
+                    {isFull && <th className="py-1.5 px-2.5 w-[18%]">Contato</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {sortReportParishes(
+                    parishes.filter(p => {
+                      if (reportForaniaFilter !== 'all' && p.forania_id !== reportForaniaFilter) return false;
+                      const q = reportSearch.toLowerCase().trim();
+                      if (!q) return true;
+                      return p.name.toLowerCase().includes(q) || (p.cnpj && p.cnpj.toLowerCase().includes(q));
+                    }),
+                    reportParishesCnpjSort
+                  ).map((p, pIdx) => {
+                    const f = foraries.find(forania => forania.id === p.forania_id);
+                    return (
+                      <tr key={`dio-prn-cnpj-p-${p.id || pIdx}-${pIdx}`} className="border-b border-slate-200">
+                        <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{p.name}</td>
+                        <td className="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">{formatCNPJ(p.cnpj)}</td>
+                        {!isCompact && <td className="py-1.5 px-2.5 text-slate-700 border-r border-slate-200">{f ? f.name : 'Sem Forania'}</td>}
+                        {isSimplified && <td className="py-1.5 px-2.5 text-slate-600">{p.address_city || '—'}</td>}
+                        {isFull && (
+                          <td className="py-1.5 px-2.5 text-slate-600 border-r border-slate-200">
+                            {[p.address_neighborhood, p.address_city].filter(Boolean).join(' · ') || '—'}
+                          </td>
+                        )}
+                        {isFull && (
+                          <td className="py-1.5 px-2.5 text-slate-600 text-[7pt] break-all">
+                            {[p.phone, p.email].filter(Boolean).join(' · ') || '—'}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             );
           })()}
         </div>
