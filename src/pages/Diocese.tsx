@@ -647,6 +647,10 @@ export function Diocese() {
           return f.name.toLowerCase().includes(q) || (f.priest_name && f.priest_name.toLowerCase().includes(q));
         });
 
+      let totalParishes = 0;
+      let totalPriests = 0;
+      let totalDeacons = 0;
+
       const summaryRows = targetForaries.map(f => {
         const foraniaParishes = parishes.filter(p => p.forania_id === f.id);
         let pCount = 0;
@@ -656,36 +660,58 @@ export function Diocese() {
           pCount += cData.priests.length;
           dCount += cData.deacons.length;
         });
+        totalParishes += foraniaParishes.length;
+        totalPriests += pCount;
+        totalDeacons += dCount;
 
-        const fLabel = `${f.code ? `${f.code} — ` : ''}${f.name.toUpperCase()}`;
+        const code = f.code || '—';
+        const fLabel = f.name.toUpperCase();
         const vicar = f.priest_name ? `Pe. ${f.priest_name}` : 'A designar';
-        return isCompact
-          ? [fLabel, vicar, String(foraniaParishes.length)]
-          : [fLabel, vicar, String(foraniaParishes.length), String(pCount), String(dCount)];
+        if (isCompact) return [code, fLabel, String(foraniaParishes.length)];
+        if (isSimplified) return [fLabel, vicar, String(foraniaParishes.length)];
+        return [code, fLabel, vicar, String(foraniaParishes.length), String(pCount), String(dCount), String(pCount + dCount)];
       });
 
+      const footRow = isCompact
+        ? [[`TOTAL (${targetForaries.length})`, '', String(totalParishes)]]
+        : isSimplified
+        ? [[`TOTAL (${targetForaries.length})`, '', String(totalParishes)]]
+        : [[`TOTAL`, `${targetForaries.length} ${targetForaries.length === 1 ? 'forania' : 'foranias'}`, '', String(totalParishes), String(totalPriests), String(totalDeacons), String(totalPriests + totalDeacons)]];
+
       const head = isCompact
+        ? [['CÓD.', 'FORANIA', 'PARÓQUIAS']]
+        : isSimplified
         ? [['FORANIA', 'VIGÁRIO FORÂNEO', 'PARÓQUIAS']]
-        : [['FORANIA', 'VIGÁRIO FORÂNEO', 'PARÓQUIAS', 'PADRES', 'DIÁCONOS']];
+        : [['CÓD.', 'FORANIA', 'VIGÁRIO FORÂNEO', 'PARÓQUIAS', 'PADRES', 'DIÁCONOS', 'TOTAL CLERO']];
 
       const colStyles: any = isCompact
         ? {
-            0: { cellWidth: contentWidth * 0.42, fontStyle: 'bold' },
-            1: { cellWidth: contentWidth * 0.44 },
-            2: { cellWidth: contentWidth * 0.14, halign: 'center' }
+            0: { cellWidth: contentWidth * 0.14, halign: 'center' },
+            1: { cellWidth: contentWidth * 0.68, fontStyle: 'bold' },
+            2: { cellWidth: contentWidth * 0.18, halign: 'right' }
+          }
+        : isSimplified
+        ? {
+            0: { cellWidth: contentWidth * 0.40, fontStyle: 'bold' },
+            1: { cellWidth: contentWidth * 0.45 },
+            2: { cellWidth: contentWidth * 0.15, halign: 'right' }
           }
         : {
-            0: { cellWidth: contentWidth * 0.34, fontStyle: 'bold' },
-            1: { cellWidth: contentWidth * 0.36 },
-            2: { cellWidth: contentWidth * 0.11, halign: 'center' },
-            3: { cellWidth: contentWidth * 0.095, halign: 'center' },
-            4: { cellWidth: contentWidth * 0.095, halign: 'center' }
+            0: { cellWidth: contentWidth * 0.08, halign: 'center' },
+            1: { cellWidth: contentWidth * 0.27, fontStyle: 'bold' },
+            2: { cellWidth: contentWidth * 0.29 },
+            3: { cellWidth: contentWidth * 0.10, halign: 'right' },
+            4: { cellWidth: contentWidth * 0.08, halign: 'right' },
+            5: { cellWidth: contentWidth * 0.09, halign: 'right' },
+            6: { cellWidth: contentWidth * 0.09, halign: 'right', fontStyle: 'bold' }
           };
 
       autoTable(doc, {
         startY: currentY,
         head,
-        body: summaryRows.length > 0 ? summaryRows : [[isCompact ? 'Nenhum registro.' : 'Nenhum registro.', '—', '—', '—', '—'].slice(0, head[0].length)],
+        body: summaryRows.length > 0 ? summaryRows : [Array(head[0].length).fill('—').map((v, i) => (i === 0 ? 'Nenhum registro.' : v))],
+        foot: summaryRows.length > 0 ? footRow : undefined,
+        footStyles: { fillColor: [248, 250, 252], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 7.2 },
         margin: { left: margin, right: margin, bottom: footerSafeBottom },
         styles: baseTableStyles,
         headStyles: baseHeadStyles,
@@ -881,7 +907,7 @@ export function Diocese() {
       const head = isCompact
         ? [['PARÓQUIA', 'CNPJ']]
         : isSimplified
-        ? [['PARÓQUIA', 'CNPJ', 'FORANIA', 'BAIRRO / CIDADE']]
+        ? [['PARÓQUIA', 'CNPJ', 'FORANIA', 'CIDADE']]
         : [['PARÓQUIA', 'CNPJ', 'FORANIA', 'BAIRRO / CIDADE', 'CONTATO']];
 
       const colStyles: any = isCompact
@@ -891,10 +917,10 @@ export function Diocese() {
           }
         : isSimplified
         ? {
-            0: { cellWidth: (contentWidth - cnpjWidth) * 0.42, fontStyle: 'bold' },
+            0: { cellWidth: (contentWidth - cnpjWidth) * 0.46, fontStyle: 'bold' },
             1: { cellWidth: cnpjWidth, fontStyle: 'bold' },
-            2: { cellWidth: (contentWidth - cnpjWidth) * 0.25 },
-            3: { cellWidth: (contentWidth - cnpjWidth) * 0.33 }
+            2: { cellWidth: (contentWidth - cnpjWidth) * 0.28 },
+            3: { cellWidth: (contentWidth - cnpjWidth) * 0.26 }
           }
         : {
             0: { cellWidth: (contentWidth - cnpjWidth) * 0.32, fontStyle: 'bold' },
@@ -906,10 +932,10 @@ export function Diocese() {
 
       const rows = filteredParishes.map(p => {
         const forania = foraries.find(f => f.id === p.forania_id);
-        const loc = [p.address_neighborhood, p.address_city ? `${p.address_city}${p.address_state ? `/${p.address_state}` : ''}` : ''].filter(Boolean).join(' - ') || '—';
-        const contact = [p.phone, p.email].filter(Boolean).join(' | ') || '—';
+        const loc = [p.address_neighborhood, p.address_city ? `${p.address_city}${p.address_state ? `/${p.address_state}` : ''}` : ''].filter(Boolean).join(' · ') || '—';
+        const contact = [p.phone, p.email].filter(Boolean).join(' · ') || '—';
         if (isCompact) return [p.name, formatCNPJ(p.cnpj)];
-        if (isSimplified) return [p.name, formatCNPJ(p.cnpj), forania ? forania.name : 'Sem Forania', loc];
+        if (isSimplified) return [p.name, formatCNPJ(p.cnpj), forania ? forania.name : 'Sem Forania', p.address_city || '—'];
         return [p.name, formatCNPJ(p.cnpj), forania ? forania.name : 'Sem Forania', loc, contact];
       });
 
@@ -933,33 +959,45 @@ export function Diocese() {
       const buildParishRows = (list: Parish[]) =>
         list.map(p => {
           const cData = getParishClergy(p, clergy);
-          let parishCell = p.name;
-          if (isSimplified && p.address_neighborhood) {
-            parishCell = `${p.name}\n${p.address_neighborhood}`;
-          } else if (isFull) {
-            const addr = [p.address_neighborhood, p.address_city ? `${p.address_city}${p.address_state ? `/${p.address_state}` : ''}` : ''].filter(Boolean).join(' - ');
-            const contact = [p.phone ? `Tel: ${p.phone}` : '', p.email].filter(Boolean).join(' | ');
-            parishCell = `${p.name}${addr ? `\n${addr}` : ''}${contact ? `\n${contact}` : ''}`;
+          if (isCompact) {
+            const primary = cData.priests[0]?.name || 'A designar';
+            const totalParts: string[] = [];
+            if (cData.priests.length > 0) totalParts.push(`${cData.priests.length} Pe.`);
+            if (cData.deacons.length > 0) totalParts.push(`${cData.deacons.length} Diác.`);
+            return [p.name, formatCNPJ(p.cnpj), primary, totalParts.join(' · ') || '—'];
           }
+          if (isSimplified) {
+            const names = [...cData.priests.map(pr => pr.name), ...cData.deacons];
+            return [p.name, formatCNPJ(p.cnpj), names.length > 0 ? names.join(' · ') : 'A designar'];
+          }
+          const addr = [p.address_neighborhood, p.address_city ? `${p.address_city}${p.address_state ? `/${p.address_state}` : ''}` : ''].filter(Boolean).join(' · ');
+          const contact = [p.phone ? `Tel: ${p.phone}` : '', p.email].filter(Boolean).join(' · ');
+          const parishCell = `${p.name}${addr ? `\n${addr}` : ''}${contact ? `\n${contact}` : ''}`;
           const priestsCell = cData.priests.length > 0
-            ? cData.priests.map(pr => (isFull ? `${pr.name} (${pr.role})` : pr.name)).join('\n')
+            ? cData.priests.map(pr => `${pr.name} (${pr.role})`).join('\n')
             : 'A designar';
-          const deaconsCell = isCompact
-            ? String(cData.deacons.length || '—')
-            : cData.deacons.length > 0 ? cData.deacons.join('\n') : '—';
+          const deaconsCell = cData.deacons.length > 0 ? cData.deacons.join('\n') : '—';
           return [parishCell, formatCNPJ(p.cnpj), priestsCell, deaconsCell];
         });
 
       const parishHead = isCompact
-        ? [['PARÓQUIA', 'CNPJ', 'PADRE(S)', 'DIÁC.']]
-        : [[isFull ? 'PARÓQUIA / LOCALIZAÇÃO' : 'PARÓQUIA', 'CNPJ', 'PADRE(S)', 'DIÁCONO(S)']];
+        ? [['PARÓQUIA', 'CNPJ', 'PÁROCO / RESP.', 'CLERO']]
+        : isSimplified
+        ? [['PARÓQUIA', 'CNPJ', 'CLERO RESPONSÁVEL']]
+        : [['PARÓQUIA / ENDEREÇO / CONTATO', 'CNPJ', 'PADRE(S) E FUNÇÃO', 'DIÁCONO(S)']];
 
       const parishColStyles: any = isCompact
         ? {
-            0: { cellWidth: restWidth * 0.50 },
+            0: { cellWidth: restWidth * 0.48 },
             1: { cellWidth: cnpjWidth, fontStyle: 'bold' },
-            2: { cellWidth: restWidth * 0.36 },
-            3: { cellWidth: restWidth * 0.14, halign: 'center' }
+            2: { cellWidth: restWidth * 0.34 },
+            3: { cellWidth: restWidth * 0.18, halign: 'right' }
+          }
+        : isSimplified
+        ? {
+            0: { cellWidth: restWidth * 0.48 },
+            1: { cellWidth: cnpjWidth, fontStyle: 'bold' },
+            2: { cellWidth: restWidth * 0.52 }
           }
         : {
             0: { cellWidth: restWidth * 0.42 },
@@ -2440,78 +2478,124 @@ export function Diocese() {
                           <table className="w-full text-left text-[7.5pt] border-collapse border border-slate-300">
                             <thead>
                               <tr className="bg-slate-50 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7pt]">
-                                <th className={cn('py-1.5 px-2.5 border-r border-slate-300', isCompact ? 'w-[40%]' : 'w-[34%]')}>
-                                  {isFull ? 'Paróquia / Localização' : 'Paróquia'}
-                                </th>
-                                <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
-                                <th className="py-1.5 px-2.5 border-r border-slate-300 w-[27%]">Padre(s)</th>
-                                <th className={cn('py-1.5 px-2.5', isCompact ? 'w-[14%] text-center' : 'w-[20%]')}>
-                                  {isCompact ? 'Diác.' : 'Diácono(s)'}
-                                </th>
+                                {isFull && (
+                                  <>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[35%]">Paróquia / Endereço / Contato</th>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[17%]">CNPJ</th>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[28%]">Padre(s) e Função</th>
+                                    <th className="py-1.5 px-2.5 w-[20%]">Diácono(s)</th>
+                                  </>
+                                )}
+                                {isSimplified && (
+                                  <>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[40%]">Paróquia</th>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
+                                    <th className="py-1.5 px-2.5 w-[41%]">Clero Responsável</th>
+                                  </>
+                                )}
+                                {isCompact && (
+                                  <>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[42%]">Paróquia</th>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
+                                    <th className="py-1.5 px-2.5 border-r border-slate-300 w-[26%]">Pároco / Resp.</th>
+                                    <th className="py-1.5 px-2.5 text-right whitespace-nowrap w-[13%]">Clero</th>
+                                  </>
+                                )}
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
                               {filteredForaniaParishes.length > 0 ? (
                                 filteredForaniaParishes.map((parish, pIdx) => {
                                   const clergyData = getParishClergy(parish, clergy);
+                                  const primaryPriest = clergyData.priests[0];
+                                  const clergyNames = [...clergyData.priests.map(pr => pr.name), ...clergyData.deacons];
+                                  const compactParts: string[] = [];
+                                  if (clergyData.priests.length > 0) compactParts.push(`${clergyData.priests.length} Pe.`);
+                                  if (clergyData.deacons.length > 0) compactParts.push(`${clergyData.deacons.length} Diác.`);
                                   return (
                                     <tr key={`dio-prn-par-${parish.id || pIdx}-${pIdx}`} className="border-b border-slate-200">
-                                      <td className={cn('px-2.5 align-top border-r border-slate-200', isCompact ? 'py-1' : 'py-1.5')}>
-                                        <p className="font-bold text-slate-900 uppercase text-[7.8pt] leading-tight">{parish.name}</p>
-                                        {isSimplified && parish.address_neighborhood && (
-                                          <p className="text-[7pt] text-slate-500 mt-0.5">{parish.address_neighborhood}</p>
-                                        )}
-                                        {isFull && (parish.address_neighborhood || parish.address_city) && (
-                                          <p className="text-[7pt] text-slate-600 mt-0.5">
-                                            {[parish.address_neighborhood, parish.address_city ? `${parish.address_city}${parish.address_state ? `/${parish.address_state}` : ''}` : ''].filter(Boolean).join(' - ')}
-                                          </p>
-                                        )}
-                                        {isFull && (parish.phone || parish.email) && (
-                                          <p className="text-[6.8pt] text-slate-500 mt-0.5 break-all">
-                                            {[parish.phone ? `Tel: ${parish.phone}` : '', parish.email].filter(Boolean).join(' | ')}
-                                          </p>
-                                        )}
-                                      </td>
-                                      <td className={cn('px-2.5 align-top border-r border-slate-200 whitespace-nowrap', isCompact ? 'py-1' : 'py-1.5')}>
-                                        <span className="font-mono font-bold text-slate-800 text-[7.5pt] whitespace-nowrap">
-                                          {formatCNPJ(parish.cnpj)}
-                                        </span>
-                                      </td>
-                                      <td className={cn('px-2.5 align-top border-r border-slate-200', isCompact ? 'py-1' : 'py-1.5')}>
-                                        {clergyData.priests.length > 0 ? (
-                                          <div className="space-y-0.5">
-                                            {clergyData.priests.map((p, idx) => (
-                                              <div key={`dio-prn-pr-${p.name}-${idx}`} className="leading-tight">
-                                                <span className="font-bold text-slate-800 text-[7.5pt]">{p.name}</span>
-                                                {isFull && (
-                                                  <span className="text-[6.8pt] font-medium uppercase text-slate-500 ml-1">({p.role})</span>
-                                                )}
+                                      {isFull && (
+                                        <>
+                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200">
+                                            <p className="font-bold text-slate-900 uppercase text-[7.8pt] leading-tight">{parish.name}</p>
+                                            {(parish.address_neighborhood || parish.address_city) && (
+                                              <p className="text-[7pt] text-slate-600 mt-0.5">
+                                                {[parish.address_neighborhood, parish.address_city ? `${parish.address_city}${parish.address_state ? `/${parish.address_state}` : ''}` : ''].filter(Boolean).join(' · ')}
+                                              </p>
+                                            )}
+                                            {(parish.phone || parish.email) && (
+                                              <p className="text-[6.8pt] text-slate-500 mt-0.5 break-all">
+                                                {[parish.phone ? `Tel: ${parish.phone}` : '', parish.email].filter(Boolean).join(' · ')}
+                                              </p>
+                                            )}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.5pt]">
+                                            {formatCNPJ(parish.cnpj)}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200">
+                                            {clergyData.priests.length > 0 ? (
+                                              <div className="space-y-0.5">
+                                                {clergyData.priests.map((p, idx) => (
+                                                  <div key={`dio-prn-pr-${p.name}-${idx}`} className="leading-tight">
+                                                    <span className="font-bold text-slate-800 text-[7.5pt]">{p.name}</span>
+                                                    <span className="text-[6.8pt] font-medium uppercase text-slate-500 ml-1">({p.role})</span>
+                                                  </div>
+                                                ))}
                                               </div>
-                                            ))}
-                                          </div>
-                                        ) : (
-                                          <span className="text-slate-400 italic text-[7pt]">A designar</span>
-                                        )}
-                                      </td>
-                                      <td className={cn('px-2.5 align-top', isCompact ? 'py-1 text-center' : 'py-1.5')}>
-                                        {isCompact ? (
-                                          <span className="font-bold text-slate-700 text-[7.5pt]">{clergyData.deacons.length || '—'}</span>
-                                        ) : clergyData.deacons.length > 0 ? (
-                                          <div className="space-y-0.5">
-                                            {clergyData.deacons.map((d, idx) => (
-                                              <p key={`dio-prn-dc-${d}-${idx}`} className="font-semibold text-slate-700 text-[7.5pt] leading-tight">{d}</p>
-                                            ))}
-                                          </div>
-                                        ) : (
-                                          <span className="text-slate-400 text-[7pt]">—</span>
-                                        )}
-                                      </td>
+                                            ) : (
+                                              <span className="text-slate-400 italic text-[7pt]">A designar</span>
+                                            )}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 align-top">
+                                            {clergyData.deacons.length > 0 ? (
+                                              <div className="space-y-0.5">
+                                                {clergyData.deacons.map((d, idx) => (
+                                                  <p key={`dio-prn-dc-${d}-${idx}`} className="font-semibold text-slate-700 text-[7.5pt] leading-tight">{d}</p>
+                                                ))}
+                                              </div>
+                                            ) : (
+                                              <span className="text-slate-400 text-[7pt]">—</span>
+                                            )}
+                                          </td>
+                                        </>
+                                      )}
+
+                                      {isSimplified && (
+                                        <>
+                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200 font-bold text-slate-900 uppercase text-[7.6pt] leading-tight">
+                                            {parish.name}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 align-top border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.5pt]">
+                                            {formatCNPJ(parish.cnpj)}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 align-top text-slate-700 text-[7.5pt] leading-snug">
+                                            {clergyNames.length > 0 ? clergyNames.join(' · ') : <span className="text-slate-400 italic">A designar</span>}
+                                          </td>
+                                        </>
+                                      )}
+
+                                      {isCompact && (
+                                        <>
+                                          <td className="px-2.5 py-1 align-middle border-r border-slate-200 font-bold text-slate-900 uppercase text-[7.4pt] leading-tight">
+                                            {parish.name}
+                                          </td>
+                                          <td className="px-2.5 py-1 align-middle border-r border-slate-200 whitespace-nowrap font-mono font-bold text-slate-800 text-[7.3pt]">
+                                            {formatCNPJ(parish.cnpj)}
+                                          </td>
+                                          <td className="px-2.5 py-1 align-middle border-r border-slate-200 text-slate-700 text-[7.3pt] leading-tight">
+                                            {primaryPriest ? primaryPriest.name : <span className="text-slate-400 italic">A designar</span>}
+                                          </td>
+                                          <td className="px-2.5 py-1 align-middle text-right text-slate-700 text-[7.3pt] whitespace-nowrap">
+                                            {compactParts.join(' · ') || '—'}
+                                          </td>
+                                        </>
+                                      )}
                                     </tr>
                                   );
                                 })
                               ) : (
                                 <tr>
-                                  <td colSpan={4} className="py-2.5 text-center text-slate-400 italic text-[7.5pt]">
+                                  <td colSpan={isSimplified ? 3 : 4} className="py-2.5 text-center text-slate-400 italic text-[7.5pt]">
                                     Nenhuma paróquia vinculada.
                                   </td>
                                 </tr>
@@ -2579,58 +2663,90 @@ export function Diocese() {
                 )}
 
                 {/* Model 2: forania_summary */}
-                {reportType === 'forania_summary' && (
-                  <table className="w-full text-left text-[8pt] border-collapse border border-slate-300 mt-2">
-                    <thead>
-                      <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7.5pt]">
-                        <th className="py-2 px-3 border-r border-slate-300">Forania</th>
-                        <th className="py-2 px-3 border-r border-slate-300">Vigário Forâneo</th>
-                        <th className="py-2 px-3 text-center w-24 border-r border-slate-300">Paróquias</th>
-                        {!isCompact && (
-                          <>
-                            <th className="py-2 px-3 text-center w-20 border-r border-slate-300">Padres</th>
-                            <th className="py-2 px-3 text-center w-20">Diáconos</th>
-                          </>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {(reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter))
-                        .filter(f => {
-                          const q = reportSearch.toLowerCase().trim();
-                          if (!q) return true;
-                          return f.name.toLowerCase().includes(q) || (f.priest_name && f.priest_name.toLowerCase().includes(q));
-                        })
-                        .map((forania, fIdx) => {
-                          const foraniaParishes = parishes.filter(p => p.forania_id === forania.id);
-                          let pCount = 0;
-                          let dCount = 0;
-                          foraniaParishes.forEach(p => {
-                            const cData = getParishClergy(p, clergy);
-                            pCount += cData.priests.length;
-                            dCount += cData.deacons.length;
-                          });
-                          return (
-                            <tr key={`dio-prn-sum-for-${forania.id || fIdx}-${fIdx}`} className="border-b border-slate-200">
-                              <td className="py-1.5 px-3 font-bold text-slate-900 uppercase border-r border-slate-200">
-                                {forania.code ? `${forania.code} — ` : ''}{forania.name}
+                {reportType === 'forania_summary' && (() => {
+                  const summaryRows = (reportForaniaFilter === 'all' ? foraries : foraries.filter(f => f.id === reportForaniaFilter))
+                    .filter(f => {
+                      const q = reportSearch.toLowerCase().trim();
+                      if (!q) return true;
+                      return f.name.toLowerCase().includes(q) || (f.priest_name && f.priest_name.toLowerCase().includes(q));
+                    })
+                    .map(forania => {
+                      const foraniaParishes = parishes.filter(p => p.forania_id === forania.id);
+                      let pCount = 0;
+                      let dCount = 0;
+                      foraniaParishes.forEach(p => {
+                        const cData = getParishClergy(p, clergy);
+                        pCount += cData.priests.length;
+                        dCount += cData.deacons.length;
+                      });
+                      return { forania, parishesCount: foraniaParishes.length, pCount, dCount };
+                    });
+                  const totalParishes = summaryRows.reduce((acc, r) => acc + r.parishesCount, 0);
+                  const totalPriests = summaryRows.reduce((acc, r) => acc + r.pCount, 0);
+                  const totalDeacons = summaryRows.reduce((acc, r) => acc + r.dCount, 0);
+
+                  return (
+                    <table className="w-full text-left text-[8pt] border-collapse border border-slate-300 mt-2">
+                      <thead>
+                        <tr className="bg-slate-100 border-b border-slate-300 text-slate-900 font-bold uppercase text-[7.2pt]">
+                          {(isFull || isCompact) && <th className="py-1.5 px-2.5 border-r border-slate-300 w-14 text-center">Cód.</th>}
+                          <th className="py-1.5 px-2.5 border-r border-slate-300">Forania</th>
+                          {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300">Vigário Forâneo</th>}
+                          <th className="py-1.5 px-2.5 text-right w-20 border-r border-slate-300">Paróquias</th>
+                          {isFull && (
+                            <>
+                              <th className="py-1.5 px-2.5 text-right w-16 border-r border-slate-300">Padres</th>
+                              <th className="py-1.5 px-2.5 text-right w-18 border-r border-slate-300">Diáconos</th>
+                              <th className="py-1.5 px-2.5 text-right w-20">Total Clero</th>
+                            </>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {summaryRows.map(({ forania, parishesCount, pCount, dCount }, fIdx) => (
+                          <tr key={`dio-prn-sum-for-${forania.id || fIdx}-${fIdx}`} className="border-b border-slate-200">
+                            {(isFull || isCompact) && (
+                              <td className="py-1.5 px-2.5 text-center font-mono text-slate-600 border-r border-slate-200">
+                                {forania.code || '—'}
                               </td>
-                              <td className="py-1.5 px-3 text-slate-800 border-r border-slate-200">
+                            )}
+                            <td className="py-1.5 px-2.5 font-bold text-slate-900 uppercase border-r border-slate-200">
+                              {forania.name}
+                            </td>
+                            {!isCompact && (
+                              <td className="py-1.5 px-2.5 text-slate-800 border-r border-slate-200">
                                 {forania.priest_name ? `Pe. ${forania.priest_name}` : <span className="text-slate-400 italic">A designar</span>}
                               </td>
-                              <td className="py-1.5 px-3 text-center font-bold text-slate-800 border-r border-slate-200">{foraniaParishes.length}</td>
-                              {!isCompact && (
-                                <>
-                                  <td className="py-1.5 px-3 text-center font-semibold text-slate-700 border-r border-slate-200">{pCount}</td>
-                                  <td className="py-1.5 px-3 text-center font-semibold text-slate-700">{dCount}</td>
-                                </>
-                              )}
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                )}
+                            )}
+                            <td className="py-1.5 px-2.5 text-right font-bold text-slate-800 border-r border-slate-200">{parishesCount}</td>
+                            {isFull && (
+                              <>
+                                <td className="py-1.5 px-2.5 text-right text-slate-700 border-r border-slate-200">{pCount}</td>
+                                <td className="py-1.5 px-2.5 text-right text-slate-700 border-r border-slate-200">{dCount}</td>
+                                <td className="py-1.5 px-2.5 text-right font-bold text-slate-900">{pCount + dCount}</td>
+                              </>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-slate-50 border-t border-slate-300 font-bold text-slate-900 text-[7.5pt]">
+                          <td colSpan={isCompact ? 2 : isFull ? 3 : 2} className="py-1.5 px-2.5 uppercase border-r border-slate-200">
+                            Total ({summaryRows.length} {summaryRows.length === 1 ? 'forania' : 'foranias'})
+                          </td>
+                          <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalParishes}</td>
+                          {isFull && (
+                            <>
+                              <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalPriests}</td>
+                              <td className="py-1.5 px-2.5 text-right border-r border-slate-200">{totalDeacons}</td>
+                              <td className="py-1.5 px-2.5 text-right">{totalPriests + totalDeacons}</td>
+                            </>
+                          )}
+                        </tr>
+                      </tfoot>
+                    </table>
+                  );
+                })()}
 
                 {/* Model 3: clergy_directory */}
                 {reportType === 'clergy_directory' && (() => {
@@ -2803,7 +2919,8 @@ export function Diocese() {
                         <th className="py-1.5 px-2.5 border-r border-slate-300">Paróquia</th>
                         <th className="py-1.5 px-2.5 border-r border-slate-300 whitespace-nowrap w-[19%]">CNPJ</th>
                         {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[18%]">Forania</th>}
-                        {!isCompact && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[22%]">Bairro / Cidade</th>}
+                        {isSimplified && <th className="py-1.5 px-2.5 w-[20%]">Cidade</th>}
+                        {isFull && <th className="py-1.5 px-2.5 border-r border-slate-300 w-[22%]">Bairro / Cidade</th>}
                         {isFull && <th className="py-1.5 px-2.5 w-[18%]">Contato</th>}
                       </tr>
                     </thead>
@@ -2823,14 +2940,15 @@ export function Diocese() {
                             <td className="py-1.5 px-2.5 font-bold text-slate-900 border-r border-slate-200">{p.name}</td>
                             <td className="py-1.5 px-2.5 font-mono font-bold text-slate-800 whitespace-nowrap border-r border-slate-200">{formatCNPJ(p.cnpj)}</td>
                             {!isCompact && <td className="py-1.5 px-2.5 text-slate-700 border-r border-slate-200">{f ? f.name : 'Sem Forania'}</td>}
-                            {!isCompact && (
+                            {isSimplified && <td className="py-1.5 px-2.5 text-slate-600">{p.address_city || '—'}</td>}
+                            {isFull && (
                               <td className="py-1.5 px-2.5 text-slate-600 border-r border-slate-200">
-                                {[p.address_neighborhood, p.address_city].filter(Boolean).join(' - ') || '—'}
+                                {[p.address_neighborhood, p.address_city].filter(Boolean).join(' · ') || '—'}
                               </td>
                             )}
                             {isFull && (
                               <td className="py-1.5 px-2.5 text-slate-600 text-[7pt] break-all">
-                                {[p.phone, p.email].filter(Boolean).join(' | ') || '—'}
+                                {[p.phone, p.email].filter(Boolean).join(' · ') || '—'}
                               </td>
                             )}
                           </tr>
