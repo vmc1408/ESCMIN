@@ -2398,24 +2398,63 @@ export function Diocese() {
               #printable-diocese-report thead {
                 display: table-header-group !important;
               }
-              #printable-diocese-report tr {
+              #printable-diocese-report tr:not(.diocese-shell-row) {
                 break-inside: avoid !important;
                 page-break-inside: avoid !important;
+              }
+              #printable-diocese-report tr.diocese-shell-row {
+                break-inside: auto !important;
+                page-break-inside: auto !important;
               }
               #printable-diocese-report .diocese-group-heading {
                 break-after: avoid !important;
                 page-break-after: avoid !important;
               }
-              #printable-diocese-report .diocese-group-page {
-                display: flex !important;
-                flex-direction: column !important;
-                justify-content: space-between !important;
-                min-height: ${reportOrientation === 'landscape' ? '185mm' : '272mm'} !important;
-                box-sizing: border-box !important;
+              #printable-diocese-report .diocese-print-shell {
+                width: 100% !important;
+                border: none !important;
+                border-collapse: collapse !important;
+                margin: 0 !important;
+                padding: 0 !important;
+              }
+              #printable-diocese-report .diocese-print-shell > thead {
+                display: table-header-group !important;
+              }
+              #printable-diocese-report .diocese-print-shell > tfoot {
+                display: table-footer-group !important;
+              }
+              #printable-diocese-report .diocese-print-shell > thead > tr > td,
+              #printable-diocese-report .diocese-print-shell > tbody > tr > td,
+              #printable-diocese-report .diocese-print-shell > tfoot > tr > td {
+                border: none !important;
+                padding: 0 !important;
+                background: transparent !important;
+              }
+              #printable-diocese-report .diocese-print-shell > thead > tr > td {
+                padding-bottom: 2mm !important;
+              }
+              #printable-diocese-report .diocese-print-shell > tfoot > tr > td {
+                height: 18mm !important;
               }
               #printable-diocese-report .diocese-group-page + .diocese-group-page {
                 break-before: page !important;
                 page-break-before: always !important;
+              }
+              #printable-diocese-report .diocese-fixed-footer {
+                position: fixed !important;
+                bottom: 0 !important;
+                left: 0 !important;
+                right: 0 !important;
+                width: 100% !important;
+                background: #ffffff !important;
+                z-index: 9999 !important;
+                box-sizing: border-box !important;
+                margin: 0 !important;
+                padding: 0 !important;
+              }
+              #printable-diocese-report .diocese-fixed-footer .printable-footer {
+                margin-top: 0 !important;
+                padding-top: 1.5mm !important;
               }
             }
           `}</style>
@@ -2437,14 +2476,25 @@ export function Diocese() {
                 hideEmission={!includeEmissionDate}
               />
             );
-            const renderFooter = () => (
-              <StandardReportFooter inst={institution} hidePagination />
-            );
             const renderGroupPage = (key: string, content: React.ReactNode) => (
               <article key={key} className="diocese-group-page w-full bg-white text-slate-900">
-                {renderHeader()}
-                <div className="flex-1 mt-2">{content}</div>
-                <div className="mt-4">{renderFooter()}</div>
+                <table className="diocese-print-shell w-full border-collapse">
+                  <thead className="print:table-header-group">
+                    <tr className="diocese-shell-row">
+                      <td>{renderHeader()}</td>
+                    </tr>
+                  </thead>
+                  <tfoot className="print:table-footer-group">
+                    <tr className="diocese-shell-row">
+                      <td aria-hidden="true" />
+                    </tr>
+                  </tfoot>
+                  <tbody>
+                    <tr className="diocese-shell-row">
+                      <td className="align-top">{content}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </article>
             );
 
@@ -3019,6 +3069,10 @@ export function Diocese() {
               </table>
             );
           })()}
+
+          <div className="diocese-fixed-footer">
+            <StandardReportFooter inst={institution} hidePagination />
+          </div>
         </div>
       )}
 
