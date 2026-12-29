@@ -262,7 +262,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
   const [favoritePaths, setFavoritePaths] = useState<string[]>(() => getFavoritePaths());
   const [activeTab, setActiveTab] = useState<RibbonTabId>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_TAB_KEY) as RibbonTabId | null;
+      const saved = sessionStorage.getItem(STORAGE_TAB_KEY) as RibbonTabId | null;
       if (saved && ['favoritos', 'secretaria', 'academico', 'financeiro', 'sistema'].includes(saved)) {
         return saved;
       }
@@ -302,6 +302,20 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
 
   useEffect(() => {
     return subscribeToFavorites((paths) => setFavoritePaths(paths));
+  }, []);
+
+  useEffect(() => {
+    const handleResetToFavorites = () => {
+      setActiveTab('favoritos');
+      setPopover(null);
+      setPopoverCoords(null);
+      try {
+        sessionStorage.setItem(STORAGE_TAB_KEY, 'favoritos');
+        localStorage.removeItem(STORAGE_TAB_KEY);
+      } catch {}
+    };
+    window.addEventListener('escmin-ribbon-reset-favorites', handleResetToFavorites);
+    return () => window.removeEventListener('escmin-ribbon-reset-favorites', handleResetToFavorites);
   }, []);
 
   const favoriteGroups = useMemo<ResolvedGroup[]>(() => {
@@ -431,7 +445,8 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
     }
     triggerRemeasure(true);
     try {
-      localStorage.setItem(STORAGE_TAB_KEY, tabId);
+      sessionStorage.setItem(STORAGE_TAB_KEY, tabId);
+      localStorage.removeItem(STORAGE_TAB_KEY);
     } catch {}
   };
 

@@ -268,7 +268,10 @@ export function Login() {
 
       // Garante que o novo login inicie sempre com a unidade Matriz selecionada e ativa
       localStorage.setItem('selected_global_unit_id', 'matriz');
+      localStorage.removeItem('escmin_ribbon_active_tab');
+      sessionStorage.setItem('escmin_ribbon_active_tab', 'favoritos');
       sessionStorage.setItem('just_logged_in', 'true');
+      window.dispatchEvent(new Event('escmin-ribbon-reset-favorites'));
       try {
         Object.keys(sessionStorage).forEach(k => {
           if (k.startsWith('unit_session_init_')) {
@@ -495,7 +498,10 @@ export function Login() {
 
           const restrictedUnit = getUserRestrictedUnit(userData);
           localStorage.setItem('selected_global_unit_id', restrictedUnit || 'matriz');
+          localStorage.removeItem('escmin_ribbon_active_tab');
+          sessionStorage.setItem('escmin_ribbon_active_tab', 'favoritos');
           sessionStorage.setItem('just_logged_in', 'true');
+          window.dispatchEvent(new Event('escmin-ribbon-reset-favorites'));
           try {
             Object.keys(sessionStorage).forEach(k => {
               if (k.startsWith('unit_session_init_')) {
@@ -563,7 +569,10 @@ export function Login() {
       
       // Garante que o novo login inicie sempre com a unidade Matriz selecionada e ativa
       localStorage.setItem('selected_global_unit_id', 'matriz');
+      localStorage.removeItem('escmin_ribbon_active_tab');
+      sessionStorage.setItem('escmin_ribbon_active_tab', 'favoritos');
       sessionStorage.setItem('just_logged_in', 'true');
+      window.dispatchEvent(new Event('escmin-ribbon-reset-favorites'));
       try {
         Object.keys(sessionStorage).forEach(k => {
           if (k.startsWith('unit_session_init_')) {

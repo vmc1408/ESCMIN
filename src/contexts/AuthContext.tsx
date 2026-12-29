@@ -372,6 +372,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const initialUnit = (metaUnit && metaUnit !== 'all' && metaUnit !== 'todas' && metaUnit !== 'global') ? metaUnit : 'matriz';
           localStorage.setItem('selected_global_unit_id', initialUnit);
           sessionStorage.setItem('just_logged_in', 'true');
+          localStorage.removeItem('escmin_ribbon_active_tab');
+          sessionStorage.setItem('escmin_ribbon_active_tab', 'favoritos');
           try {
             Object.keys(sessionStorage).forEach(k => {
               if (k.startsWith('unit_session_init_')) {
@@ -379,6 +381,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
             });
           } catch {}
+          window.dispatchEvent(new Event('escmin-ribbon-reset-favorites'));
           window.dispatchEvent(new Event('units-updated'));
         }
       }
@@ -453,6 +456,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sessionStorage.removeItem('app_session_active');
       localStorage.setItem('force_dashboard_on_login', 'true');
       localStorage.setItem('selected_global_unit_id', 'matriz');
+      localStorage.removeItem('escmin_ribbon_active_tab');
+      sessionStorage.setItem('escmin_ribbon_active_tab', 'favoritos');
       sessionStorage.removeItem('just_logged_in');
       try {
         Object.keys(sessionStorage).forEach(k => {
@@ -461,6 +466,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         });
       } catch {}
+      window.dispatchEvent(new Event('escmin-ribbon-reset-favorites'));
       window.dispatchEvent(new Event('units-updated'));
 
       try {
