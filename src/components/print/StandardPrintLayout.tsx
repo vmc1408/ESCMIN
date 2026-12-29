@@ -1,6 +1,7 @@
 import React from 'react';
 import { DEFAULT_LOGO } from '../../lib/default-logo';
 import { cn, isInstitutionPhoneWhatsapp } from '../../lib/utils';
+import { resolveOfficialDioceseName, resolveOfficialInstitutionName } from '../../lib/institutionIdentity';
 
 export function FooterWhatsAppIcon({ className }: { className?: string }) {
   return (
@@ -29,6 +30,10 @@ export function StandardReportHeader({
   filterText = '',
   hideEmission = false
 }: StandardHeaderProps) {
+  const dioceseLabel = resolveOfficialDioceseName(inst);
+  const institutionLabel = resolveOfficialInstitutionName(inst).toUpperCase();
+  const subtitleLabel = (inst?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO').toUpperCase();
+
   return (
     <div className="shrink-0">
       {/* Institutional Top: Logo + Diocese + Escola + Subtítulo */}
@@ -43,30 +48,30 @@ export function StandardReportHeader({
         </div>
         <div className="flex-1 flex flex-col justify-center">
           <p className="text-[8.5pt] font-extrabold tracking-[0.2em] text-slate-600 uppercase leading-none mb-1">
-            {inst?.city_uf ? `DIOCESE DE ${inst.city_uf.split('/')[0].toUpperCase()}` : (inst?.diocese_name || 'DIOCESE DE GUARULHOS')}
+            {dioceseLabel}
           </p>
           <h1 className="text-[14.5pt] font-black uppercase tracking-tight text-slate-950 leading-tight">
-            {inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS'}
+            {institutionLabel}
           </h1>
           <p className="text-[9pt] font-bold text-slate-600 tracking-wider uppercase mt-1">
-            {inst?.subtitle || 'PE. JOSÉ FERNANDO DE BRITO'}
+            {subtitleLabel}
           </p>
         </div>
       </div>
 
       {/* Centered Document Title with standard underline */}
       <div className="text-center mt-2.5 mb-2">
-        <h2 className="text-[12pt] font-black uppercase tracking-[0.25em] text-slate-900 border-b-2 border-slate-900 pb-1 px-8 inline-block">
+        <h2 className="text-[12pt] font-black uppercase tracking-[0.22em] text-slate-900 border-b-2 border-slate-900 pb-1 px-8 inline-block">
           {title}
         </h2>
       </div>
 
       {/* Context Metadata Line */}
       {(filterText || !hideEmission) && (
-        <div className="flex justify-between items-center text-[7pt] font-bold text-slate-600 mb-2.5 uppercase">
-          <span className="truncate max-w-[75%]">{filterText}</span>
+        <div className="flex flex-wrap justify-between items-center gap-x-4 gap-y-0.5 text-[7pt] font-bold text-slate-600 mb-2.5 uppercase">
+          <span className="leading-snug">{filterText}</span>
           {!hideEmission && (
-            <span className="shrink-0">EMISSÃO: {new Date().toLocaleDateString('pt-BR')}</span>
+            <span className="shrink-0 whitespace-nowrap ml-auto">EMISSÃO: {new Date().toLocaleDateString('pt-BR')}</span>
           )}
         </div>
       )}

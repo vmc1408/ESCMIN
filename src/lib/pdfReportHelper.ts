@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { DEFAULT_LOGO } from './default-logo';
 import { isInstitutionPhoneWhatsapp } from './utils';
+import { resolveOfficialDioceseName, resolveOfficialInstitutionName } from './institutionIdentity';
 
 interface InstitutionData {
   name?: string;
@@ -153,7 +154,8 @@ export function drawStandardReportHeader(
   docTitle: string,
   filterText: string = 'FILTRO: TODOS',
   margin: number = 15,
-  preloadedLogoDataUrl?: string
+  preloadedLogoDataUrl?: string,
+  hideEmission: boolean = false
 ): number {
   const pageWidth = doc.internal.pageSize.width;
   const rawLogo = preloadedLogoDataUrl || (inst?.logo_url ? logoDataUrlCache.get(inst.logo_url) || inst.logo_url : DEFAULT_LOGO);
@@ -194,15 +196,13 @@ export function drawStandardReportHeader(
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
   doc.setFont('helvetica', 'bold');
-  const dioceseName = inst?.city_uf
-    ? `DIOCESE DE ${inst.city_uf.split('/')[0].toUpperCase()}`
-    : (inst?.diocese_name || 'DIOCESE DE GUARULHOS');
+  const dioceseName = resolveOfficialDioceseName(inst);
   doc.text(dioceseName.toUpperCase(), textStartX, 17, { maxWidth: textMaxW });
 
   doc.setFontSize(14.5);
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
-  doc.text((inst?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase(), textStartX, 23.5, { maxWidth: textMaxW });
+  doc.text(resolveOfficialInstitutionName(inst).toUpperCase(), textStartX, 23.5, { maxWidth: textMaxW });
 
   doc.setFontSize(9);
   doc.setTextColor(71, 85, 105);
@@ -225,20 +225,27 @@ export function drawStandardReportHeader(
   doc.setLineWidth(0.8);
   doc.line(pageWidth / 2 - (titleWidth / 2) - 6, 46, pageWidth / 2 + (titleWidth / 2) + 6, 46);
 
-  // Context Metadata Line (Filter on left, timestamp on right, bounded to avoid collision)
-  const emissionText = `EMISSÃO: ${new Date().toLocaleDateString('pt-BR')}`;
-  doc.setFontSize(7.2);
-  doc.setTextColor(71, 85, 105);
-  doc.setFont('helvetica', 'bold');
-  const emissionW = doc.getTextWidth(emissionText);
-  const maxFilterW = Math.max(40, pageWidth - margin * 2 - emissionW - 6);
-  const filterUpper = filterText.toUpperCase();
-  const fittedFilter = doc.splitTextToSize(filterUpper, maxFilterW)[0] || '';
-  doc.text(fittedFilter, margin, 52);
-  doc.text(emissionText, pageWidth - margin, 52, { align: 'right' });
+  // Context Metadata Line (Filter on left, optional date-only emission on right)
+  const hasFilter = Boolean(filterText && filterText.trim());
+  if (hasFilter || !hideEmission) {
+    const emissionText = `EMISSÃO: ${new Date().toLocaleDateString('pt-BR')}`;
+    doc.setFontSize(7.2);
+    doc.setTextColor(71, 85, 105);
+    doc.setFont('helvetica', 'bold');
+    const emissionW = hideEmission ? 0 : doc.getTextWidth(emissionText) + 6;
+    const maxFilterW = Math.max(40, pageWidth - margin * 2 - emissionW);
+    if (hasFilter) {
+      const fittedFilter = doc.splitTextToSize(filterText.toUpperCase(), maxFilterW)[0] || '';
+      doc.text(fittedFilter, margin, 52);
+    }
+    if (!hideEmission) {
+      doc.text(emissionText, pageWidth - margin, 52, { align: 'right' });
+    }
+    return 56;
+  }
 
-  // Return the start Y position for tables
-  return 56;
+  // Return the start Y position for tables (slightly tighter when metadata line is hidden)
+  return 51;
 }
 
 /**
