@@ -81,3 +81,25 @@ export function getParishClergy(parish: Parish, clergyList: ClergyLeity[]) {
     others
   };
 }
+
+export function formatParishAddress(parish: Parish): string {
+  const streetPart = [parish.address_street, parish.address_number].filter(Boolean).join(', ');
+  const mainLine = streetPart || (parish.address || '').trim();
+  const cityUf = parish.address_city
+    ? `${parish.address_city}${parish.address_state ? `/${parish.address_state}` : ''}`
+    : '';
+  const parts = [
+    mainLine,
+    parish.address_complement,
+    parish.address_neighborhood,
+    cityUf,
+    parish.address_zip ? `CEP: ${parish.address_zip}` : ''
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
+export function getParishResponsibleName(parish: Parish, clergyList: ClergyLeity[]): string {
+  const clergyData = getParishClergy(parish, clergyList);
+  return clergyData.priests[0]?.name || '';
+}
+
