@@ -2440,22 +2440,6 @@ export function Diocese() {
                 break-before: page !important;
                 page-break-before: always !important;
               }
-              #printable-diocese-report .diocese-fixed-footer {
-                position: fixed !important;
-                bottom: 0 !important;
-                left: 0 !important;
-                right: 0 !important;
-                width: 100% !important;
-                background: #ffffff !important;
-                z-index: 9999 !important;
-                box-sizing: border-box !important;
-                margin: 0 !important;
-                padding: 0 !important;
-              }
-              #printable-diocese-report .diocese-fixed-footer .printable-footer {
-                margin-top: 0 !important;
-                padding-top: 1.5mm !important;
-              }
             }
           `}</style>
 
@@ -2486,7 +2470,7 @@ export function Diocese() {
                   </thead>
                   <tfoot className="print:table-footer-group">
                     <tr className="diocese-shell-row">
-                      <td aria-hidden="true" />
+                      <td className="printable-footer-spacer text-[0px]" aria-hidden="true">{'\u00A0'}</td>
                     </tr>
                   </tfoot>
                   <tbody>
@@ -3070,7 +3054,7 @@ export function Diocese() {
             );
           })()}
 
-          <div className="diocese-fixed-footer">
+          <div className="printable-fixed-footer">
             <StandardReportFooter inst={institution} hidePagination />
           </div>
         </div>

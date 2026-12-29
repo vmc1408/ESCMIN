@@ -2009,16 +2009,18 @@ export function Bulletin() {
                       </tbody>
                       <tfoot className="hidden print:table-footer-group">
                         <tr>
-                          <td colSpan={classSubjects.length + 3} className="p-0 border-t-0 pt-3 bg-white">
-                            <StandardReportFooter
-                              inst={institution}
-                              pageNumber={1}
-                              totalPages={1}
-                            />
+                          <td colSpan={classSubjects.length + 3} className="printable-footer-spacer text-[0px]" aria-hidden="true">
+                            {'\u00A0'}
                           </td>
                         </tr>
                       </tfoot>
                     </table>
+                    <div className="hidden print:block printable-fixed-footer">
+                      <StandardReportFooter
+                        inst={institution}
+                        hidePagination
+                      />
+                    </div>
                   </div>
                 )}
               </div>

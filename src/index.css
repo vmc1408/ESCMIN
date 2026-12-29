@@ -285,6 +285,33 @@
     box-sizing: border-box !important;
   }
 
+  /* Padrão global para relatórios multipágina contínuos: rodapé sempre na base da folha (nunca logo após a última linha) */
+  .printable-fixed-footer {
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    z-index: 9999 !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .printable-fixed-footer .printable-footer {
+    margin-top: 0 !important;
+    padding-top: 1.5mm !important;
+  }
+
+  .printable-footer-spacer {
+    height: 18mm !important;
+    line-height: 18mm !important;
+    border: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
   /* Relatórios multipágina contínuos com margens A4 */
   .printable-report-container,
   .printable-multipage-sheet {
