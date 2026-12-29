@@ -187,7 +187,7 @@ export function CompactAppLauncher({ canAccess }: CompactAppLauncherProps) {
                 aria-selected={isActive}
                 onClick={() => handleSelectTab(tab.id)}
                 className={cn(
-                  'px-3 py-2 text-xs leading-none whitespace-nowrap shrink-0 rounded-t-lg transition-colors cursor-pointer',
+                  'px-3 py-2 text-xs leading-[1.3] whitespace-nowrap shrink-0 rounded-t-lg transition-colors cursor-pointer',
                   isActive
                     ? 'bg-white text-slate-900 font-semibold border-t border-x border-slate-200 -mb-px pb-[9px]'
                     : 'text-slate-600 font-medium hover:text-slate-900 hover:bg-white/60'
@@ -232,7 +232,7 @@ export function CompactAppLauncher({ canAccess }: CompactAppLauncherProps) {
                       fallbackColor={item.iconColor}
                     />
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-800 leading-tight line-clamp-2 w-full">
+                  <span className="text-[11px] font-semibold text-slate-800 leading-[1.3] pb-[1px] w-full">
                     {SHORT_TILE_LABELS[item.path] ?? item.label}
                   </span>
                 </button>

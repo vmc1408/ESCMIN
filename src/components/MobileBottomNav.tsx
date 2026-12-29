@@ -144,7 +144,7 @@ export function MobileBottomNav({ onOpenMenu }: MobileBottomNavProps) {
                   />
                 )}
               </span>
-              <span className="text-[10.5px] leading-none truncate max-w-full px-0.5">
+              <span className="text-[10.5px] leading-[1.25] pb-[1px] truncate max-w-full px-0.5">
                 {item.label}
               </span>
             </button>

@@ -148,12 +148,12 @@ export function Navbar() {
               
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <h2 className="text-[13px] sm:text-sm md:text-base font-bold text-slate-900 truncate tracking-tight leading-tight">
+                  <h2 className="text-[13px] sm:text-sm md:text-base font-bold text-slate-900 truncate tracking-tight leading-[1.25] pb-[1px]">
                     {officialInstitutionName}
                   </h2>
                 </div>
                 {displaySubtitle && (
-                  <p className="text-[9px] sm:text-[10px] font-semibold text-slate-600 uppercase tracking-wider sm:tracking-widest truncate leading-tight mt-0.5">
+                  <p className="text-[9px] sm:text-[10px] font-semibold text-slate-600 uppercase tracking-wider sm:tracking-widest truncate leading-[1.25] pb-[1px]">
                     {displaySubtitle}
                   </p>
                 )}
@@ -182,8 +182,8 @@ export function Navbar() {
             <div className="flex items-center gap-1.5 sm:gap-2 md:gap-4 text-slate-500 border-l border-slate-300 pl-2 sm:pl-2.5 md:pl-4">
             <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 ml-0 sm:ml-1 md:ml-2" title={`Usuário conectado: ${userName} (${userRole})`}>
               <div className="text-right hidden sm:block">
-                <p className="text-xs font-semibold text-slate-900 leading-none truncate max-w-[120px]">{userName}</p>
-                <p className="text-[10px] font-semibold text-slate-600 mt-1 truncate">{userRole}</p>
+                <p className="text-xs font-semibold text-slate-900 leading-[1.3] pb-[1px] truncate max-w-[140px]">{userName}</p>
+                <p className="text-[10px] font-semibold text-slate-600 leading-[1.25] mt-0.5 truncate">{userRole}</p>
               </div>
               <div className="w-8 h-8 rounded bg-slate-100 overflow-hidden border border-slate-300 shadow-sm shrink-0">
                 {avatarUrl && !avatarError ? (

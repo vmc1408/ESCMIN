@@ -679,7 +679,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                 aria-selected={isActive}
                 onClick={() => handleSelectTab(tab.id)}
                 className={cn(
-                  'px-2 sm:px-3 py-[6px] sm:py-[5px] text-[10.5px] sm:text-[11.5px] leading-none rounded-t-md whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40',
+                  'px-2 sm:px-3 py-[6px] sm:py-[5px] text-[10.5px] sm:text-[11.5px] leading-[1.3] rounded-t-md whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40',
                   isActive
                     ? 'bg-white text-slate-900 font-semibold border-t border-x border-slate-200 border-b border-b-white'
                     : 'text-slate-600 font-medium border-t border-x border-transparent border-b border-b-slate-200 hover:text-slate-900 hover:bg-white/60'
@@ -747,7 +747,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
             >
               <div
                 ref={groupsRowRef}
-                className="flex items-stretch flex-nowrap min-w-max py-1 px-0.5"
+                className="flex items-stretch flex-nowrap min-w-max py-1.5 px-0.5"
               >
                 {currentTab.groups.map((group) => {
                   const isCollapsedGroup = collapsedGroupIds.has(group.id);
@@ -769,7 +769,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                           onClick={(e) => handleToggleGroupPopover(group.id, e)}
                           title={`Abrir atalhos de ${group.label} (${totalItems} itens)`}
                           className={cn(
-                            'flex flex-col items-center justify-center gap-0.5 px-2 py-1 min-w-[60px] max-w-[84px] flex-1 rounded-md transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40',
+                            'flex flex-col items-center justify-center gap-1 px-2 py-1 min-w-[68px] max-w-[104px] flex-1 rounded-md transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40',
                             isOpen
                               ? 'bg-slate-100 ring-1 ring-slate-200'
                               : 'hover:bg-slate-100/80 active:bg-slate-200/70'
@@ -783,7 +783,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                               fallbackColor={repItem.iconColor}
                             />
                           </div>
-                          <span className="inline-flex items-center justify-center gap-0.5 text-[10px] font-medium text-slate-800 group-hover:text-blue-900 leading-[1.15] text-center max-w-full whitespace-nowrap">
+                          <span className="inline-flex items-center justify-center gap-0.5 text-[10px] font-medium text-slate-800 group-hover:text-blue-900 leading-[1.28] pb-[1px] text-center max-w-full whitespace-nowrap">
                             <span>{getShortGroupLabel(group)}</span>
                             <ChevronDown
                               size={10}
@@ -794,7 +794,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                             />
                           </span>
                         </button>
-                        <div className="mt-0.5 text-center leading-none pb-[1px]">
+                        <div className="mt-0.5 text-center leading-[1.25] pb-[2px]">
                           <span className="text-[9px] font-medium text-slate-400 tracking-wide whitespace-nowrap">
                             {totalItems} itens
                           </span>
@@ -826,10 +826,10 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                             onClick={() => handleNavigate(group.primary!)}
                             title={`${group.primary.label} — ${group.primary.subtitle}`}
                             className={cn(
-                              'flex flex-col items-center justify-center gap-0.5 rounded-md hover:bg-slate-100/80 active:bg-slate-200/70 transition-colors group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 shrink-0',
+                              'flex flex-col items-center justify-center gap-1 rounded-md hover:bg-slate-100/80 active:bg-slate-200/70 transition-colors group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 shrink-0',
                               isCompact
-                                ? 'px-1 py-1 min-w-[54px] max-w-[68px]'
-                                : 'px-1.5 py-1 min-w-[64px] max-w-[80px]'
+                                ? 'px-1.5 py-1 min-w-[62px] max-w-[92px]'
+                                : 'px-2 py-1 min-w-[72px] max-w-[104px]'
                             )}
                           >
                             <div className="transition-transform duration-150 group-hover:scale-105 flex items-center justify-center">
@@ -842,7 +842,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                             </div>
                             <span
                               className={cn(
-                                'font-medium text-slate-800 group-hover:text-blue-900 leading-[1.15] text-center line-clamp-2 w-full',
+                                'font-medium text-slate-800 group-hover:text-blue-900 leading-[1.28] text-center whitespace-normal break-normal pb-[2px] w-full',
                                 isCompact ? 'text-[9.5px]' : 'text-[10.5px]'
                               )}
                             >
@@ -863,7 +863,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                                 onClick={() => handleNavigate(item)}
                                 title={`${item.label} — ${item.subtitle}`}
                                 className={cn(
-                                  'flex items-center rounded font-normal text-slate-700 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-left leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40',
+                                  'flex items-center rounded font-normal text-slate-700 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer text-left leading-[1.3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40',
                                   isCompact
                                     ? 'gap-1 px-1 py-[2px] text-[10.5px]'
                                     : 'gap-1.5 px-1.5 py-[2.5px] text-[11px]'
@@ -884,7 +884,7 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                         ))}
                       </div>
 
-                      <div className="mt-0.5 text-center leading-none pb-[1px]">
+                      <div className="mt-0.5 text-center leading-[1.25] pb-[2px]">
                         <span
                           className={cn(
                             'font-medium text-slate-400 tracking-wide whitespace-nowrap',
@@ -978,10 +978,10 @@ export function DashboardRibbon({ canAccess }: DashboardRibbonProps) {
                         />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[11.5px] font-medium text-slate-800 leading-tight truncate">
+                        <span className="block text-[11.5px] font-medium text-slate-800 leading-[1.3] pb-[1px] truncate">
                           {item.label}
                         </span>
-                        <span className="block text-[10px] text-slate-400 leading-tight truncate">
+                        <span className="block text-[10px] text-slate-400 leading-[1.3] pb-[1px] truncate">
                           {item.subtitle}
                         </span>
                       </span>
