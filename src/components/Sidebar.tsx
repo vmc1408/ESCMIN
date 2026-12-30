@@ -39,8 +39,7 @@ import {
   Landmark,
   BookOpen,
   CalendarClock,
-  FileCheck2,
-  FolderCog
+  FileCheck2
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -122,7 +121,6 @@ const navItems = [
         path: '/financial',
         tooltip: 'Abrir o painel financeiro e acessar lançamentos, Pix e recibos',
         children: [
-          { icon: FolderCog, label: 'Cadastro', path: '/chart-of-accounts', tooltip: 'Central de cadastros financeiros: Plano de Contas, Caixas e Bancos e Históricos Padrão' },
           { icon: Landmark, label: 'Caixa e Bancos', path: '/treasury', tooltip: 'Movimentação financeira de caixa (CAX), bancos (BNC) e transferências' },
           { icon: CalendarClock, label: 'Contas a Pagar', path: '/accounts-payable', tooltip: 'Gerenciar contas a pagar, previsões a receber e liquidação automática' },
           { icon: PixIcon, label: 'Contribuições', path: '/contributions', tooltip: 'Lançar e controlar mensalidades, taxas de matrícula e pagamentos' },
@@ -132,6 +130,7 @@ const navItems = [
           { icon: PixIcon, label: 'Conferência Pix', path: '/pix-conference', tooltip: 'Conciliar extratos bancários e comprovantes Pix com alunos' },
           { icon: CertificateIcon, label: 'Declaração Financeira', path: '/impressos?type=quitacao', tooltip: 'Emitir declaração financeira e demonstrativo de situação junto à tesouraria' },
           { icon: FileText, label: 'Recibo Avulso', path: '/receipts', tooltip: 'Consultar, reimprimir e gerenciar recibos avulsos emitidos' },
+          { icon: SettingsIcon, label: 'Parâmetros', path: '/chart-of-accounts', tooltip: 'Parâmetros financeiros: Plano de Contas, Caixas e Bancos e Históricos Padrão' },
         ]
       },
       {

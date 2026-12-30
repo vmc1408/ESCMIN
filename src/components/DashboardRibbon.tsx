@@ -120,19 +120,19 @@ const RIBBON_MODULE_TABS: RibbonTabDef[] = [
         secondaryPaths: ['/pix-conference', '/impressos?type=quitacao'],
       },
       {
+        id: 'relatorios-fin',
+        label: 'Relatórios',
+        primaryPath: '/boletim-financeiro',
+        secondaryPaths: ['/prestacao-contas', '/financial-report', '/financial'],
+      },
+      {
         id: 'cadastros-fin',
-        label: 'Cadastros',
+        label: 'Parâmetros',
         secondaryPaths: [
           '/chart-of-accounts',
           '/chart-of-accounts?tab=contas',
           '/chart-of-accounts?tab=padroes',
         ],
-      },
-      {
-        id: 'relatorios-fin',
-        label: 'Relatórios',
-        primaryPath: '/boletim-financeiro',
-        secondaryPaths: ['/prestacao-contas', '/financial-report', '/financial'],
       },
     ],
   },
