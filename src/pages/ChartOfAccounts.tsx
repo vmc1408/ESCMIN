@@ -1248,9 +1248,11 @@ export function ChartOfAccounts() {
                   ))}
               </tbody>
 
-              <tfoot>
+              <tfoot className="printable-footer-group print:table-footer-group">
                 <tr>
-                  <td colSpan={colSpan} className="p-0 h-[24mm]" aria-hidden="true" />
+                  <td colSpan={colSpan} className="p-0 border-none" aria-hidden="true">
+                    <div className="h-[24mm]" aria-hidden="true" />
+                  </td>
                 </tr>
               </tfoot>
             </table>

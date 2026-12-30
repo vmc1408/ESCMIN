@@ -34,8 +34,9 @@ import {
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
-import { Course, Class, Student, Enrollment } from '../types';
-import { fetchAll, saveData, deleteData } from '../lib/database';
+import { StandardReportHeader, StandardReportFooter } from '../components/print/StandardPrintLayout';
+import { Course, Class, Student, Enrollment, InstitutionSettings } from '../types';
+import { fetchAll, saveData, deleteData, getInstitutionSettings } from '../lib/database';
 import { academicSecurityService, CourseSafetyCheckResult } from '../services/academicSecurityService';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
@@ -65,6 +66,7 @@ export function Courses() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [institution, setInstitution] = useState<InstitutionSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | 'Ativo' | 'Inativo'>('Todos');
@@ -143,17 +145,19 @@ export function Courses() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [coursesData, classesData, studentsData, enrollmentsData] = await Promise.all([
+      const [coursesData, classesData, studentsData, enrollmentsData, instData] = await Promise.all([
         fetchAll('courses'),
         fetchAll('classes'),
         fetchAll('students'),
-        fetchAll('enrollments').catch(() => [])
+        fetchAll('enrollments').catch(() => []),
+        getInstitutionSettings().catch(() => null)
       ]);
 
       setCourses(coursesData || []);
       setClasses(classesData || []);
       setStudents(studentsData || []);
       setEnrollments(enrollmentsData || []);
+      setInstitution(instData || null);
     } catch (err: any) {
       console.error('Erro ao carregar cursos:', err);
       showNotification('error', 'Erro ao carregar catálogo de cursos.');
@@ -2275,80 +2279,126 @@ export function Courses() {
 
       {/* Relatório Oficial para Impressão (Visível exclusivamente durante o Print) */}
       {viewingStudentsCourse && (
-        <div id="printable-course-roster" className="hidden print:block font-sans text-black p-4 bg-white">
-          <div className="text-center border-b-2 border-black pb-3 mb-4">
-            <h1 className="text-lg font-bold uppercase tracking-wide">Escola Diocesana de Ministério</h1>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 mt-0.5">
-              Relação Oficial de Alunos Matriculados por Curso
-            </h2>
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-800">
-              <span><strong>Curso:</strong> {viewingStudentsCourse.name} ({viewingStudentsCourse.code})</span>
-              <span><strong>Duração Total:</strong> {viewingStudentsCourse.duration_total || (viewingStudentsCourse.duration_years ? `${viewingStudentsCourse.duration_years} ano(s)` : '1 ano')}</span>
-              <span><strong>Encontros:</strong> {viewingStudentsCourse.meeting_days && viewingStudentsCourse.meeting_days.length > 0 ? viewingStudentsCourse.meeting_days.join(', ') : 'A definir'} ({viewingStudentsCourse.meetings_per_week || viewingStudentsCourse.meeting_days?.length || 1}x/sem)</span>
-              <span><strong>Status:</strong> {viewingStudentsCourse.status}</span>
-              <span><strong>Total:</strong> {(courseStudentsMap.get(viewingStudentsCourse.id) || []).length} alunos</span>
-              <span><strong>Data de Emissão:</strong> {new Date().toLocaleDateString('pt-BR')} às {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>
-            </div>
-          </div>
+        <div id="printable-course-roster" className="hidden print:block font-sans text-black bg-white w-full">
+          <style>{`
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 10mm 12mm;
+              }
+              #printable-course-roster .course-print-shell {
+                width: 100% !important;
+                border: none !important;
+                border-collapse: collapse !important;
+              }
+              #printable-course-roster .course-print-shell > thead {
+                display: table-header-group !important;
+              }
+              #printable-course-roster .course-print-shell > tfoot {
+                display: table-footer-group !important;
+              }
+              #printable-course-roster .course-print-shell > thead > tr > td,
+              #printable-course-roster .course-print-shell > tbody > tr > td,
+              #printable-course-roster .course-print-shell > tfoot > tr > td {
+                border: none !important;
+                padding: 0 !important;
+                background: transparent !important;
+              }
+              #printable-course-roster tr.course-shell-row {
+                break-inside: auto !important;
+                page-break-inside: auto !important;
+              }
+            }
+          `}</style>
 
-          <table className="w-full text-left border-collapse text-[11px] border border-black">
-            <thead>
-              <tr className="bg-slate-100 border-b border-black font-bold uppercase text-[9px]">
-                <th className="p-1.5 border-r border-black w-8 text-center">#</th>
-                <th className="p-1.5 border-r border-black w-24">Matrícula (RA)</th>
-                <th className="p-1.5 border-r border-black">Nome Completo do Estudante</th>
-                <th className="p-1.5 border-r border-black w-32">Turma</th>
-                <th className="p-1.5 border-r border-black w-20 text-center">Situação</th>
-                <th className="p-1.5 w-36 text-center">Assinatura / Visto</th>
+          <table className="course-print-shell w-full border-collapse">
+            <thead className="print:table-header-group">
+              <tr className="course-shell-row">
+                <td>
+                  <StandardReportHeader
+                    inst={institution}
+                    title="RELAÇÃO DE ALUNOS POR CURSO"
+                    filterText={`${viewingStudentsCourse.name} (${viewingStudentsCourse.code}) · ${(courseStudentsMap.get(viewingStudentsCourse.id) || []).length} alunos`}
+                  />
+                </td>
               </tr>
             </thead>
+            <tfoot className="print:table-footer-group printable-footer-group">
+              <tr className="course-shell-row">
+                <td className="printable-footer-spacer p-0 border-none" aria-hidden="true">
+                  <div className="h-[18mm]" aria-hidden="true" />
+                </td>
+              </tr>
+            </tfoot>
             <tbody>
-              {(() => {
-                const list = [...(courseStudentsMap.get(viewingStudentsCourse.id) || [])];
-                list.sort((a, b) => {
-                  const classCompare = (a.className || '').localeCompare(b.className || '');
-                  if (classCompare !== 0) return classCompare;
-                  return (a.student.name || '').localeCompare(b.student.name || '');
-                });
+              <tr className="course-shell-row">
+                <td>
+                  <div className="mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[7.5pt] text-slate-700">
+                    <span><strong>Duração:</strong> {viewingStudentsCourse.duration_total || (viewingStudentsCourse.duration_years ? `${viewingStudentsCourse.duration_years} ano(s)` : '1 ano')}</span>
+                    <span><strong>Encontros:</strong> {viewingStudentsCourse.meeting_days && viewingStudentsCourse.meeting_days.length > 0 ? viewingStudentsCourse.meeting_days.join(', ') : 'A definir'} ({viewingStudentsCourse.meetings_per_week || viewingStudentsCourse.meeting_days?.length || 1}x/sem)</span>
+                    <span><strong>Status:</strong> {viewingStudentsCourse.status}</span>
+                  </div>
 
-                return list.map((item, idx) => (
-                  <tr key={`${item.student.id}-print-${idx}`} className="border-b border-slate-300">
-                    <td className="p-1.5 border-r border-slate-300 text-center font-bold text-slate-600">
-                      {idx + 1}
-                    </td>
-                    <td className="p-1.5 border-r border-slate-300 font-mono font-bold">
-                      {item.student.registration_number || '—'}
-                    </td>
-                    <td className="p-1.5 border-r border-slate-300 font-bold">
-                      {item.student.name}
-                      {item.linkType === 'parallel' && (
-                        <span className="text-[9px] font-normal text-slate-500 ml-1">(2º Curso)</span>
-                      )}
-                    </td>
-                    <td className="p-1.5 border-r border-slate-300">
-                      {item.className}
-                    </td>
-                    <td className="p-1.5 border-r border-slate-300 text-center uppercase font-bold text-[9px]">
-                      {item.student.status || 'Ativo'}
-                    </td>
-                    <td className="p-1.5 border-slate-300">
-                      {/* Espaço para visto manual */}
-                    </td>
-                  </tr>
-                ));
-              })()}
+                  <table className="w-full text-left border-collapse text-[8pt] border border-slate-400">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-400 font-bold uppercase text-[7pt]">
+                        <th className="p-1.5 border-r border-slate-400 w-8 text-center">#</th>
+                        <th className="p-1.5 border-r border-slate-400 w-24">Matrícula (RA)</th>
+                        <th className="p-1.5 border-r border-slate-400">Nome Completo do Estudante</th>
+                        <th className="p-1.5 border-r border-slate-400 w-32">Turma</th>
+                        <th className="p-1.5 border-r border-slate-400 w-20 text-center">Situação</th>
+                        <th className="p-1.5 w-36 text-center">Assinatura / Visto</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(() => {
+                        const list = [...(courseStudentsMap.get(viewingStudentsCourse.id) || [])];
+                        list.sort((a, b) => {
+                          const classCompare = (a.className || '').localeCompare(b.className || '');
+                          if (classCompare !== 0) return classCompare;
+                          return (a.student.name || '').localeCompare(b.student.name || '');
+                        });
+
+                        return list.map((item, idx) => (
+                          <tr key={`${item.student.id}-print-${idx}`} className="border-b border-slate-300">
+                            <td className="p-1.5 border-r border-slate-300 text-center font-bold text-slate-600">
+                              {idx + 1}
+                            </td>
+                            <td className="p-1.5 border-r border-slate-300 font-mono font-bold">
+                              {item.student.registration_number || '—'}
+                            </td>
+                            <td className="p-1.5 border-r border-slate-300 font-bold">
+                              {item.student.name}
+                              {item.linkType === 'parallel' && (
+                                <span className="text-[7pt] font-normal text-slate-500 ml-1">(2º Curso)</span>
+                              )}
+                            </td>
+                            <td className="p-1.5 border-r border-slate-300">
+                              {item.className}
+                            </td>
+                            <td className="p-1.5 border-r border-slate-300 text-center uppercase font-bold text-[7pt]">
+                              {item.student.status || 'Ativo'}
+                            </td>
+                            <td className="p-1.5 border-slate-300" />
+                          </tr>
+                        ));
+                      })()}
+                    </tbody>
+                  </table>
+
+                  <div className="mt-8 flex justify-end text-[8pt] text-slate-700 break-inside-avoid">
+                    <div className="text-center">
+                      <div className="w-60 border-b border-black mb-1" />
+                      <p className="font-bold text-slate-800">Secretaria Acadêmica / Direção</p>
+                    </div>
+                  </div>
+                </td>
+              </tr>
             </tbody>
           </table>
 
-          <div className="mt-8 pt-4 flex justify-between items-end text-[10px] text-slate-600 border-t border-slate-300">
-            <div>
-              <p>Escola Diocesana de Ministério — Gestão Acadêmica</p>
-              <p className="text-[9px] text-slate-400">Documento gerado automaticamente pelo Sistema Diocesano</p>
-            </div>
-            <div className="text-center">
-              <div className="w-56 border-b border-black mb-1"></div>
-              <p className="font-bold text-slate-800">Secretaria Acadêmica / Direção</p>
-            </div>
+          <div className="printable-fixed-footer">
+            <StandardReportFooter inst={institution} hidePagination />
           </div>
         </div>
       )}

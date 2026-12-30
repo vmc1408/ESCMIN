@@ -16,6 +16,7 @@ import { cn } from '../../lib/utils';
 import {
   formatCNPJ,
   formatParishAddress,
+  formatPriestName,
   getParishClergy,
   getParishResponsibleName,
   DioceseReportType,
@@ -676,7 +677,7 @@ export function DioceseReportsView({
                       </span>
                       {forania.priest_name && isFull && (
                         <span className="text-[11px] text-slate-500 font-normal">
-                          · Padre Forâneo: <strong className="text-slate-800 font-semibold">Pe. {forania.priest_name}</strong>
+                          · Padre Forâneo: <strong className="text-slate-800 font-semibold">{formatPriestName(forania.priest_name)}</strong>
                         </span>
                       )}
                     </div>
@@ -781,7 +782,7 @@ export function DioceseReportsView({
                         </td>
                         {!isCompact && (
                           <td className="py-2 px-3.5 text-slate-800 border-r border-slate-100">
-                            {forania.priest_name ? `Pe. ${forania.priest_name}` : <span className="text-slate-400 italic">A designar</span>}
+                            {forania.priest_name ? formatPriestName(forania.priest_name) : <span className="text-slate-400 italic">A designar</span>}
                           </td>
                         )}
                         <td className="py-2 px-3.5 text-right font-semibold text-slate-900 border-r border-slate-100 tabular-nums">

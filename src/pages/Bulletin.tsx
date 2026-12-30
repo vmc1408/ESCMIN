@@ -2007,10 +2007,10 @@ export function Bulletin() {
                           );
                         })}
                       </tbody>
-                      <tfoot className="hidden print:table-footer-group">
+                      <tfoot className="hidden print:table-footer-group printable-footer-group">
                         <tr>
-                          <td colSpan={classSubjects.length + 3} className="printable-footer-spacer text-[0px]" aria-hidden="true">
-                            {'\u00A0'}
+                          <td colSpan={classSubjects.length + 3} className="printable-footer-spacer p-0 border-none" aria-hidden="true">
+                            <div className="h-[18mm]" aria-hidden="true" />
                           </td>
                         </tr>
                       </tfoot>
@@ -2079,7 +2079,7 @@ export function Bulletin() {
           #printable-boletim .boletim-print-sheet {
             display: block !important;
             position: relative !important;
-            min-height: 270mm !important;
+            min-height: 280mm !important;
             padding-bottom: 19mm !important;
             box-sizing: border-box !important;
           }

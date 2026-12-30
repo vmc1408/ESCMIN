@@ -49,6 +49,7 @@ import {
   DioceseReportType,
   formatCNPJ,
   formatParishAddress,
+  formatPriestName,
   getParishClergy,
   getParishResponsibleName,
   getClergyRoleRank,
@@ -673,7 +674,7 @@ export function Diocese() {
 
         const code = f.code || '—';
         const fLabel = f.name.toUpperCase();
-        const vicar = f.priest_name ? `Pe. ${f.priest_name}` : 'A designar';
+        const vicar = f.priest_name ? formatPriestName(f.priest_name) : 'A designar';
         if (isCompact) return [code, fLabel, String(foraniaParishes.length)];
         if (isSimplified) return [fLabel, vicar, String(foraniaParishes.length)];
         return [code, fLabel, vicar, String(foraniaParishes.length), String(pCount), String(dCount), String(pCount + dCount)];
@@ -789,7 +790,7 @@ export function Diocese() {
           }
           rendered++;
 
-          const vicarPart = forania.priest_name && !isCompact ? ` • Vigário Forâneo: Pe. ${forania.priest_name}` : '';
+          const vicarPart = forania.priest_name && !isCompact ? ` • Vigário Forâneo: ${formatPriestName(forania.priest_name)}` : '';
           const title = `${forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}${forania.name.toUpperCase()}${vicarPart} (${foraniaClergy.length})`;
           currentY = drawGroupBanner(title, currentY);
 
@@ -1042,7 +1043,7 @@ export function Diocese() {
         }
         renderedCount++;
 
-        const vicarText = forania.priest_name && isFull ? ` • Padre Forâneo: Pe. ${forania.priest_name}` : '';
+        const vicarText = forania.priest_name && isFull ? ` • Padre Forâneo: ${formatPriestName(forania.priest_name)}` : '';
         const bannerText = `${forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}${forania.name.toUpperCase()}${vicarText} (${filtered.length})`;
         currentY = drawGroupBanner(bannerText, currentY);
 
@@ -2448,6 +2449,21 @@ export function Diocese() {
                 break-before: page !important;
                 page-break-before: always !important;
               }
+              #printable-diocese-report .printable-fixed-footer {
+                position: fixed !important;
+                bottom: 0 !important;
+                left: 0 !important;
+                right: 0 !important;
+                width: 100% !important;
+                display: block !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                background: #ffffff !important;
+                z-index: 9999 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-sizing: border-box !important;
+              }
             }
           `}</style>
 
@@ -2476,9 +2492,11 @@ export function Diocese() {
                       <td>{renderHeader()}</td>
                     </tr>
                   </thead>
-                  <tfoot className="print:table-footer-group">
+                  <tfoot className="print:table-footer-group printable-footer-group">
                     <tr className="diocese-shell-row">
-                      <td className="printable-footer-spacer text-[0px]" aria-hidden="true">{'\u00A0'}</td>
+                      <td className="printable-footer-spacer p-0 border-none" aria-hidden="true">
+                        <div className="h-[18mm]" aria-hidden="true" />
+                      </td>
                     </tr>
                   </tfoot>
                   <tbody>
@@ -2667,7 +2685,7 @@ export function Diocese() {
                           </span>
                           {forania.priest_name && isFull && (
                             <span className="text-[7.5pt] font-medium text-slate-600 border-l border-slate-300 pl-2">
-                              Padre Forâneo: <strong className="text-slate-900 font-bold">Pe. {forania.priest_name}</strong>
+                              Padre Forâneo: <strong className="text-slate-900 font-bold">{formatPriestName(forania.priest_name)}</strong>
                             </span>
                           )}
                         </div>
@@ -2787,7 +2805,7 @@ export function Diocese() {
                         </td>
                         {!isCompact && (
                           <td className="py-1.5 px-2.5 text-slate-800 border-r border-slate-200">
-                            {forania.priest_name ? `Pe. ${forania.priest_name}` : <span className="text-slate-400 italic">A designar</span>}
+                            {forania.priest_name ? formatPriestName(forania.priest_name) : <span className="text-slate-400 italic">A designar</span>}
                           </td>
                         )}
                         <td className="py-1.5 px-2.5 text-right font-bold text-slate-800 border-r border-slate-200">{parishesCount}</td>
@@ -2866,7 +2884,7 @@ export function Diocese() {
                         <div className="diocese-group-heading bg-slate-100 px-3 py-1.5 flex items-center justify-between border border-slate-300 border-b-0 text-slate-900">
                           <span className="font-bold text-[8.5pt] uppercase tracking-wider">
                             {forania.code ? `FORANIA ${forania.code} — ` : 'FORANIA '}{forania.name}
-                            {forania.priest_name && !isCompact ? ` • Vigário Forâneo: Pe. ${forania.priest_name}` : ''}
+                            {forania.priest_name && !isCompact ? ` • Vigário Forâneo: ${formatPriestName(forania.priest_name)}` : ''}
                           </span>
                           <span className="text-[7.5pt] font-bold uppercase whitespace-nowrap">{list.length}</span>
                         </div>

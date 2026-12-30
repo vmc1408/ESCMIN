@@ -98,8 +98,16 @@ export function formatParishAddress(parish: Parish): string {
   return parts.join(' · ');
 }
 
+export function formatPriestName(name?: string | null): string {
+  const trimmed = (name || '').trim();
+  if (!trimmed) return '';
+  if (/^(pe\.?|padre|dom|mons\.?|frei|di[áa]c\.?|di[áa]cono)\s/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `Pe. ${trimmed}`;
+}
+
 export function getParishResponsibleName(parish: Parish, clergyList: ClergyLeity[]): string {
   const clergyData = getParishClergy(parish, clergyList);
   return clergyData.priests[0]?.name || '';
 }
-

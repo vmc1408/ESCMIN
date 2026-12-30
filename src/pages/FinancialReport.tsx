@@ -61,6 +61,8 @@ import {
 } from '../lib/studentFinancialStatus';
 import { resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { StandardReportFooter } from '../components/print/StandardPrintLayout';
+import { drawStandardReportFooter } from '../lib/pdfReportHelper';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -1089,7 +1091,7 @@ const totals = useMemo(() => {
 
     autoTable(doc, {
       startY: 54,
-      margin: { top: 18, right: margin, bottom: 12, left: margin },
+      margin: { top: 18, right: margin, bottom: 24, left: margin },
       head: headCols,
       body: tableBody,
       theme: 'striped',
@@ -1167,25 +1169,7 @@ const totals = useMemo(() => {
       }
     });
 
-    // Rodapé Oficial e Paginação em Todas as Páginas
-    const totalPages = doc.getNumberOfPages();
-    for (let i = 1; i <= totalPages; i++) {
-      doc.setPage(i);
-      
-      doc.setDrawColor(203, 213, 225);
-      doc.setLineWidth(0.4);
-      doc.line(margin, pageHeight - 10, pageWidth - margin, pageHeight - 10);
-
-      doc.setFontSize(7.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100, 116, 139);
-      
-      const footerLeft = `SISTEMA ESCMIN • ${dioceseHeader} • ${(institution?.name || 'ESCOLA DIOCESANA DE MINISTÉRIOS').toUpperCase()} • Documento Administrativo Oficial`;
-      const footerRight = `Página ${i} de ${totalPages}`;
-      
-      doc.text(footerLeft, margin, pageHeight - 6);
-      doc.text(footerRight, pageWidth - margin, pageHeight - 6, { align: 'right' });
-    }
+    drawStandardReportFooter(doc, institution, margin);
 
     return doc;
   };
@@ -1224,31 +1208,12 @@ const totals = useMemo(() => {
 return (
   <div id="financial-report-main-container" className="w-full space-y-3 sm:space-y-3.5 pb-6 print:space-y-3 print:m-0 print:p-0">
     {/* Regras Estritas de Impressão Multi-página, Margens A4 e Continuidade */}
-    {isPrinting && activeView === 'status' && (
+    {activeView === 'status' && (
     <style>{`
       @media print {
         @page {
           size: A4 landscape;
-          margin: 8mm 10mm 14mm 10mm !important;
-          @bottom-left {
-            content: "SISTEMA ESCMIN • ${dioceseOfficialName} • ${schoolOfficialName} • Documento Administrativo Oficial";
-            font-size: 7.5pt;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            color: #64748b;
-            border-top: 1px solid #cbd5e1;
-            padding-top: 4px;
-            vertical-align: top;
-          }
-          @bottom-right {
-            content: "Página " counter(page) " de " counter(pages);
-            font-size: 7.5pt;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-weight: 700;
-            color: #00174b;
-            border-top: 1px solid #cbd5e1;
-            padding-top: 4px;
-            vertical-align: top;
-          }
+          margin: 8mm 10mm 10mm 10mm;
         }
 
         html, body, #root, main, [class*="min-h-screen"], [class*="h-screen"] {
@@ -1323,8 +1288,13 @@ return (
           print-color-adjust: exact !important;
         }
 
-        tfoot {
-          display: none !important;
+        tfoot.printable-footer-group {
+          display: table-footer-group !important;
+        }
+        tfoot.printable-footer-group td {
+          border: none !important;
+          background: transparent !important;
+          padding: 0 !important;
         }
 
         td, th {
@@ -2949,7 +2919,17 @@ return (
                   </tr>
                 )}
               </tbody>
+              <tfoot className="hidden print:table-footer-group printable-footer-group">
+                <tr>
+                  <td colSpan={6} className="printable-footer-spacer p-0 border-none" aria-hidden="true">
+                    <div className="h-[18mm]" aria-hidden="true" />
+                  </td>
+                </tr>
+              </tfoot>
             </table>
+          </div>
+          <div className="hidden print:block printable-fixed-footer">
+            <StandardReportFooter inst={institution} hidePagination />
           </div>
         </div>
 
