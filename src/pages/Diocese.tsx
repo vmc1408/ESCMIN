@@ -119,6 +119,7 @@ export function Diocese() {
     const handleAfterPrint = () => {
       setIsPrintingReport(false);
       setPreviewPrintPages(null);
+      setIsPrintPreviewOpen(false);
     };
     window.addEventListener('afterprint', handleAfterPrint);
     return () => window.removeEventListener('afterprint', handleAfterPrint);
@@ -1145,12 +1146,14 @@ export function Diocese() {
     try {
       setPreviewPrintPages(pages);
       setIsPrintingReport(true);
+      setIsPrintPreviewOpen(false);
       setTimeout(() => {
         window.print();
       }, 120);
     } catch (error) {
       setIsPrintingReport(false);
       setPreviewPrintPages(null);
+      setIsPrintPreviewOpen(false);
       console.warn('Falha ao acionar impressão direta, exportando PDF:', error);
       handleExportPDF();
     }
