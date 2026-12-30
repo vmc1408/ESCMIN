@@ -7,11 +7,17 @@ import {
   RefreshCw,
   Printer,
   Eraser,
-  Trash2
+  Trash2,
+  Lock
 } from 'lucide-react';
 import { Student, Class, Subject, AcademicParameters, Assessment, Teacher } from '../types';
 import { cn, formatSubjectDisplayName, formatRegistrationNumber, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, doesSubjectYearMatchClass, isSubjectActive, mergeClassStudentsWithHistory, isStudentActive, getInactiveStudentTag, parseSafeDateOrNull } from '../lib/utils';
 import { getClassSchoolDays, getScheduledDaysByMonth, getSubjectTotalClassDays, calculateAttendanceMetrics, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
+import {
+  ASSESSMENT_CLOSURE_TITLE,
+  AssessmentClosureMeta,
+  parseAssessmentClosureMap
+} from '../lib/assessmentStatus';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { PageHeader } from '../components/PageHeader';
 import { fetchAll, deleteData, fetchQuery, saveBatch } from '../lib/database';
@@ -55,6 +61,8 @@ export function Grades() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [closureMap, setClosureMap] = useState<Map<string, AssessmentClosureMeta>>(() => new Map());
+  const [forcedReadOnlyPeriodId, setForcedReadOnlyPeriodId] = useState<string | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [grades, setGrades] = useState<Record<string, GradeRecord>>({});
   const [dbGrades, setDbGrades] = useState<any[]>([]);
@@ -90,6 +98,12 @@ export function Grades() {
   });
   const pendingRedirectPeriodRef = React.useRef<string | null>(null);
 
+  const selectedClassObj = React.useMemo(
+    () => classes.find(c => c.id === selectedClass) || null,
+    [classes, selectedClass]
+  );
+  const isSelectedClassClosed = selectedClassObj?.status === 'Encerrada';
+
   // Strictly only assessments linked to the currently selected Class + Subject
   const scopedClassSubjectAssessments = React.useMemo(() => {
     if (!selectedClass || !selectedSubject) return [];
@@ -108,21 +122,43 @@ export function Grades() {
     if (!selectedClass || !selectedSubject || scopedClassSubjectAssessments.length === 0) {
       return [];
     }
-    const list = scopedClassSubjectAssessments.map(a => ({
-      id: a.id,
-      title: a.title,
-      label: `${a.period || 'Avaliação'} · ${a.title} (${formatDateBR(a.date)} · Peso ${a.weight})`
-    }));
+    const list = scopedClassSubjectAssessments.map(a => {
+      const closedTag = isSelectedClassClosed
+        ? ' · Turma encerrada'
+        : (a.status === 'Encerrada' || closureMap.has(a.id))
+          ? ' · Encerrada'
+          : '';
+      return {
+        id: a.id,
+        title: a.title,
+        label: `${a.period || 'Avaliação'} · ${a.title} (${formatDateBR(a.date)} · Peso ${a.weight})${closedTag}`
+      };
+    });
     return [
       ...list,
       { id: 'Resultado Final', title: 'Resultado Final', label: 'Resultado Final (Consolidado)' }
     ];
-  }, [scopedClassSubjectAssessments, selectedClass, selectedSubject]);
+  }, [scopedClassSubjectAssessments, selectedClass, selectedSubject, closureMap, isSelectedClassClosed]);
 
   const activeAssessment = React.useMemo(() => {
     if (!selectedPeriod || selectedPeriod === 'Resultado Final') return null;
     return scopedClassSubjectAssessments.find(a => a.id === selectedPeriod) || null;
   }, [scopedClassSubjectAssessments, selectedPeriod]);
+
+  const activeAssessmentClosureMeta = React.useMemo(() => {
+    if (!activeAssessment) return null;
+    return closureMap.get(activeAssessment.id) || null;
+  }, [activeAssessment, closureMap]);
+
+  const isAssessmentReadOnly = React.useMemo(() => {
+    if (!activeAssessment) return true;
+    return Boolean(
+      isSelectedClassClosed ||
+      activeAssessment.status === 'Encerrada' ||
+      closureMap.has(activeAssessment.id) ||
+      (forcedReadOnlyPeriodId && forcedReadOnlyPeriodId === activeAssessment.id)
+    );
+  }, [activeAssessment, isSelectedClassClosed, closureMap, forcedReadOnlyPeriodId]);
   
   const [loading, setLoading] = useState(false);
   const [loadingAssessments, setLoadingAssessments] = useState(false);
@@ -202,6 +238,7 @@ export function Grades() {
       try {
         const data = JSON.parse(redirectDataStr);
         if (data.periodId) pendingRedirectPeriodRef.current = data.periodId;
+        setForcedReadOnlyPeriodId(data.readOnly && data.periodId ? String(data.periodId) : null);
         if (data.classId) setSelectedClass(data.classId);
         if (data.subjectId) setSelectedSubject(data.subjectId);
         if (data.periodId) setSelectedPeriod(data.periodId);
@@ -214,10 +251,12 @@ export function Grades() {
 
   const handleClassChange = (newClassId: string) => {
     pendingRedirectPeriodRef.current = null;
+    setForcedReadOnlyPeriodId(null);
     setSelectedClass(newClassId);
     setSelectedSubject('');
     setSelectedPeriod('');
     setAssessments([]);
+    setClosureMap(new Map());
     setStudents([]);
     setDbGrades([]);
     setGrades({});
@@ -226,9 +265,11 @@ export function Grades() {
 
   const handleSubjectChange = (newSubjectId: string) => {
     pendingRedirectPeriodRef.current = null;
+    setForcedReadOnlyPeriodId(null);
     setSelectedSubject(newSubjectId);
     setSelectedPeriod('');
     setAssessments([]);
+    setClosureMap(new Map());
     setStudents([]);
     setDbGrades([]);
     setGrades({});
@@ -250,7 +291,7 @@ export function Grades() {
     setLoading(true);
     setLoadingAssessments(true);
     try {
-      const [allStudents, allEnrollments, gradesList, assessmentsList] = await Promise.all([
+      const [allStudents, allEnrollments, gradesList, assessmentsList, closureEventsData] = await Promise.all([
         fetchAll('students').catch(() => []),
         fetchAll('enrollments').catch(() => []),
         fetchQuery('grades', [
@@ -260,7 +301,10 @@ export function Grades() {
         fetchQuery('assessments', [
           { field: 'class_id', operator: '==', value: selectedClass },
           { field: 'subject_id', operator: '==', value: selectedSubject }
-        ])
+        ]),
+        fetchQuery('calendar_events', [
+          { field: 'title', operator: '==', value: ASSESSMENT_CLOSURE_TITLE }
+        ]).catch(() => [])
       ]);
 
       const gradeHistoryIds = new Set<string>();
@@ -274,6 +318,7 @@ export function Grades() {
       setAllEnrollmentsCache(allEnrollments || []);
       setStudents(classStudents);
       setAssessments(assessmentsList as Assessment[] || []);
+      setClosureMap(parseAssessmentClosureMap(closureEventsData || []));
       setDbGrades(gradesList || []);
       setLoadedContextKey(contextKey);
     } catch (error: any) {
@@ -436,12 +481,14 @@ export function Grades() {
   }, [filteredSubjects, selectedClass, selectedSubject]);
 
   const handleGradeChange = (studentId: string, value: string) => {
-    if (!selectedClass || !selectedSubject || !activeAssessment) {
+    if (!selectedClass || !selectedSubject || !activeAssessment || isAssessmentReadOnly) {
       setNotification({
         type: 'err',
         message: selectedPeriod === 'Resultado Final'
           ? 'O Resultado Final é calculado automaticamente. Selecione uma avaliação cadastrada para lançar notas.'
-          : 'Selecione uma turma, uma disciplina e uma avaliação cadastrada antes de atribuir notas.'
+          : isAssessmentReadOnly && activeAssessment
+            ? 'Esta avaliação está encerrada e disponível apenas para consulta.'
+            : 'Selecione uma turma, uma disciplina e uma avaliação cadastrada antes de atribuir notas.'
       });
       return;
     }
@@ -662,6 +709,14 @@ export function Grades() {
       return;
     }
 
+    if (isAssessmentReadOnly) {
+      setNotification({
+        type: 'err',
+        message: 'Esta avaliação está encerrada (somente leitura). Reabra-a em Avaliações para alterar notas.'
+      });
+      return;
+    }
+
     const isSubjectAllowed = filteredSubjects.some(s => s.id === selectedSubject);
     if (!isSubjectAllowed) {
       setNotification({
@@ -781,12 +836,12 @@ export function Grades() {
   };
 
   const handleClearAll = () => {
-    if (!activeAssessment) return;
+    if (!activeAssessment || isAssessmentReadOnly) return;
     setClearAllConfirm(true);
   };
 
   const confirmClearAll = () => {
-    if (!activeAssessment) {
+    if (!activeAssessment || isAssessmentReadOnly) {
       setClearAllConfirm(false);
       return;
     }
@@ -808,7 +863,7 @@ export function Grades() {
   };
 
   const clearStudentGrade = (studentId: string) => {
-    if (!activeAssessment) return;
+    if (!activeAssessment || isAssessmentReadOnly) return;
     setGrades(prev => ({
       ...prev,
       [studentId]: {
@@ -877,15 +932,17 @@ export function Grades() {
                 </>
               ) : activeAssessment ? (
                 <>
-                  <button 
-                    type="button"
-                    onClick={handleClearAll}
-                    title="Limpar todas as notas digitadas na tela atual"
-                    className={cn(SYS_BTN.delete, "h-9 px-4 text-xs font-semibold")}
-                  >
-                    <Eraser size={15} />
-                    Limpar Tudo
-                  </button>
+                  {!isAssessmentReadOnly && (
+                    <button 
+                      type="button"
+                      onClick={handleClearAll}
+                      title="Limpar todas as notas digitadas na tela atual"
+                      className={cn(SYS_BTN.delete, "h-9 px-4 text-xs font-semibold")}
+                    >
+                      <Eraser size={15} />
+                      Limpar Tudo
+                    </button>
+                  )}
                   <button 
                     type="button"
                     onClick={handlePrint}
@@ -895,16 +952,18 @@ export function Grades() {
                     <Printer size={15} />
                     Impresso / Relatório
                   </button>
-                  <button 
-                    type="button"
-                    disabled={saving}
-                    onClick={saveGrades}
-                    title="Gravar todas as notas lançadas nesta avaliação"
-                    className={cn(SYS_BTN.save, "h-9 px-4 text-xs font-semibold")}
-                  >
-                    {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-                    Salvar Notas
-                  </button>
+                  {!isAssessmentReadOnly && (
+                    <button 
+                      type="button"
+                      disabled={saving}
+                      onClick={saveGrades}
+                      title="Gravar todas as notas lançadas nesta avaliação"
+                      className={cn(SYS_BTN.save, "h-9 px-4 text-xs font-semibold")}
+                    >
+                      {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                      Salvar Notas
+                    </button>
+                  )}
                 </>
               ) : null}
             </>
@@ -1057,7 +1116,10 @@ export function Grades() {
             <select
               value={selectedPeriod}
               disabled={!selectedClass || !selectedSubject || loadingAssessments || availablePeriods.length === 0}
-              onChange={e => setSelectedPeriod(e.target.value)}
+              onChange={e => {
+                setForcedReadOnlyPeriodId(null);
+                setSelectedPeriod(e.target.value);
+              }}
               title="Selecionar a avaliação cadastrada para lançar notas"
               className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-colors disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer"
             >
@@ -1123,12 +1185,27 @@ export function Grades() {
                     <span>Para lançar ou editar notas, selecione uma avaliação específica acima.</span>
                   </span>
                 ) : activeAssessment ? (
-                  <span>
+                  <span className="inline-flex flex-wrap items-center gap-y-0.5">
                     <strong className="font-semibold text-slate-800">{activeAssessment.title}</strong>
                     <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
                     <span>{formatDateBR(activeAssessment.date)}</span>
                     <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
                     <span>Peso {activeAssessment.weight}</span>
+                    {isAssessmentReadOnly && (
+                      <>
+                        <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-600">
+                          <Lock size={11} className="shrink-0" />
+                          {isSelectedClassClosed ? 'Turma encerrada (somente leitura)' : 'Avaliação encerrada (somente leitura)'}
+                        </span>
+                        {activeAssessmentClosureMeta?.closed_at && (
+                          <span className="ml-1 text-slate-400">
+                            em {formatDateBR(activeAssessmentClosureMeta.closed_at)}
+                            {activeAssessmentClosureMeta.closed_by ? ` por ${activeAssessmentClosureMeta.closed_by}` : ''}
+                          </span>
+                        )}
+                      </>
+                    )}
                   </span>
                 ) : null}
               </div>
@@ -1182,11 +1259,18 @@ export function Grades() {
                           id={`grade-input-${idx}`}
                           type="text"
                           placeholder="0,00"
-                          title={!activeAssessment ? 'Selecione uma avaliação para editar notas' : `Digitar nota de ${student.name}`}
+                          title={
+                            !activeAssessment
+                              ? 'Selecione uma avaliação para editar notas'
+                              : isAssessmentReadOnly
+                                ? 'Avaliação encerrada — consulta somente leitura'
+                                : `Digitar nota de ${student.name}`
+                          }
                           value={grades[student.id]?.value ?? ''}
-                          readOnly={!activeAssessment}
+                          readOnly={!activeAssessment || isAssessmentReadOnly}
                           onChange={e => handleGradeChange(student.id, e.target.value)}
                           onBlur={() => {
+                            if (isAssessmentReadOnly) return;
                             const currentValue = grades[student.id]?.value ?? '';
                             if (currentValue !== '') {
                               const rawValue = currentValue.toString().replace(',', '.');
@@ -1224,10 +1308,10 @@ export function Grades() {
                           }}
                           className={cn(
                             "w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-center text-sm font-semibold text-slate-800 tabular-nums focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none transition-colors pr-7",
-                            !activeAssessment && "bg-slate-100 text-slate-500 cursor-not-allowed"
+                            (!activeAssessment || isAssessmentReadOnly) && "bg-slate-100 text-slate-500 cursor-not-allowed pr-2.5"
                           )}
                         />
-                        {grades[student.id]?.value && activeAssessment && (
+                        {grades[student.id]?.value && activeAssessment && !isAssessmentReadOnly && (
                           <button 
                             type="button"
                             onClick={() => clearStudentGrade(student.id)}

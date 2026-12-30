@@ -120,6 +120,9 @@ export interface Assessment {
   class_id: string;
   subject_id: string;
   description?: string;
+  status?: 'Ativa' | 'Encerrada';
+  closed_at?: string;
+  closed_by?: string;
   user_id?: string;
   created_at: string;
 }
