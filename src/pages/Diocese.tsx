@@ -70,6 +70,12 @@ import {
   buildDioceseReportSections,
   getRecommendedDioceseOrientation
 } from '../components/diocese/DiocesePrintPreviewModal';
+import {
+  DioceseManagementView,
+  DioceseManagementTab,
+  DioceseSortBy,
+  DioceseEntityFilter
+} from '../components/diocese/DioceseManagementView';
 import { StandardReportHeader, StandardReportFooter } from '../components/print/StandardPrintLayout';
 import {
   drawStandardReportHeader,
@@ -77,31 +83,7 @@ import {
   preloadReportLogoDataUrl
 } from '../lib/pdfReportHelper';
 
-type TabType = 'dashboard' | 'foranias' | 'parishes' | 'clergy';
-
-const DetailField = ({ label, value, icon, fullWidth = false }: { label: string, value: any, icon: React.ReactNode, fullWidth?: boolean }) => (
-  <div className={cn("space-y-1.5 min-w-0", fullWidth ? "md:col-span-2" : "")}>
-    <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1 border-l-2 border-blue-500/20">{label}</label>
-    <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200/80 min-w-0">
-      <div className="text-blue-500 shrink-0">
-        {icon}
-      </div>
-      <span className="text-sm font-semibold text-slate-700 break-all select-all">{value || 'Não informado'}</span>
-    </div>
-  </div>
-);
-
-const SummaryCard = ({ label, value, icon, color }: { label: string, value: number, icon: React.ReactNode, color: string }) => (
-  <div className="bg-white p-5 rounded-lg border border-slate-200/80 shadow-sm flex items-center gap-4 group transition-all duration-200">
-    <div className={cn("w-12 h-12 rounded-lg flex items-center justify-center text-white shadow-sm", color)}>
-      {icon}
-    </div>
-    <div>
-      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-1">{label}</p>
-      <p className="text-2xl font-bold text-slate-800 tracking-tight">{value}</p>
-    </div>
-  </div>
-);
+type TabType = DioceseManagementTab;
 
 export function Diocese() {
   const { user: userAuth, canDelete } = useAuth();
@@ -131,7 +113,8 @@ export function Diocese() {
   const [filterParish, setFilterParish] = useState<string>('');
   const [filterClergyMember, setFilterClergyMember] = useState<string>('');
   const [filterRole, setFilterRole] = useState<string>('');
-  const [sortBy, setSortBy] = useState<'name' | 'date'>('name');
+  const [filterEntityType, setFilterEntityType] = useState<DioceseEntityFilter>('all');
+  const [sortBy, setSortBy] = useState<DioceseSortBy>('name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [isEditing, setIsEditing] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
@@ -287,8 +270,8 @@ export function Diocese() {
     }
   }, [notification]);
 
-  const handleView = (item: any) => {
-    setSelectedItem(item);
+  const handleView = (item: any, itemType?: 'forania' | 'parish' | 'clergy') => {
+    setSelectedItem(itemType ? { ...item, _type: itemType } : item);
     setIsViewing(true);
   };
 
@@ -300,34 +283,44 @@ export function Diocese() {
     return (max + 1).toString().padStart(2, '0');
   };
 
-  const handleAddNew = () => {
+  const handleAddNew = (forcedTab?: TabType) => {
+    const targetTab = forcedTab || activeTab;
+    const effectiveTab: TabType = targetTab === 'dashboard' ? 'parishes' : targetTab;
+    if (activeTab !== effectiveTab && targetTab !== 'dashboard') {
+      setActiveTab(effectiveTab);
+    }
     setSelectedItem(null);
-    if (activeTab === 'foranias') {
+    if (effectiveTab === 'foranias') {
       setForariaForm({
         code: getNextCode(foraries),
         name: '',
         priest_id: '',
         priest_name: ''
       });
-    } else if (activeTab === 'parishes' || activeTab === 'dashboard') {
+    } else if (effectiveTab === 'parishes') {
       setParishForm({
         code: getNextCode(parishes),
         name: '',
-        forania_id: '',
+        forania_id: filterForania && filterForania !== 'all' && filterForania !== 'none' ? filterForania : '',
         priest_id: '',
         priest_name: '',
         address_street: '',
         address_number: '',
+        address_complement: '',
         address_neighborhood: '',
         address_city: 'Guarulhos',
         address_state: 'SP',
         address_zip: '',
         email: '',
         phone: '',
+        phone_mobile: '',
         cnpj: '',
-        foundation_date: ''
+        foundation_date: '',
+        notes: ''
       });
     } else {
+      const preselectedParish =
+        filterParish && filterParish !== 'all' ? parishes.find(p => p.id === filterParish) : undefined;
       setClergyForm({
         code: getNextCode(clergy),
         name: '',
@@ -337,38 +330,72 @@ export function Diocese() {
         address_city: 'Guarulhos',
         address_state: 'SP',
         phone_mobile: '',
+        phone_mobile_is_whatsapp: false,
         phone_whatsapp: '',
         email: '',
-        parish_id: '',
-        forania_id: '',
-        role: 'pároco'
+        parish_id: preselectedParish?.id || '',
+        forania_id: preselectedParish?.forania_id || '',
+        role: (filterRole as ClergyRole) || 'pároco'
       });
     }
     setIsEditing(true);
   };
 
-  const handleEdit = (item: any) => {
-    setSelectedItem(item);
-    if (activeTab === 'foranias') {
+  const handleLinkNewClergyToParish = (parish: Parish) => {
+    setSelectedItem(null);
+    setClergyForm({
+      code: getNextCode(clergy),
+      name: '',
+      address: '',
+      address_number: '',
+      address_neighborhood: '',
+      address_city: parish.address_city || 'Guarulhos',
+      address_state: parish.address_state || 'SP',
+      phone_mobile: '',
+      phone_mobile_is_whatsapp: false,
+      phone_whatsapp: '',
+      email: '',
+      parish_id: parish.id,
+      forania_id: parish.forania_id || '',
+      role: 'pároco'
+    });
+    setActiveTab('clergy');
+    setIsEditing(true);
+  };
+
+  const handleEdit = (item: any, itemType?: 'forania' | 'parish' | 'clergy') => {
+    const resolvedType =
+      itemType ||
+      item?._type ||
+      (activeTab === 'foranias' ? 'forania' : activeTab === 'clergy' ? 'clergy' : 'parish');
+
+    if (resolvedType === 'forania' && activeTab !== 'foranias') setActiveTab('foranias');
+    if (resolvedType === 'parish' && activeTab !== 'parishes') setActiveTab('parishes');
+    if (resolvedType === 'clergy' && activeTab !== 'clergy') setActiveTab('clergy');
+
+    setSelectedItem({ ...item, _type: resolvedType });
+
+    if (resolvedType === 'forania') {
       const foraniaData = { ...item };
       if (!foraniaData.priest_id && foraniaData.priest_name) {
         const priest = clergy.find(c => c.name === foraniaData.priest_name);
         if (priest) foraniaData.priest_id = priest.id;
       }
       setForariaForm(foraniaData);
-    } else if (activeTab === 'parishes' || activeTab === 'dashboard') {
+    } else if (resolvedType === 'parish') {
       setParishForm({
         address_city: 'Guarulhos',
         address_state: 'SP',
         cnpj: '',
         ...item,
-        foundation_date: item.foundation_date
+        foundation_date: item.foundation_date || ''
       });
     } else {
+      const linkedParish = parishes.find(p => p.id === item.parish_id);
       setClergyForm({
         address_city: 'Guarulhos',
         address_state: 'SP',
-        forania_id: '',
+        forania_id: item.forania_id || linkedParish?.forania_id || '',
         ...item
       });
     }
@@ -381,38 +408,50 @@ export function Diocese() {
 
     try {
       setLoading(true);
-      const collection = activeTab === 'foranias' ? 'foraries' : (activeTab === 'parishes' || activeTab === 'dashboard') ? 'parishes' : 'clergy_leity';
-      let data = { ...(activeTab === 'foranias' ? forariaForm : (activeTab === 'parishes' || activeTab === 'dashboard') ? parishForm : clergyForm) };
-      
-      // Prepare data for DB
-      const dataForDB = { ...data };
-      
+      const collection =
+        activeTab === 'foranias'
+          ? 'foraries'
+          : activeTab === 'parishes' || activeTab === 'dashboard'
+          ? 'parishes'
+          : 'clergy_leity';
+      const data = {
+        ...(activeTab === 'foranias'
+          ? forariaForm
+          : activeTab === 'parishes' || activeTab === 'dashboard'
+          ? parishForm
+          : clergyForm)
+      };
+
+      const dataForDB: Record<string, any> = { ...data };
+      delete dataForDB._type;
+
       if (activeTab === 'parishes' || activeTab === 'dashboard') {
-        const foundationDate = (dataForDB as any).foundation_date;
+        const foundationDate = dataForDB.foundation_date;
         if (foundationDate && !isValidDateString(foundationDate, { minYear: 1500, maxYear: 2100 })) {
           setNotification({ type: 'error', message: 'Data de fundação inválida. Informe uma data real com ano entre 1500 e 2100.' });
           setLoading(false);
           return;
         }
         const parsed = foundationDate ? parseDateToDB(foundationDate, { minYear: 1500, maxYear: 2100 }) : null;
-        
+
         if (parsed) {
-          (dataForDB as any).foundation_date = parsed;
+          dataForDB.foundation_date = parsed;
         } else {
-          // Explicitly delete if empty to avoid sending "" to a DATE column
-          delete (dataForDB as any).foundation_date;
+          delete dataForDB.foundation_date;
         }
       }
-      
+
       if (activeTab === 'clergy') {
-        // Automatically sync forania_id from parish if missing but parish is present
-        if (!(dataForDB as any).forania_id && (dataForDB as any).parish_id) {
-          const p = parishes.find(par => par.id === (dataForDB as any).parish_id);
-          if (p) (dataForDB as any).forania_id = p.forania_id;
+        if (dataForDB.parish_id) {
+          const p = parishes.find(par => par.id === dataForDB.parish_id);
+          if (p?.forania_id) dataForDB.forania_id = p.forania_id;
+        }
+        if (dataForDB.phone_mobile_is_whatsapp) {
+          dataForDB.phone_whatsapp = dataForDB.phone_mobile || '';
         }
       }
-      
-      const docId = selectedItem?.id || (dataForDB as any).code;
+
+      const docId = selectedItem?.id || dataForDB.code;
 
       await saveData(collection, docId as string, {
         ...dataForDB,
@@ -431,25 +470,40 @@ export function Diocese() {
     }
   };
 
-  const handleDeleteClick = (item: any) => {
+  const handleDeleteClick = (item: any, itemType?: 'forania' | 'parish' | 'clergy') => {
     if (!canDelete) {
       setNotification({ type: 'error', message: 'Acesso restrito: seu perfil não possui permissão para excluir cadastros.' });
       return;
     }
-    setItemToDelete(item);
+    const resolvedType =
+      itemType ||
+      item?._type ||
+      (activeTab === 'foranias' ? 'forania' : activeTab === 'parishes' ? 'parish' : 'clergy');
+    setItemToDelete({ ...item, _type: resolvedType });
     setIsDeleting(true);
   };
 
   const handleDeleteConfirm = async () => {
     if (!canDelete || !itemToDelete?.id) return;
-    
+
     try {
       setLoading(true);
-      const collection = activeTab === 'foranias' ? 'foraries' : activeTab === 'parishes' ? 'parishes' : 'clergy_leity';
-      
-      console.log(`[handleDeleteConfirm] Iniciando exclusão de ${itemToDelete.id} (code: ${itemToDelete.code}) na coleção ${collection}`);
+      const resolvedType = itemToDelete._type;
+      const collection =
+        resolvedType === 'forania'
+          ? 'foraries'
+          : resolvedType === 'parish'
+          ? 'parishes'
+          : resolvedType === 'clergy'
+          ? 'clergy_leity'
+          : activeTab === 'foranias'
+          ? 'foraries'
+          : activeTab === 'parishes'
+          ? 'parishes'
+          : 'clergy_leity';
+
       await deleteData(collection, itemToDelete.id);
-      
+
       setNotification({ type: 'success', message: 'Registro excluído!' });
       fetchData();
     } catch (error) {
@@ -1172,31 +1226,25 @@ export function Diocese() {
   };
 
   const filteredItems = (() => {
+    const norm = (s?: string | null) =>
+      (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
     let baseItems: any[] = [];
     if (activeTab === 'dashboard') {
-      const anyFilter = search.trim() || filterForania || filterParish || filterClergyMember || filterRole;
+      const anyFilter =
+        search.trim() ||
+        (filterForania && filterForania !== 'all') ||
+        (filterParish && filterParish !== 'all') ||
+        (filterClergyMember && filterClergyMember !== 'all') ||
+        filterRole ||
+        filterEntityType !== 'all';
       if (!anyFilter) return [];
 
       let typesToShow = new Set(['forania', 'parish', 'clergy']);
-      
-      if (!search.trim()) {
-        if (filterClergyMember) {
-          typesToShow = new Set(['clergy']);
-        } else if (filterParish) {
-          if (filterParish === 'all') {
-            typesToShow = new Set(['parish']);
-          } else {
-            typesToShow = new Set(['parish', 'clergy']);
-          }
-        } else if (filterForania) {
-          if (filterForania === 'all') {
-            typesToShow = new Set(['parish']);
-          } else {
-            typesToShow = new Set(['forania', 'parish', 'clergy']);
-          }
-        }
+      if (filterEntityType !== 'all') {
+        typesToShow = new Set([filterEntityType]);
       }
-      
+
       if (typesToShow.has('forania')) baseItems.push(...foraries.map(f => ({ ...f, _type: 'forania' })));
       if (typesToShow.has('parish')) baseItems.push(...parishes.map(p => ({ ...p, _type: 'parish' })));
       if (typesToShow.has('clergy')) baseItems.push(...clergy.map(c => ({ ...c, _type: 'clergy' })));
@@ -1208,92 +1256,127 @@ export function Diocese() {
       baseItems = clergy.map(c => ({ ...c, _type: 'clergy' }));
     }
 
-    return baseItems.filter(item => {
-      const query = search.toLowerCase().trim();
-      
-      // Robust search: checks own fields
-      const matchesSearchOwn = !query || Object.entries(item).some(([key, val]) => {
-        if (['_type', 'id', 'forania_id', 'parish_id', 'priest_id', 'user_id', 'created_at', 'updated_at'].includes(key)) return false;
-        return String(val || '').toLowerCase().includes(query);
-      });
+    const query = norm(search);
+    const normalizedFilterRole = norm(filterRole);
 
-      // Robust search: checks linked fields (Cross-reference search)
+    return baseItems.filter(item => {
+      const matchesSearchOwn =
+        !query ||
+        Object.entries(item).some(([key, val]) => {
+          if (['_type', 'id', 'forania_id', 'parish_id', 'priest_id', 'user_id', 'created_at', 'updated_at'].includes(key)) {
+            return false;
+          }
+          return norm(String(val || '')).includes(query);
+        });
+
       let matchesSearchLinked = false;
       if (query) {
         if (item._type === 'parish') {
-          // Search parish by forania name or priest name
-          const fName = foraries.find(f => f.id === item.forania_id)?.name.toLowerCase() || '';
-          const pName = item.priest_name?.toLowerCase() || '';
-          if (fName.includes(query) || pName.includes(query)) matchesSearchLinked = true;
+          const fName = norm(foraries.find(f => f.id === item.forania_id)?.name);
+          const pName = norm(item.priest_name);
+          const cMatch = clergy
+            .filter(c => c.parish_id === item.id)
+            .some(c => norm(c.name).includes(query));
+          if (fName.includes(query) || pName.includes(query) || cMatch) matchesSearchLinked = true;
         } else if (item._type === 'clergy') {
-          // Search clergy by parish name or forania name
-          const pName = parishes.find(p => p.id === item.parish_id)?.name.toLowerCase() || '';
-          const fName = foraries.find(f => f.id === item.forania_id)?.name.toLowerCase() || '';
+          const pName = norm(parishes.find(p => p.id === item.parish_id)?.name);
+          const fName = norm(
+            foraries.find(f => f.id === (parishes.find(p => p.id === item.parish_id)?.forania_id || item.forania_id))?.name
+          );
           if (pName.includes(query) || fName.includes(query)) matchesSearchLinked = true;
         } else if (item._type === 'forania') {
-          // Search forania by its priest name (already covered by own fields, but good for clarity)
-          const pName = item.priest_name?.toLowerCase() || '';
-          if (pName.includes(query)) matchesSearchLinked = true;
+          if (norm(item.priest_name).includes(query)) matchesSearchLinked = true;
         }
       }
 
       const matchesSearch = matchesSearchOwn || matchesSearchLinked;
-      
-      // Secondary Filters (Forania / Parish / Clergy / Role)
-      const matchesForania = !filterForania || filterForania === 'all' || (
-        item._type === 'forania' ? item.id === filterForania :
-        item._type === 'parish' ? item.forania_id === filterForania :
-        item._type === 'clergy' ? (
-          item.forania_id === filterForania || 
-          (item.parish_id && parishes.find(p => p.id === item.parish_id)?.forania_id === filterForania)
-        ) : false
-      );
 
-      const matchesParish = !filterParish || filterParish === 'all' || (
-        item._type === 'parish' ? item.id === filterParish :
-        item._type === 'clergy' ? item.parish_id === filterParish :
-        item._type === 'forania' ? parishes.some(p => p.id === filterParish && p.forania_id === item.id) : false
-      );
+      const matchesForania =
+        !filterForania ||
+        filterForania === 'all' ||
+        (filterForania === 'none'
+          ? item._type === 'parish' && (!item.forania_id || !foraries.some(f => f.id === item.forania_id))
+          : item._type === 'forania'
+          ? item.id === filterForania
+          : item._type === 'parish'
+          ? item.forania_id === filterForania
+          : item._type === 'clergy'
+          ? item.forania_id === filterForania ||
+            (item.parish_id && parishes.find(p => p.id === item.parish_id)?.forania_id === filterForania)
+          : false);
 
-      const matchesClergyMember = !filterClergyMember || filterClergyMember === 'all' || (
-        item._type === 'clergy' ? item.id === filterClergyMember :
-        item._type === 'parish' ? (
-          item.priest_id === filterClergyMember ||
-          clergy.some(c => c.id === filterClergyMember && c.parish_id === item.id)
-        ) :
-        item._type === 'forania' ? (
-          clergy.some(c => c.id === filterClergyMember && (
-            c.forania_id === item.id || 
-            (c.parish_id && parishes.find(p => p.id === c.parish_id)?.forania_id === item.id)
-          ))
-        ) : false
-      );
+      const matchesParish =
+        !filterParish ||
+        filterParish === 'all' ||
+        (item._type === 'parish'
+          ? item.id === filterParish
+          : item._type === 'clergy'
+          ? item.parish_id === filterParish
+          : item._type === 'forania'
+          ? parishes.some(p => p.id === filterParish && p.forania_id === item.id)
+          : false);
 
-      const matchesRole = !filterRole || (
-        item._type === 'clergy' ? item.role === filterRole : false
+      const matchesClergyMember =
+        !filterClergyMember ||
+        filterClergyMember === 'all' ||
+        (item._type === 'clergy'
+          ? item.id === filterClergyMember
+          : item._type === 'parish'
+          ? item.priest_id === filterClergyMember ||
+            clergy.some(c => c.id === filterClergyMember && c.parish_id === item.id)
+          : item._type === 'forania'
+          ? clergy.some(
+              c =>
+                c.id === filterClergyMember &&
+                (c.forania_id === item.id ||
+                  (c.parish_id && parishes.find(p => p.id === c.parish_id)?.forania_id === item.id))
+            )
+          : false);
+
+      const matchesRole = !normalizedFilterRole || (item._type === 'clergy' && norm(item.role) === normalizedFilterRole);
+
+      return (
+        matchesSearch &&
+        matchesForania &&
+        matchesParish &&
+        matchesClergyMember &&
+        (activeTab === 'clergy' || activeTab === 'dashboard' ? matchesRole : true)
       );
-      
-      return matchesSearch && matchesForania && matchesParish && matchesClergyMember && (activeTab === 'clergy' || activeTab === 'dashboard' ? matchesRole : true);
     });
-  })()
-    .sort((a: any, b: any) => {
-      let valA: any, valB: any;
-      
-      if (sortBy === 'name') {
-        valA = String(a.name || '').toLowerCase();
-        valB = String(b.name || '').toLowerCase();
-      } else if (sortBy === 'date') {
-        valA = a.foundation_date || a.created_at || '';
-        valB = b.foundation_date || b.created_at || '';
-      } else {
-        valA = String(a.name || '').toLowerCase();
-        valB = String(b.name || '').toLowerCase();
-      }
+  })().sort((a: any, b: any) => {
+    const dir = sortOrder === 'asc' ? 1 : -1;
 
-      if (valA < valB) return sortOrder === 'asc' ? -1 : 1;
-      if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
-      return 0;
-    });
+    if (sortBy === 'code') {
+      const codeA = parseInt(String(a.code || ''), 10);
+      const codeB = parseInt(String(b.code || ''), 10);
+      if (!isNaN(codeA) && !isNaN(codeB) && codeA !== codeB) return (codeA - codeB) * dir;
+      return String(a.code || '').localeCompare(String(b.code || '')) * dir;
+    }
+
+    if (sortBy === 'cnpj') {
+      const cA = String(a.cnpj || '').replace(/\D/g, '');
+      const cB = String(b.cnpj || '').replace(/\D/g, '');
+      if (!cA && !cB) return String(a.name || '').localeCompare(String(b.name || '')) * dir;
+      if (!cA) return 1;
+      if (!cB) return -1;
+      return cA.localeCompare(cB) * dir;
+    }
+
+    if (sortBy === 'role') {
+      const rA = getClergyRoleRank(a.role);
+      const rB = getClergyRoleRank(b.role);
+      if (rA !== rB) return (rA - rB) * dir;
+      return String(a.name || '').localeCompare(String(b.name || '')) * dir;
+    }
+
+    if (sortBy === 'date') {
+      const dA = String(a.foundation_date || a.created_at || '');
+      const dB = String(b.foundation_date || b.created_at || '');
+      return dA.localeCompare(dB) * dir;
+    }
+
+    return String(a.name || '').localeCompare(String(b.name || '')) * dir;
+  });
 
   return (
     <div className="w-full space-y-3 sm:space-y-3.5 pb-6">
@@ -1329,1087 +1412,53 @@ export function Diocese() {
           getReportFilterSummary={getReportFilterSummary}
         />
       ) : (
-        <>
-          <PageHeader
-            title="Gestão da Diocese"
-            description="Painel Central de paróquias, foranias e clero para controle de uso exclusivo e interno."
-            icon={Scroll}
-          />
-
-          {/* Summary Stats */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 print:hidden">
-            <SummaryCard label="Foranias" value={foraries.length} icon={<MapIcon size={20} />} color="bg-slate-700" />
-            <SummaryCard label="Paróquias" value={parishes.length} icon={<Church size={20} />} color="bg-blue-600" />
-            <SummaryCard label="Clero e Diáconos" value={clergy.length} icon={<Users size={20} />} color="bg-slate-800" />
-          </div>
-
-      {/* Nav Tabs */}
-      <div className="flex flex-col md:flex-row items-center gap-3 sm:gap-4 print:hidden">
-        <div className="flex items-center gap-1 p-1 bg-slate-100/50 rounded-lg border border-slate-200 w-full md:w-fit">
-          <button
-            onClick={() => { 
-              setActiveTab('dashboard'); 
-              setIsEditing(false); 
-              setSearch('');
-              setFilterForania('');
-              setFilterParish('');
-              setFilterClergyMember('');
-              setFilterRole('');
-            }}
-            title="Visualizar painel geral integrado de paróquias, foranias e clero"
-            className={cn(
-              "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'dashboard' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
-            )}
-          >
-            <Layers size={14} />
-            Geral
-          </button>
-          <button
-            onClick={() => { setActiveTab('parishes'); setIsEditing(false); setFilterParish(''); }}
-            title="Visualizar e gerenciar o cadastro de paróquias"
-            className={cn(
-              "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'parishes' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
-            )}
-          >
-            <Church size={14} />
-            Paróquias
-          </button>
-          <button
-            onClick={() => { setActiveTab('foranias'); setIsEditing(false); setFilterForania(''); }}
-            title="Visualizar e gerenciar as foranias da diocese"
-            className={cn(
-              "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'foranias' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
-            )}
-          >
-            <MapIcon size={14} />
-            Foranias
-          </button>
-          <button
-            onClick={() => { setActiveTab('clergy'); setIsEditing(false); setFilterClergyMember(''); }}
-            title="Visualizar e gerenciar padres, diáconos e demais membros do clero"
-            className={cn(
-              "flex-1 md:flex-none px-6 py-2 rounded-md text-[9px] font-bold uppercase tracking-widest tracking-wider transition-all flex items-center justify-center gap-2",
-              activeTab === 'clergy' ? "bg-white text-blue-600 shadow-sm border border-slate-200" : "text-slate-400 hover:text-slate-600"
-            )}
-          >
-            <Shield size={14} />
-            Clero/Diaconia
-          </button>
-        </div>
-
-        <button
-          onClick={handleAddNew}
-          title="Adicionar um novo cadastro na aba selecionada"
-          className={cn(SYS_BTN.new, "w-full md:w-auto px-5 py-2.5 text-[10px] font-bold uppercase tracking-widest gap-3")}
-        >
-          <Plus size={16} />
-          Novo Cadastro
-        </button>
-      </div>
-
-      {/* Filters Hub */}
-      <div className="bg-white p-5 rounded-lg shadow-sm border border-slate-200 flex flex-col md:flex-row items-center gap-4 print:hidden">
-        <div className="flex-1 flex items-center gap-3 w-full bg-slate-50 px-4 py-2 border border-slate-200 rounded-lg focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/10 transition-all">
-          <Search className="text-slate-400" size={16} />
-          <input 
-            type="text"
-            placeholder="Qualquer informação (Nome, Padre, CNPJ, Cidade...)"
-            title="Buscar por nome, padre responsável, CNPJ, cidade ou telefone"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="flex-1 bg-transparent border-none focus:ring-0 text-sm font-semibold text-slate-700 placeholder:text-slate-400"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 w-full md:w-auto shrink-0">
-          {/* Forania Filter - Hidden only if we are in Foranias tab and user considers search box as "auto-busca" */}
-          {activeTab !== 'foranias' && (
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
-              <MapIcon size={14} className="text-indigo-400" />
-              <select
-                value={filterForania}
-                onChange={(e) => {
-                  setFilterForania(e.target.value);
-                  setFilterParish('');
-                  setFilterClergyMember('');
-                }}
-                title="Filtrar registros por forania"
-                className="bg-transparent border-none text-[9px] font-bold uppercase tracking-widest text-slate-500 focus:ring-0 cursor-pointer p-0"
-              >
-                <option value="">Selecionar Forania...</option>
-                <option value="all">Todas as Foranias</option>
-                {foraries.map((f, fIdx) => (
-                  <option key={`dio-for-opt-f-${f.id || fIdx}-${fIdx}`} value={f.id}>{f.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Parish Filter - Hidden if in Parishes tab */}
-          {activeTab !== 'parishes' && (
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
-              <Church size={14} className="text-blue-400" />
-              <select
-                value={filterParish}
-                onChange={(e) => {
-                  setFilterParish(e.target.value);
-                  if (e.target.value !== 'all' && e.target.value !== '') {
-                    const p = parishes.find(par => par.id === e.target.value);
-                    if (p && !filterForania) setFilterForania(p.forania_id);
-                  }
-                  setFilterClergyMember('');
-                }}
-                title="Filtrar registros por paróquia"
-                className="bg-transparent border-none text-[9px] font-bold uppercase tracking-widest text-slate-500 focus:ring-0 cursor-pointer p-0 max-w-[120px]"
-              >
-                <option value="">Selecionar Paróquia...</option>
-                <option value="all">Todas as Paróquias</option>
-                {parishes
-                  .filter(p => !filterForania || filterForania === 'all' || p.forania_id === filterForania)
-                  .map((p, pIdx) => (
-                    <option key={`dio-par-opt-p-${p.id || pIdx}-${pIdx}`} value={p.id}>{p.name}</option>
-                  ))}
-              </select>
-            </div>
-          )}
-
-          {/* Clergy Filter - Hidden if in Clergy tab */}
-          {activeTab !== 'clergy' && (
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
-              <User size={14} className="text-amber-400" />
-              <select
-                value={filterClergyMember}
-                onChange={(e) => {
-                  setFilterClergyMember(e.target.value);
-                  if (e.target.value !== 'all' && e.target.value !== '') {
-                    const c = clergy.find(cle => cle.id === e.target.value);
-                    if (c) {
-                      if (c.forania_id && (!filterForania || filterForania === 'all')) setFilterForania(c.forania_id);
-                      if (c.parish_id && (!filterParish || filterParish === 'all')) setFilterParish(c.parish_id);
-                    }
-                  }
-                }}
-                title="Filtrar registros por membro do clero"
-                className="bg-transparent border-none text-[9px] font-bold uppercase tracking-widest text-slate-500 focus:ring-0 cursor-pointer p-0 max-w-[120px]"
-              >
-                <option value="">Selecionar Clero...</option>
-                <option value="all">Todo o Clero</option>
-                {clergy
-                  .filter(c => {
-                    if ((!filterForania || filterForania === 'all') && (!filterParish || filterParish === 'all')) return true;
-                    const matchesForania = !filterForania || filterForania === 'all' || c.forania_id === filterForania || parishes.find(p => p.id === c.parish_id)?.forania_id === filterForania;
-                    const matchesParish = !filterParish || filterParish === 'all' || c.parish_id === filterParish;
-                    return matchesForania && matchesParish;
-                  })
-                  .map((c, cIdx) => (
-                    <option key={`dio-cle-opt-c-${c.id || cIdx}-${cIdx}`} value={c.id}>{c.name}</option>
-                  ))}
-              </select>
-            </div>
-          )}
-
-          {activeTab === 'clergy' && (
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
-              <Shield size={14} className="text-slate-400" />
-              <select
-                value={filterRole}
-                onChange={(e) => setFilterRole(e.target.value)}
-                title="Filtrar membros do clero por cargo ou função"
-                className="bg-transparent border-none text-[9px] font-bold uppercase tracking-widest text-slate-500 focus:ring-0 cursor-pointer p-0"
-              >
-                <option value="">Todos Cargos</option>
-                <option value="pároco">Pároco</option>
-                <option value="vigário">Vigário</option>
-                <option value="diácono">Diácono</option>
-                <option value="seminarista">Seminarista</option>
-              </select>
-            </div>
-          )}
-
-          <div className="px-3 py-2 bg-blue-50 text-blue-600 rounded-lg text-[9px] font-bold uppercase tracking-widest shrink-0 border border-blue-100">
-            {filteredItems.length} registros
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content View */}
-      <div className="space-y-4">
-        {loading ? (
-          <div className="bg-white p-12 rounded-lg shadow-sm border border-slate-200 text-center flex flex-col items-center justify-center gap-6">
-            <div className="relative">
-              <div className="w-16 h-16 border-4 border-slate-100 border-t-blue-600 rounded-full animate-spin"></div>
-              <Scroll className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-blue-600" size={24} />
-            </div>
-            <div>
-              <p className="text-lg font-bold text-slate-800">Organizando Hub Diocese</p>
-              <p className="text-slate-400 font-semibold uppercase text-[10px] tracking-widest mt-2">Sincronizando dados eclesiásticos...</p>
-            </div>
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="bg-white p-12 rounded-lg border border-slate-200 border-dashed text-center">
-            <div className="w-12 h-12 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-200">
-              {activeTab === 'dashboard' && !(search || filterForania || filterParish || filterClergyMember) ? (
-                <Filter size={20} className="text-slate-400" />
-              ) : (
-                <Search size={20} className="text-slate-400" />
-              )}
-            </div>
-            <h3 className="text-lg font-bold text-slate-800 mb-2">
-              {activeTab === 'dashboard' && !(search || filterForania || filterParish || filterClergyMember) 
-                ? 'Selecione um filtro para começar' 
-                : 'Sem resultados encontrados'}
-            </h3>
-            <p className="text-slate-400 font-semibold max-w-xs mx-auto text-xs">
-              {activeTab === 'dashboard' && !(search || filterForania || filterParish || filterClergyMember)
-                ? 'Utilize os filtros acima para visualizar os dados integrados da diocese.'
-                : 'Tente ajustar sua busca ou limpar os filtros aplicados.'}
-            </p>
-            <button 
-              onClick={() => { setSearch(''); setFilterForania(''); setFilterParish(''); setFilterClergyMember(''); setFilterRole(''); }}
-              title="Remover todos os filtros aplicados na consulta"
-              className="mt-6 px-4 py-2 bg-white border border-slate-200 text-slate-600 rounded-md text-[10px] font-bold uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm"
-            >
-              Limpar Filtros
-            </button>
-          </div>
-        ) : activeTab === 'dashboard' ? (
-          /* INTEGRATED VIEW - THE "MASTER TABLE" - SHOWS ALL CATEGORIES */
-          <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/50 border-b border-slate-100">
-                    <th className="px-6 py-4 text-[9px] font-bold text-slate-400 uppercase tracking-widest underline decoration-blue-500/30 underline-offset-4">Tipo / Cadastro</th>
-                    <th className="px-6 py-4 text-[9px] font-bold text-slate-400 uppercase tracking-widest hidden md:table-cell underline decoration-blue-500/30 underline-offset-4">Região / Forania</th>
-                    <th className="px-6 py-4 text-[9px] font-bold text-slate-400 uppercase tracking-widest underline decoration-blue-500/30 underline-offset-4">Responsável / Cargo</th>
-                    <th className="px-6 py-4 text-[9px] font-bold text-slate-400 uppercase tracking-widest hidden lg:table-cell underline decoration-blue-500/30 underline-offset-4">Contato / Localização</th>
-                    <th className="px-6 py-4 text-[9px] font-bold text-slate-400 uppercase tracking-widest text-right print:hidden underline decoration-blue-500/30 underline-offset-4">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {filteredItems.map((item: any) => (
-                    <motion.tr 
-                      key={`${item._type}-${item.id}`} 
-                      className="group hover:bg-blue-50/30 transition-colors"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                    >
-                      <td className="px-8 py-6">
-                        <div className="flex items-center gap-4">
-                          <div className={cn(
-                            "w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 shadow-inner",
-                            item._type === 'parish' ? "bg-blue-50 text-blue-600" : 
-                            item._type === 'forania' ? "bg-slate-50 text-slate-600" : "bg-amber-50 text-amber-600"
-                          )}>
-                            {item._type === 'parish' ? <Church size={18} /> : 
-                             item._type === 'forania' ? <MapIcon size={18} /> : <User size={18} />}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2 mb-0.5">
-                              <span className={cn(
-                                "text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded",
-                                item._type === 'parish' ? "bg-blue-100 text-blue-700" : 
-                                item._type === 'forania' ? "bg-slate-100 text-slate-700" : "bg-amber-100 text-amber-700"
-                              )}>
-                                {item._type === 'parish' ? 'Paróquia' : item._type === 'forania' ? 'Forania' : 'Clero/Membro'}
-                              </span>
-                            </div>
-                            <h5 className="font-bold text-slate-800 leading-tight group-hover:text-blue-700 transition-colors uppercase tracking-tight">{item.name}</h5>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6 hidden md:table-cell">
-                        <div className="flex flex-col">
-                          <div className="flex items-center gap-2">
-                            <MapIcon size={14} className="text-blue-400" />
-                            <span className="text-sm font-bold text-slate-600 truncate max-w-[150px]">
-                              {item._type === 'forania' ? 'Própria Forania' : 
-                               (foraries.find(f => f.id === item.forania_id)?.name || 'S/ Forania')}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6">
-                        <div className="flex flex-col">
-                           <div className="flex items-center gap-2">
-                            <User size={14} className="text-amber-500" />
-                            <span className="text-sm font-bold text-slate-700 leading-none">
-                              {item._type === 'clergy' ? item.role : (item.priest_name || 'A definir')}
-                            </span>
-                           </div>
-                           {item._type === 'parish' && (
-                             <div className="flex items-center gap-2 mt-2">
-                               <Users size={12} className="text-blue-400" />
-                               <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">
-                                 {clergy.filter(c => c.parish_id === item.id).length} Membros
-                               </span>
-                             </div>
-                           )}
-                           {item._type === 'clergy' && (
-                             <div className="flex items-center gap-2 mt-2">
-                               <Church size={12} className="text-amber-400" />
-                               <span className="text-[10px] font-bold text-amber-600 uppercase tracking-widest truncate max-w-[150px]">
-                                 {parishes.find(p => p.id === item.parish_id)?.name || 'Avulso'}
-                               </span>
-                             </div>
-                           )}
-                        </div>
-                      </td>
-                      <td className="px-8 py-6 hidden lg:table-cell max-w-xs">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                            <Phone size={12} className="text-slate-300" /> {item.phone || item.phone_mobile || '---'}
-                          </div>
-                          <div className="flex items-center gap-2 text-xs font-bold text-slate-400 truncate">
-                            <MapPin size={12} className="text-red-300" /> {item.address_street || item.address_city || '---'}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6 text-right print:hidden">
-                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
-                          <button 
-                            onClick={() => {
-                              // Ensure activeTab is set correctly for the item in view/edit
-                              if (item._type === 'parish') { setActiveTab('parishes'); handleView(item); }
-                              else if (item._type === 'forania') { setActiveTab('foranias'); handleView(item); }
-                              else { setActiveTab('clergy'); handleView(item); }
-                            }} 
-                            title={`Abrir ficha completa de ${item.name}`}
-                            className="flex items-center gap-1.5 px-2.5 py-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-all shadow-sm border border-blue-100 text-[10px] font-bold uppercase tracking-wider"
-                          >
-                            <Eye size={14} />
-                            Ficha
-                          </button>
-                        </div>
-                      </td>
-                    </motion.tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ) : (
-          /* PREVIOUS LIST VIEWS (for other categories like Clergy directly) */
-          <div className="grid gap-4 print:block">
-            {filteredItems.map((item: any) => (
-              <div key={`${item._type}-${item.id}`} className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm hover:shadow-md hover:border-blue-200 transition-all group relative overflow-hidden print:border-slate-300 print:mb-4 print:shadow-none">
-                <div className="absolute top-0 left-0 w-1.5 h-full bg-blue-600 opacity-20 group-hover:opacity-100 transition-opacity" />
-                
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                  <div className="flex items-start gap-5 flex-1">
-                    <div className="w-14 h-14 bg-slate-50 text-slate-400 rounded-lg flex items-center justify-center group-hover:bg-blue-50 group-hover:text-blue-600 transition-all shrink-0 shadow-inner group-hover:scale-105 duration-300">
-                      {activeTab === 'foranias' ? <MapIcon size={24} /> : activeTab === 'parishes' ? <Church size={24} /> : <User size={24} />}
-                    </div>
-                    <div className="space-y-2 flex-1">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          {activeTab === 'clergy' && (
-                            <span className="px-2 py-0.5 bg-amber-50 text-amber-600 rounded text-[9px] font-bold uppercase tracking-widest border border-amber-100">
-                              {item.role}
-                            </span>
-                          )}
-                          {activeTab === 'parishes' && item.foundation_date && (
-                            <span className="px-2 py-0.5 bg-emerald-50 text-emerald-600 rounded text-[9px] font-bold uppercase tracking-widest border border-emerald-100 flex items-center gap-1">
-                              <Scroll size={10} />
-                              Fundada em: {formatDate(item.foundation_date)}
-                            </span>
-                          )}
-                        </div>
-                        <h4 className="text-lg font-bold text-slate-800 group-hover:text-blue-600 transition-colors leading-tight">{item.name}</h4>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 mt-3">
-                          {activeTab === 'foranias' ? (
-                            <p className="text-sm font-bold text-slate-500 flex items-center gap-2 italic">
-                              <User size={14} className="text-blue-500" />
-                              Pe. Forâneo: {item.priest_name || 'Não informado'}
-                            </p>
-                          ) : activeTab === 'parishes' ? (
-                            <>
-                              <p className="text-sm font-bold text-slate-500 flex items-center gap-2 italic">
-                                <User size={14} className="text-blue-500" />
-                                Pároco: {item.priest_name || 'Não informado'}
-                              </p>
-                              <p className="text-xs font-medium text-slate-400 flex items-center gap-2">
-                                <MapIcon size={12} />
-                                {foraries.find(f => f.id === item.forania_id)?.name || 'Forania não vinculada'}
-                              </p>
-                              {item.cnpj && (
-                                <p className="text-[10px] font-black text-slate-400 flex items-center gap-2 uppercase tracking-tighter">
-                                  <Building2 size={12} className="text-blue-400" />
-                                  CNPJ: {item.cnpj}
-                                </p>
-                              )}
-                            </>
-                          ) : (
-                            <p className="text-sm font-bold text-slate-500 flex items-center gap-2 italic">
-                              <Church size={14} className="text-blue-500" />
-                              Paróquia: {parishes.find(p => p.id === item.parish_id)?.name || 'Nenhuma paróquia'}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {(item.phone || item.email || item.phone_mobile) && (
-                        <div className="flex flex-wrap gap-4 pt-3 border-t border-slate-50">
-                          {item.phone && (
-                            <div className="flex items-center gap-2 text-xs font-bold text-slate-500 bg-slate-50 px-2 py-1 rounded-lg">
-                              <Phone size={14} className="text-blue-400" />
-                              {item.phone}
-                            </div>
-                          )}
-                          {item.email && (
-                            <div className="flex items-center gap-2 text-xs font-bold text-slate-500 bg-slate-50 px-2 py-1 rounded-lg">
-                              <Mail size={14} className="text-blue-400" />
-                              {item.email}
-                            </div>
-                          )}
-                          {item.phone_mobile && (
-                            <div className="flex items-center gap-2 text-xs font-bold text-slate-500 bg-slate-50 px-2 py-1 rounded-lg">
-                              <PhoneCall size={14} className="text-blue-400" />
-                              {item.phone_mobile}
-                              {item.phone_mobile_is_whatsapp && (
-                                <MessageCircle size={14} className="text-emerald-500" />
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 md:opacity-0 group-hover:opacity-100 transition-all shrink-0 mt-4 md:mt-0">
-                    <button onClick={() => handleView(item)} title={`Visualizar ficha de ${item.name}`} className={cn(SYS_BTN.doc, "p-2")}><Eye size={16} /></button>
-                    <button onClick={() => handleEdit(item)} title={`Editar cadastro de ${item.name}`} className={cn(SYS_BTN.editSoft, "p-2")}><Edit2 size={16} /></button>
-                    {canDelete && (
-                      <button onClick={() => handleDeleteClick(item)} title={`Excluir cadastro de ${item.name}`} className={cn(SYS_BTN.delete, "p-2")}><Trash2 size={16} /></button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-        {/* Modal Form */}
-        <AnimatePresence>
-          {isEditing && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm print:hidden">
-              <motion.div
-                initial={{ scale: 0.95, opacity: 0, y: 20 }}
-                animate={{ scale: 1, opacity: 1, y: 0 }}
-                exit={{ scale: 0.95, opacity: 0, y: 20 }}
-                className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl shadow-lg border border-slate-200 p-6 space-y-6 custom-scrollbar"
-              >
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center">
-                      {activeTab === 'foranias' ? <MapIcon size={20} /> : activeTab === 'parishes' ? <Church size={20} /> : <User size={20} />}
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-800">
-                        {selectedItem ? 'Editar' : 'Novo'} {activeTab === 'foranias' ? 'Forania' : activeTab === 'parishes' ? 'Paróquia' : 'Clero/Leigo'}
-                      </h3>
-                      <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">Código: #{activeTab === 'foranias' ? forariaForm.code : activeTab === 'parishes' ? parishForm.code : clergyForm.code}</p>
-                    </div>
-                  </div>
-                  <button onClick={() => setIsEditing(false)} title="Fechar formulário" className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-all">
-                    <X size={20} />
-                  </button>
-                </div>
-
-                <form onSubmit={handleSave} className="space-y-4">
-                  {/* FORANIAS FORM */}
-                  {activeTab === 'foranias' && (
-                    <>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Número de Cadastro (Sequencial)</label>
-                          <input 
-                            type="text"
-                            readOnly
-                            value={forariaForm.code || ''}
-                            title="Código sequencial de cadastro da forania"
-                            className="w-full px-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-semibold text-slate-500 cursor-not-allowed"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Nome da Forania</label>
-                          <input 
-                            type="text"
-                            required
-                            value={forariaForm.name || ''}
-                            onChange={e => setForariaForm({...forariaForm, name: e.target.value})}
-                            title="Digite o nome da forania"
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500 transition-all placeholder:text-slate-400"
-                            placeholder="Ex: Forania Norte"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Padre Forâneo</label>
-                        <div className="relative">
-                          <User size={16} className="absolute left-3.5 top-2.5 text-slate-400 pointer-events-none" />
-                          <select 
-                            value={forariaForm.priest_id || ''}
-                            onChange={e => {
-                              const priest = clergy.find(c => c.id === e.target.value);
-                              setForariaForm({
-                                ...forariaForm, 
-                                priest_id: e.target.value,
-                                priest_name: priest ? priest.name : ''
-                              });
-                            }}
-                            title="Selecione o padre forâneo responsável"
-                            className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500 transition-all appearance-none"
-                          >
-                            <option value="">Selecione um Padre...</option>
-                            {clergy
-                              .sort((a, b) => a.name.localeCompare(b.name))
-                              .map((c, cIdx) => (
-                                <option key={`dio-clergy-opt-${c.id || cIdx}-${cIdx}`} value={c.id}>{c.name}</option>
-                              ))
-                            }
-                          </select>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {/* PARISHES FORM */}
-                  {(activeTab === 'parishes' || activeTab === 'dashboard') && (
-                    <>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-1 col-span-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Cod. Cadastro</label>
-                          <input 
-                            type="text"
-                            readOnly
-                            value={parishForm.code || ''}
-                            title="Código sequencial de cadastro da paróquia"
-                            className="w-full px-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-semibold text-slate-500"
-                          />
-                        </div>
-                        <div className="space-y-1 col-span-2">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Nome da Paróquia</label>
-                          <input 
-                            type="text"
-                            required
-                            value={parishForm.name || ''}
-                            onChange={e => setParishForm({...parishForm, name: e.target.value})}
-                            title="Digite o nome completo da paróquia"
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            placeholder="Nome Completo da Unidade"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Forania</label>
-                          <select 
-                            required
-                            value={parishForm.forania_id || ''}
-                            onChange={e => setParishForm({...parishForm, forania_id: e.target.value})}
-                            title="Selecione a forania à qual a paróquia pertence"
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                          >
-                            <option value="">Selecione...</option>
-                            {foraries.map((f, fIdx) => (
-                              <option key={`dio-for-opt-${f.id || fIdx}-${fIdx}`} value={f.id}>{f.name}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Padre Responsável (Pároco)</label>
-                          <select 
-                            value={parishForm.priest_id || ''}
-                            onChange={e => {
-                              const selected = clergy.find(c => c.id === e.target.value);
-                              setParishForm({
-                                ...parishForm, 
-                                priest_id: e.target.value,
-                                priest_name: selected?.name || ''
-                              });
-                            }}
-                            title="Selecione o pároco responsável pela paróquia"
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                          >
-                            <option value="">Selecione no clero...</option>
-                            {clergy.map((c, cIdx) => (
-                              <option key={`dio-cl-p-opt-${c.id || cIdx}-${cIdx}`} value={c.id}>{c.name} ({c.role})</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      {selectedItem && (
-                        <div className="p-5 bg-blue-50/20 rounded-lg border border-blue-100 space-y-4">
-                          <div className="flex items-center justify-between">
-                            <h4 className="text-[11px] font-bold text-blue-600 uppercase tracking-widest flex items-center gap-2">
-                              <Users size={14} />
-                              Equipe de Clero e Diáconos
-                            </h4>
-                            <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-[9px] font-bold uppercase border border-blue-100">
-                              {clergy.filter(c => c.parish_id === selectedItem.id).length} Vinculados
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setClergyForm({
-                                  ...clergyForm,
-                                  parish_id: selectedItem.id,
-                                  forania_id: selectedItem.forania_id,
-                                  code: getNextCode(clergy)
-                                });
-                                setActiveTab('clergy');
-                                setIsEditing(true);
-                                setSelectedItem(null);
-                              }}
-                              title="Vincular novo membro do clero ou diácono a esta paróquia"
-                              className="text-[10px] font-bold text-blue-600 hover:underline hover:text-blue-700 uppercase flex items-center gap-1"
-                            >
-                              <PlusCircle size={12} />
-                              Vincular Novo Membro
-                            </button>
-                          </div>
-                          
-                          <div className="space-y-2">
-                            {(() => {
-                              const members = clergy.filter(c => c.parish_id === selectedItem.id);
-                              if (members.length === 0) return <p className="text-xs text-slate-400 italic bg-white/50 p-4 rounded-lg border border-dashed border-blue-100 text-center">Nenhum membro cadastrado nesta unidade.</p>;
-                              
-                              const roleOrder: Record<string, number> = { 'pároco': 1, 'vigário': 2, 'diácono': 3, 'seminarista': 4, 'leigo formado': 5 };
-                              const sorted = [...members].sort((a, b) => (roleOrder[a.role] || 9) - (roleOrder[b.role] || 9));
-
-                              return sorted.map((m, mIdx) => (
-                                <div key={`dio-cl-mbr-${m.id || mIdx}-${mIdx}`} className="flex items-center justify-between p-3 bg-white rounded-lg border border-slate-200 group/item hover:border-blue-400 hover:shadow-sm transition-all">
-                                  <div className="flex items-center gap-3">
-                                    <div className={cn(
-                                      "w-8 h-8 rounded flex items-center justify-center text-xs font-bold",
-                                      m.role === 'pároco' ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500"
-                                    )}>
-                                      {m.name.charAt(0)}
-                                    </div>
-                                    <div>
-                                      <p className="text-sm font-semibold text-slate-700">{m.name}</p>
-                                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{m.role}</p>
-                                    </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => { setActiveTab('clergy'); handleEdit(m); }}
-                                    title="Editar cadastro deste membro"
-                                    className={cn(SYS_BTN.editSoft, "p-1.5 opacity-0 group-hover/item:opacity-100")}
-                                  >
-                                    <Edit2 size={14} />
-                                  </button>
-                                </div>
-                              ));
-                            })()}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="p-5 bg-slate-50/50 rounded-lg border border-slate-200 space-y-4">
-                        <h4 className="text-[11px] font-bold text-blue-600 uppercase tracking-widest flex items-center gap-2">
-                          <Scroll size={14} />
-                          Informações Históricas e Contato
-                        </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">CNPJ</label>
-                            <input 
-                              type="text"
-                              value={parishForm.cnpj || ''}
-                              onChange={e => setParishForm({...parishForm, cnpj: e.target.value})}
-                              placeholder="00.000.000/0000-00"
-                              title="Digite o CNPJ da paróquia"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between">
-                              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Data de Fundação</label>
-                              {parishForm.foundation_date && !isValidDateString(parishForm.foundation_date, { minYear: 1500, maxYear: 2100 }) && (
-                                <span className="text-[10px] font-bold text-rose-600">Data inválida (1500–2100)</span>
-                              )}
-                            </div>
-                            <input 
-                              type="date"
-                              min={HISTORICAL_DATE_INPUT_MIN}
-                              max={DATE_INPUT_MAX}
-                              value={parishForm.foundation_date || ''}
-                              onChange={e => setParishForm({...parishForm, foundation_date: sanitizeDateInput(e.target.value, parishForm.foundation_date)})}
-                              title="Selecione a data de fundação da paróquia"
-                              className={cn(
-                                "w-full px-4 py-2 bg-white border rounded-lg text-sm font-medium text-slate-700 focus:ring-4",
-                                parishForm.foundation_date && !isValidDateString(parishForm.foundation_date, { minYear: 1500, maxYear: 2100 })
-                                  ? "border-rose-500 bg-rose-50/40 focus:ring-rose-100/50 focus:border-rose-600"
-                                  : "border-slate-200 focus:ring-blue-100/50 focus:border-blue-500"
-                              )}
-                            />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Telefone Fixo</label>
-                            <input 
-                              type="text"
-                              value={parishForm.phone || ''}
-                              onChange={e => setParishForm({...parishForm, phone: maskPhone(e.target.value)})}
-                              placeholder="(00) 0000-0000"
-                              title="Digite o telefone fixo da paróquia"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Telefone Celular</label>
-                            <input 
-                              type="text"
-                              value={parishForm.phone_mobile || ''}
-                              onChange={e => setParishForm({...parishForm, phone_mobile: maskPhone(e.target.value)})}
-                              placeholder="(00) 00000-0000"
-                              title="Digite o telefone celular da paróquia"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">E-mail</label>
-                            <input 
-                              type="email"
-                              value={parishForm.email || ''}
-                              onChange={e => setParishForm({...parishForm, email: e.target.value})}
-                              placeholder="paroquia@diocese.org.br"
-                              title="Digite o e-mail de contato da paróquia"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Observações Gerais</label>
-                          <textarea 
-                            value={parishForm.notes || ''}
-                            onChange={e => setParishForm({...parishForm, notes: e.target.value})}
-                            rows={3}
-                            placeholder="Informações adicionais sobre a paróquia..."
-                            title="Digite observações gerais sobre a paróquia"
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium resize-none focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="p-5 bg-slate-50/50 rounded-lg border border-slate-200 space-y-4">
-                        <h4 className="text-[11px] font-bold text-blue-600 uppercase tracking-widest flex items-center gap-2">
-                          <MapPin size={14} />
-                          Localização
-                        </h4>
-                        <div className="grid grid-cols-12 gap-4">
-                          {/* Linha 1: CEP (estilo Correios com fundo/sombra azulada), Logradouro e Número */}
-                          <div className="col-span-12 sm:col-span-3 lg:col-span-2 space-y-1">
-                            <div className="flex items-center justify-between">
-                              <label className="text-[10px] font-bold text-blue-900 uppercase tracking-widest pl-1 flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-blue-600 inline-block"></span>
-                                CEP
-                              </label>
-                              {loadingParishCep && (
-                                <span className="text-[10px] text-blue-600 flex items-center gap-1 font-medium">
-                                  <Loader2 size={10} className="animate-spin" /> Buscando...
-                                </span>
-                              )}
-                              {parishCepSuccess && (
-                                <span className="text-[10px] text-emerald-600 flex items-center gap-1 font-medium">
-                                  <CheckCircle2 size={10} /> OK!
-                                </span>
-                              )}
-                            </div>
-                            <input 
-                              type="text"
-                              value={parishForm.address_zip || ''}
-                              onChange={e => handleParishCepChange(e.target.value)}
-                              placeholder="00000-000"
-                              maxLength={9}
-                              title="Digite o CEP para buscar o endereço automaticamente"
-                              className="w-full px-3 py-2 bg-blue-50/70 border border-blue-200 rounded-lg text-sm font-mono font-bold text-blue-950 shadow-xs shadow-blue-500/10 focus:bg-white focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500 transition-all"
-                            />
-                          </div>
-
-                          <div className="col-span-12 sm:col-span-7 lg:col-span-9 space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Logradouro (Rua, Av...)</label>
-                            <input 
-                              type="text"
-                              value={parishForm.address_street || ''}
-                              onChange={e => setParishForm({...parishForm, address_street: e.target.value})}
-                              placeholder="Ex: Rua das Flores"
-                              title="Digite o logradouro da paróquia"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-
-                          <div className="col-span-12 sm:col-span-2 lg:col-span-1 space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Número</label>
-                            <input 
-                              type="text"
-                              value={parishForm.address_number || ''}
-                              onChange={e => setParishForm({...parishForm, address_number: e.target.value})}
-                              maxLength={6}
-                              placeholder="SN"
-                              title="Digite o número do endereço"
-                              className="w-full px-2 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500 text-center"
-                            />
-                          </div>
-
-                          {/* Linha 2: Complemento, Bairro, Cidade e UF na mesma linha em perfeito alinhamento */}
-                          <div className="col-span-12 sm:col-span-3 lg:col-span-3 space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Complemento</label>
-                            <input 
-                              type="text"
-                              value={parishForm.address_complement || ''}
-                              onChange={e => setParishForm({...parishForm, address_complement: e.target.value})}
-                              placeholder="Apto, Bloco..."
-                              title="Digite o complemento do endereço"
-                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-
-                          <div className="col-span-12 sm:col-span-4 lg:col-span-4 space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Bairro</label>
-                            <input 
-                              type="text"
-                              value={parishForm.address_neighborhood || ''}
-                              onChange={e => setParishForm({...parishForm, address_neighborhood: e.target.value})}
-                              placeholder="Bairro"
-                              title="Digite o bairro da paróquia"
-                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-
-                          <div className="col-span-12 sm:col-span-3 lg:col-span-4 space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Cidade</label>
-                            <input 
-                              type="text"
-                              value={parishForm.address_city || ''}
-                              onChange={e => setParishForm({...parishForm, address_city: e.target.value})}
-                              placeholder="Cidade"
-                              title="Digite a cidade da paróquia"
-                              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                            />
-                          </div>
-
-                          <div className="col-span-12 sm:col-span-2 lg:col-span-1 space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">UF</label>
-                            <input 
-                              type="text"
-                              value={parishForm.address_state || ''}
-                              onChange={e => setParishForm({...parishForm, address_state: e.target.value.toUpperCase()})}
-                              placeholder="SP"
-                              maxLength={2}
-                              title="Digite a sigla do estado (UF)"
-                              className="w-full px-2 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500 uppercase text-center"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {/* CLERGY FORM */}
-                  {activeTab === 'clergy' && (
-                    <>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Cód. Clero</label>
-                          <input type="text" readOnly value={clergyForm.code || ''} title="Código sequencial de cadastro do clero" className="w-full px-4 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm font-bold text-slate-500" />
-                        </div>
-                        <div className="space-y-1 col-span-2">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Nome Completo</label>
-                          <input 
-                            type="text" 
-                            required 
-                            title="Digite o nome completo do membro"
-                            value={clergyForm.name || ''} 
-                            onChange={e => setClergyForm({...clergyForm, name: e.target.value})} 
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Identificação / Função</label>
-                          <select 
-                            required 
-                            title="Selecione a função eclesial do membro"
-                            value={clergyForm.role || ''} 
-                            onChange={e => setClergyForm({...clergyForm, role: e.target.value as ClergyRole})} 
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500 font-bold"
-                          >
-                            <option value="pároco">Pároco</option>
-                            <option value="vigário">Vigário</option>
-                            <option value="diácono">Diácono</option>
-                            <option value="seminarista">Seminarista</option>
-                            <option value="leigo formado">Leigo Formado</option>
-                          </select>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Paróquia Vinculada</label>
-                          <select 
-                            required 
-                            title="Selecione a paróquia vinculada"
-                            value={clergyForm.parish_id || ''} 
-                            onChange={e => setClergyForm({...clergyForm, parish_id: e.target.value})} 
-                            className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500"
-                          >
-                            <option value="">Selecione a sede...</option>
-                            {parishes.map((p, pIdx) => (
-                              <option key={`dio-par-sede-opt-${p.id || pIdx}-${pIdx}`} value={p.id}>{p.name}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="p-5 bg-slate-50/50 rounded-lg border border-slate-200 space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                          <div className="md:col-span-3">
-                            <input 
-                              type="text" 
-                              title="Digite o logradouro residencial"
-                              value={clergyForm.address || ''} 
-                              onChange={e => setClergyForm({...clergyForm, address: e.target.value})} 
-                              placeholder="Endereço (Rua, Av...)"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                            />
-                          </div>
-                          <div className="md:col-span-1">
-                            <input 
-                              type="text" 
-                              title="Digite o número residencial"
-                              value={clergyForm.address_number || ''} 
-                              onChange={e => setClergyForm({...clergyForm, address_number: e.target.value})} 
-                              placeholder="Nº"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                            />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                          <div className="md:col-span-2">
-                            <input 
-                              type="text" 
-                              title="Digite o bairro residencial"
-                              value={clergyForm.address_neighborhood || ''} 
-                                                placeholder="Bairro"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                            />
-                          </div>
-                          <div className="md:col-span-1">
-                            <input 
-                              type="text" 
-                              title="Digite a cidade residencial"
-                              value={clergyForm.address_city || ''} 
-                              onChange={e => setClergyForm({...clergyForm, address_city: e.target.value})} 
-                              placeholder="Cidade"
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                            />
-                          </div>
-                          <div className="md:col-span-1">
-                            <input 
-                              type="text" 
-                              title="Digite a sigla do estado (UF)"
-                              value={clergyForm.address_state || ''} 
-                              onChange={e => setClergyForm({...clergyForm, address_state: e.target.value.toUpperCase()})} 
-                              placeholder="UF"
-                              maxLength={2}
-                              className="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500 uppercase" 
-                            />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">Celular</label>
-                            <div className="relative">
-                              <PhoneCall size={14} className="absolute left-3 top-2.5 text-slate-400" />
-                              <input 
-                                type="text" 
-                                title="Digite o telefone celular do membro"
-                                value={clergyForm.phone_mobile || ''} 
-                                onChange={e => setClergyForm({...clergyForm, phone_mobile: maskPhone(e.target.value)})} 
-                                className="w-full pl-9 pr-10 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setClergyForm({ ...clergyForm, phone_mobile_is_whatsapp: !clergyForm.phone_mobile_is_whatsapp })}
-                                className={cn(
-                                  "absolute right-2 top-1/2 -translate-y-1/2 transition-all p-1 rounded-md",
-                                  clergyForm.phone_mobile_is_whatsapp ? "text-green-500 bg-green-50" : "text-slate-300 hover:text-slate-400"
-                                )}
-                                title={clergyForm.phone_mobile_is_whatsapp ? "Número com WhatsApp" : "Marcar como WhatsApp"}
-                              >
-                                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.72.937 3.659 1.43 5.623 1.43h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
-                              </svg>
-                            </button>
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">WhatsApp</label>
-                            <div className="relative">
-                              <MessageCircle size={14} className="absolute left-3 top-2.5 text-emerald-500" />
-                              <input 
-                                type="text" 
-                                title="Digite o número de WhatsApp do membro"
-                                value={clergyForm.phone_whatsapp || ''} 
-                                onChange={e => setClergyForm({...clergyForm, phone_whatsapp: maskPhone(e.target.value)})} 
-                                className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                              />
-                            </div>
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest pl-1">E-mail</label>
-                          <div className="relative">
-                            <Mail size={14} className="absolute left-3 top-2.5 text-slate-400" />
-                            <input 
-                              type="email" 
-                              title="Digite o e-mail de contato do membro"
-                              value={clergyForm.email || ''} 
-                              onChange={e => setClergyForm({...clergyForm, email: e.target.value})} 
-                              className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 focus:ring-4 focus:ring-blue-100/50 focus:border-blue-500" 
-                              placeholder="exemplo@email.com"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  <div className="flex gap-4 pt-4 sticky bottom-0 bg-white pb-2">
-                    <button
-                      type="button"
-                      title="Cancelar edição e fechar formulário"
-                      onClick={() => setIsEditing(false)}
-                      className={cn(SYS_BTN.cancel, "flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-widest")}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      title="Salvar registro cadastrado"
-                      className={cn(SYS_BTN.save, "flex-[2] px-4 py-2.5 text-xs font-bold uppercase tracking-widest")}
-                    >
-                      {loading ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                      Salvar Registro
-                    </button>
-                  </div>
-                </form>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
-        </>
+        <DioceseManagementView
+          loading={loading}
+          canDelete={canDelete}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          parishes={parishes}
+          foraries={foraries}
+          clergy={clergy}
+          filteredItems={filteredItems}
+          search={search}
+          setSearch={setSearch}
+          filterForania={filterForania}
+          setFilterForania={setFilterForania}
+          filterParish={filterParish}
+          setFilterParish={setFilterParish}
+          filterClergyMember={filterClergyMember}
+          setFilterClergyMember={setFilterClergyMember}
+          filterRole={filterRole}
+          setFilterRole={setFilterRole}
+          filterEntityType={filterEntityType}
+          setFilterEntityType={setFilterEntityType}
+          sortBy={sortBy}
+          setSortBy={setSortBy}
+          sortOrder={sortOrder}
+          setSortOrder={setSortOrder}
+          isEditing={isEditing}
+          setIsEditing={setIsEditing}
+          isViewing={isViewing}
+          setIsViewing={setIsViewing}
+          selectedItem={selectedItem}
+          forariaForm={forariaForm}
+          setForariaForm={setForariaForm}
+          parishForm={parishForm}
+          setParishForm={setParishForm}
+          clergyForm={clergyForm}
+          setClergyForm={setClergyForm}
+          loadingParishCep={loadingParishCep}
+          parishCepSuccess={parishCepSuccess}
+          handleParishCepChange={handleParishCepChange}
+          onOpenReports={() => setSearchParams({ view: 'reports' })}
+          onAddNew={handleAddNew}
+          onView={handleView}
+          onEdit={handleEdit}
+          onDelete={handleDeleteClick}
+          onSave={handleSave}
+          onLinkNewClergyToParish={handleLinkNewClergyToParish}
+        />
       )}
 
       {/* PRINT REPORT - STANDARDIZED OFFICIAL DIOCESAN REPORT (works for both Print button and Ctrl+P) */}
@@ -3205,186 +2254,44 @@ export function Diocese() {
         />
       )}
 
-      <AnimatePresence>
-        {isViewing && selectedItem && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm print:hidden">
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="bg-white rounded-xl shadow-lg border border-slate-200 w-full max-w-2xl overflow-hidden"
-            >
-              <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50/50 to-white relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full -mr-16 -mt-16" />
-                <div className="flex items-center gap-4 relative z-10">
-                  <div className="w-12 h-12 bg-blue-600 text-white rounded-lg flex items-center justify-center shadow-sm">
-                    {activeTab === 'foranias' ? <MapIcon size={24} /> : (activeTab === 'parishes' || activeTab === 'dashboard') ? <Church size={24} /> : <User size={24} />}
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-800 tracking-tight">Ficha Detalhada</h3>
-                  </div>
-                </div>
-                <button onClick={() => setIsViewing(false)} title="Fechar visualização da ficha detalhada" className="p-2 text-slate-400 hover:text-blue-600 hover:bg-slate-100 rounded-lg transition-all border border-slate-200 relative z-10">
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="p-8 max-h-[70vh] overflow-y-auto space-y-8 custom-scrollbar">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {activeTab === 'foranias' && (
-                    <>
-                      <DetailField label="Nome da Forania" value={selectedItem.name} icon={<MapIcon size={14} />} fullWidth />
-                      <DetailField label="Padre Forâneo" value={selectedItem.priest_name} icon={<User size={14} />} fullWidth />
-                    </>
-                  )}
-
-                  {(activeTab === 'parishes' || activeTab === 'dashboard') && (
-                    <>
-                      <DetailField label="Nome da Unidade" value={selectedItem.name} icon={<Church size={14} />} fullWidth />
-                      <DetailField label="Forania" value={foraries.find(f => f.id === selectedItem.forania_id)?.name} icon={<MapIcon size={14} />} />
-                      <DetailField label="Padre Responsável" value={selectedItem.priest_name} icon={<User size={14} />} />
-                      <DetailField label="CNPJ" value={selectedItem.cnpj} icon={<Building2 size={14} />} />
-                      <DetailField label="Data de Fundação" value={selectedItem.foundation_date ? new Date(selectedItem.foundation_date + 'T00:00:00').toLocaleDateString('pt-BR') : 'Não informada'} icon={<Scroll size={14} />} />
-                      <DetailField label="Endereço" value={`${selectedItem.address_street || ''}, ${selectedItem.address_number || ''}`} icon={<MapPin size={14} />} fullWidth />
-                      <DetailField label="Bairro" value={selectedItem.address_neighborhood} icon={<MapPin size={14} />} />
-                      <DetailField label="Cidade/UF" value={`${selectedItem.address_city || ''} - ${selectedItem.address_state || ''}`} icon={<MapPin size={14} />} />
-                      <DetailField label="E-mail Institucional" value={selectedItem.email} icon={<Mail size={14} />} fullWidth />
-                      <DetailField label="Telefone Fixo" value={selectedItem.phone} icon={<Phone size={14} />} />
-                      <DetailField label="Telefone Celular" value={selectedItem.phone_mobile} icon={<PhoneCall size={14} />} />
-                      
-                      {selectedItem.notes && (
-                        <div className="md:col-span-2 space-y-1.5">
-                          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1 border-l-2 border-amber-500/20">Observações</label>
-                          <div className="p-3 bg-amber-50/20 rounded-lg border border-amber-100/50 text-sm font-medium text-slate-600 italic">
-                            {selectedItem.notes}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="md:col-span-2 pt-4 border-t border-slate-200">
-                        <div className="flex items-center justify-between mb-4">
-                          <h4 className="text-[11px] font-bold text-blue-600 uppercase tracking-widest flex items-center gap-2">
-                            <Users size={14} />
-                            Equipe / Membros do Clero
-                          </h4>
-                          <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md text-[9px] font-bold uppercase">
-                            {clergy.filter(c => c.parish_id === selectedItem.id).length} Vinculados
-                          </span>
-                        </div>
-                        <div className="space-y-2">
-                          {(() => {
-                            const members = clergy.filter(c => c.parish_id === selectedItem.id);
-                            if (members.length === 0) return <p className="text-xs text-slate-400 italic bg-slate-50 p-3 rounded-lg text-center border border-slate-100">Nenhum membro cadastrado nesta unidade.</p>;
-                            
-                            const roleOrder: Record<string, number> = { 'pároco': 1, 'vigário': 2, 'diácono': 3, 'seminarista': 4, 'leigo formado': 5 };
-                            const sorted = [...members].sort((a, b) => (roleOrder[a.role] || 9) - (roleOrder[b.role] || 9));
-
-                            return sorted.map((m, mIdx) => (
-                              <div key={`dio-par-mem-${m.id || mIdx}-${mIdx}`} className="flex items-center justify-between p-3 bg-white rounded-lg border border-slate-200/80">
-                                <div className="flex items-center gap-3">
-                                  <div className={cn(
-                                    "w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold",
-                                    m.role === 'pároco' ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500"
-                                  )}>
-                                    {m.name.charAt(0)}
-                                  </div>
-                                  <div>
-                                    <p className="text-sm font-bold text-slate-700">{m.name}</p>
-                                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{m.role}</p>
-                                  </div>
-                                </div>
-                                <div className="flex gap-2">
-                                  {m.phone_mobile && <span className="text-[10px] font-bold text-slate-400">{m.phone_mobile}</span>}
-                                </div>
-                              </div>
-                            ));
-                          })()}
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {activeTab === 'clergy' && (
-                    <>
-                      <DetailField label="Nome Completo" value={selectedItem.name} icon={<User size={14} />} fullWidth />
-                      <DetailField label="Função/Identificação" value={selectedItem.role} icon={<Shield size={14} />} />
-                      <DetailField label="Paróquia Vinculada" value={parishes.find(p => p.id === selectedItem.parish_id)?.name} icon={<Church size={14} />} />
-                      <DetailField label="E-mail" value={selectedItem.email} icon={<Mail size={14} />} fullWidth />
-                      <DetailField label="Endereço Residencial" value={`${selectedItem.address || ''}, ${selectedItem.address_number || ''}`} icon={<MapPin size={14} />} fullWidth />
-                      <DetailField label="Bairro" value={selectedItem.address_neighborhood} icon={<MapPin size={14} />} />
-                      <DetailField label="Cidade/UF" value={`${selectedItem.address_city || ''} - ${selectedItem.address_state || ''}`} icon={<MapPin size={14} />} />
-                      <DetailField label="Celular" value={selectedItem.phone_mobile} icon={<Phone size={14} />} />
-                      <DetailField label="WhatsApp" value={selectedItem.phone_whatsapp} icon={<MessageCircle size={14} />} />
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="p-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
-                <button 
-                  onClick={() => setIsViewing(false)}
-                  title="Fechar ficha detalhada"
-                  className={cn(SYS_BTN.cancel, "px-5 py-2.5 text-xs font-bold uppercase tracking-wider")}
-                >
-                  Fechar
-                </button>
-                <button 
-                  onClick={() => {
-                    setIsViewing(false);
-                    handleEdit(selectedItem);
-                  }}
-                  title="Abrir este registro para edição"
-                  className={cn(SYS_BTN.edit, "px-5 py-2.5 text-xs font-bold uppercase tracking-wider")}
-                >
-                  <Edit2 size={14} />
-                  Editar Registro
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
       {/* Deletion Confirmation Modal */}
       <AnimatePresence>
         {isDeleting && (
-          <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm print:hidden">
+          <div className="fixed inset-0 z-[210] flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-xs print:hidden">
             <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 20 }}
+              initial={{ scale: 0.98, opacity: 0, y: 8 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="bg-white w-full max-w-md rounded-xl shadow-lg border border-slate-200 p-6 space-y-6 text-center"
+              exit={{ scale: 0.98, opacity: 0, y: 8 }}
+              transition={{ duration: 0.16 }}
+              className="bg-white w-full max-w-md rounded-lg shadow-xl border border-slate-200 overflow-hidden"
             >
-              <div className="w-16 h-16 bg-red-50 text-red-500 rounded-lg flex items-center justify-center mx-auto mb-2 border border-red-100">
-                <Trash2 size={32} />
-              </div>
-              
-              <div className="space-y-2">
-                <h3 className="text-lg font-bold text-slate-800">Confirmar Exclusão</h3>
-                <p className="text-slate-500 font-medium leading-relaxed text-sm">
-                  Tem certeza que deseja excluir permanentemente <span className="text-red-600 font-bold">"{itemToDelete?.name}"</span>? Esta ação não pode ser desfeita.
+              <div className="px-6 py-5 space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 bg-rose-50 text-rose-600 rounded-md flex items-center justify-center border border-rose-100 shrink-0">
+                    <Trash2 size={17} />
+                  </div>
+                  <h3 className="text-[15px] font-semibold text-slate-900">Confirmar exclusão</h3>
+                </div>
+                <p className="text-[13px] text-slate-600 leading-relaxed pt-1">
+                  Tem certeza que deseja excluir permanentemente <strong className="text-slate-900">{itemToDelete?.name}</strong>? Esta ação não pode ser desfeita.
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 pt-2">
+              <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
                 <button
+                  type="button"
                   onClick={() => { setIsDeleting(false); setItemToDelete(null); }}
-                  title="Cancelar exclusão e manter cadastro"
-                  className={cn(SYS_BTN.cancel, "px-6 py-2.5 text-xs font-bold uppercase tracking-wider")}
+                  className={cn(SYS_BTN.cancel, 'h-9 px-4 text-[12px] font-semibold')}
                 >
                   Cancelar
                 </button>
                 <button
+                  type="button"
                   onClick={handleDeleteConfirm}
                   disabled={loading}
-                  title="Confirmar exclusão permanente deste cadastro"
-                  className={cn(SYS_BTN.deleteConfirm, "px-6 py-2.5 text-xs font-bold uppercase tracking-wider")}
+                  className={cn(SYS_BTN.deleteConfirm, 'h-9 px-4 text-[12px] font-semibold')}
                 >
-                  {loading ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : (
-                    "Excluir Agora"
-                  )}
+                  {loading ? <Loader2 size={14} className="animate-spin" /> : 'Excluir'}
                 </button>
               </div>
             </motion.div>
@@ -3393,12 +2300,20 @@ export function Diocese() {
       </AnimatePresence>
 
       {notification && (
-        <div className={cn(
-          "fixed bottom-8 left-1/2 -translate-x-1/2 px-6 py-4 rounded-lg shadow-lg flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 z-[10000] print:hidden",
-          notification.type === 'success' ? "bg-emerald-500 text-white" : "bg-red-500 text-white"
-        )}>
-          {notification.type === 'success' ? <Loader2 size={20} className="animate-spin" /> : <AlertCircle size={20} />}
-          <span className="font-bold">{notification.message}</span>
+        <div
+          className={cn(
+            'fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-lg shadow-lg border flex items-center gap-2.5 text-[12.5px] font-semibold z-[10000] print:hidden',
+            notification.type === 'success'
+              ? 'bg-slate-900 text-white border-slate-800'
+              : 'bg-rose-600 text-white border-rose-700'
+          )}
+        >
+          {notification.type === 'success' ? (
+            <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+          ) : (
+            <AlertCircle size={16} className="shrink-0" />
+          )}
+          <span>{notification.message}</span>
         </div>
       )}
     </div>
