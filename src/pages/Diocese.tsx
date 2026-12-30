@@ -63,6 +63,13 @@ import {
   DioceseReportPrintMode,
   DioceseReportDetailMode
 } from '../components/diocese/DioceseReportsView';
+import {
+  DiocesePrintPreviewModal,
+  DioceseSectionTable,
+  PaginatedSectionChunk,
+  buildDioceseReportSections,
+  getRecommendedDioceseOrientation
+} from '../components/diocese/DiocesePrintPreviewModal';
 import { StandardReportHeader, StandardReportFooter } from '../components/print/StandardPrintLayout';
 import {
   drawStandardReportHeader,
@@ -105,10 +112,13 @@ export function Diocese() {
   const [parishes, setParishes] = useState<Parish[]>([]);
   const [foraries, setForaries] = useState<Foraria[]>([]);
   const [isPrintingReport, setIsPrintingReport] = useState(false);
+  const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
+  const [previewPrintPages, setPreviewPrintPages] = useState<PaginatedSectionChunk[][] | null>(null);
 
   useEffect(() => {
     const handleAfterPrint = () => {
       setIsPrintingReport(false);
+      setPreviewPrintPages(null);
     };
     window.addEventListener('afterprint', handleAfterPrint);
     return () => window.removeEventListener('afterprint', handleAfterPrint);
@@ -139,10 +149,32 @@ export function Diocese() {
   const [reportClergyRoleFilter, setReportClergyRoleFilter] = useState<string>('all');
   const [reportClergyGroupBy, setReportClergyGroupBy] = useState<'none' | 'forania' | 'role'>('none');
   const [reportParishesCnpjSort, setReportParishesCnpjSort] = useState<'name' | 'cnpj'>('cnpj');
-  const [reportOrientation, setReportOrientation] = useState<DioceseReportOrientation>('landscape');
+  const [reportOrientation, setReportOrientation] = useState<DioceseReportOrientation>(() =>
+    getRecommendedDioceseOrientation('parishes_by_forania', 'completo')
+  );
   const [reportPrintMode, setReportPrintMode] = useState<DioceseReportPrintMode>('continuous');
   const [reportDetailMode, setReportDetailMode] = useState<DioceseReportDetailMode>('completo');
   const [includeEmissionDate, setIncludeEmissionDate] = useState(false);
+
+  const handleChangeReportType = (nextType: DioceseReportType) => {
+    setReportType(nextType);
+    setReportOrientation(getRecommendedDioceseOrientation(nextType, reportDetailMode));
+    if (nextType === 'forania_summary' || nextType === 'parishes_cnpj_list') {
+      setReportPrintMode('continuous');
+    }
+  };
+
+  const handleChangeReportDetailMode = (nextMode: DioceseReportDetailMode) => {
+    setReportDetailMode(nextMode);
+    setReportOrientation(getRecommendedDioceseOrientation(reportType, nextMode));
+  };
+
+  const handleChangeClergyGroupBy = (nextGroup: 'none' | 'forania' | 'role') => {
+    setReportClergyGroupBy(nextGroup);
+    if (nextGroup === 'none') {
+      setReportPrintMode('continuous');
+    }
+  };
 
   // Form States
   const [forariaForm, setForariaForm] = useState<Partial<Foraria>>({
@@ -1106,13 +1138,19 @@ export function Diocese() {
   };
 
   const handlePrint = () => {
+    setIsPrintPreviewOpen(true);
+  };
+
+  const handleConfirmPrintFromPreview = (pages: PaginatedSectionChunk[][]) => {
     try {
+      setPreviewPrintPages(pages);
       setIsPrintingReport(true);
       setTimeout(() => {
         window.print();
-      }, 100);
+      }, 120);
     } catch (error) {
       setIsPrintingReport(false);
+      setPreviewPrintPages(null);
       console.warn('Falha ao acionar impressão direta, exportando PDF:', error);
       handleExportPDF();
     }
@@ -1263,7 +1301,7 @@ export function Diocese() {
           clergy={clergy}
           institution={institution}
           reportType={reportType}
-          setReportType={setReportType}
+          setReportType={handleChangeReportType}
           reportForaniaFilter={reportForaniaFilter}
           setReportForaniaFilter={setReportForaniaFilter}
           reportSearch={reportSearch}
@@ -1273,17 +1311,14 @@ export function Diocese() {
           reportClergyRoleFilter={reportClergyRoleFilter}
           setReportClergyRoleFilter={setReportClergyRoleFilter}
           reportClergyGroupBy={reportClergyGroupBy}
-          setReportClergyGroupBy={setReportClergyGroupBy}
+          setReportClergyGroupBy={handleChangeClergyGroupBy}
           reportParishesCnpjSort={reportParishesCnpjSort}
           setReportParishesCnpjSort={setReportParishesCnpjSort}
           reportOrientation={reportOrientation}
-          setReportOrientation={setReportOrientation}
           reportPrintMode={reportPrintMode}
-          setReportPrintMode={setReportPrintMode}
           reportDetailMode={reportDetailMode}
-          setReportDetailMode={setReportDetailMode}
+          setReportDetailMode={handleChangeReportDetailMode}
           includeEmissionDate={includeEmissionDate}
-          setIncludeEmissionDate={setIncludeEmissionDate}
           handlePrint={handlePrint}
           handleExportPDF={handleExportPDF}
           getFilteredReportStats={getFilteredReportStats}
@@ -2376,12 +2411,12 @@ export function Diocese() {
 
       {/* PRINT REPORT - STANDARDIZED OFFICIAL DIOCESAN REPORT (works for both Print button and Ctrl+P) */}
       {(currentView === 'reports' || isPrintingReport) && (
-        <div id="printable-diocese-report" className="hidden print:block bg-white text-slate-900 w-full" ref={printRef}>
+        <div id="printable-diocese-report" className={cn('hidden print:block bg-white text-slate-900 w-full', previewPrintPages && 'diocese-preview-mode')} ref={printRef}>
           <style>{`
             @media print {
               @page {
                 size: A4 ${reportOrientation};
-                margin: 10mm 12mm;
+                margin: ${previewPrintPages ? '0' : '10mm 12mm'};
               }
               html, body {
                 width: 100% !important;
@@ -2464,10 +2499,63 @@ export function Diocese() {
                 padding: 0 !important;
                 box-sizing: border-box !important;
               }
+              #printable-diocese-report .diocese-preview-sheet {
+                width: ${reportOrientation === 'landscape' ? '297mm' : '210mm'} !important;
+                height: ${reportOrientation === 'landscape' ? '209.5mm' : '296.5mm'} !important;
+                padding: 10mm 12mm !important;
+                box-sizing: border-box !important;
+                display: flex !important;
+                flex-direction: column !important;
+                justify-content: space-between !important;
+                overflow: hidden !important;
+                background: #ffffff !important;
+                break-after: page !important;
+                page-break-after: always !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+              }
+              #printable-diocese-report .diocese-preview-sheet:last-child {
+                break-after: auto !important;
+                page-break-after: auto !important;
+              }
+              #printable-diocese-report.diocese-preview-mode {
+                width: ${reportOrientation === 'landscape' ? '297mm' : '210mm'} !important;
+                margin: 0 !important;
+                padding: 0 !important;
+              }
             }
           `}</style>
 
-          {(() => {
+          {previewPrintPages ? (
+            <div className="w-full">
+              {previewPrintPages.map((chunks, pIdx) => (
+                <article key={`dio-pv-print-${pIdx}`} className="diocese-preview-sheet text-slate-900">
+                  <StandardReportHeader
+                    inst={institution}
+                    title={getReportTitle()}
+                    filterText={getReportFilterSummary()}
+                    hideEmission={!includeEmissionDate}
+                  />
+                  <div className="flex-1 min-h-0 overflow-hidden">
+                    {chunks.length > 0 ? (
+                      chunks.map((chunk) => (
+                        <DioceseSectionTable key={`prn-${pIdx}-${chunk.key}`} chunk={chunk} />
+                      ))
+                    ) : (
+                      <p className="py-12 text-center text-[8pt] text-slate-400 italic">
+                        Nenhum registro encontrado para os filtros aplicados.
+                      </p>
+                    )}
+                  </div>
+                  <StandardReportFooter
+                    inst={institution}
+                    pageNumber={pIdx + 1}
+                    totalPages={previewPrintPages.length}
+                  />
+                </article>
+              ))}
+            </div>
+          ) : (() => {
             const isFull = reportDetailMode === 'completo';
             const isSimplified = reportDetailMode === 'simplificado';
             const isCompact = reportDetailMode === 'resumido';
@@ -3069,10 +3157,49 @@ export function Diocese() {
             );
           })()}
 
-          <div className="printable-fixed-footer">
-            <StandardReportFooter inst={institution} hidePagination />
-          </div>
+          {!previewPrintPages && (
+            <div className="printable-fixed-footer">
+              <StandardReportFooter inst={institution} hidePagination />
+            </div>
+          )}
         </div>
+      )}
+
+      {currentView === 'reports' && (
+        <DiocesePrintPreviewModal
+          isOpen={isPrintPreviewOpen}
+          onClose={() => setIsPrintPreviewOpen(false)}
+          institution={institution}
+          reportType={reportType}
+          reportDetailMode={reportDetailMode}
+          reportTitle={getReportTitle()}
+          filterSummary={getReportFilterSummary()}
+          sections={buildDioceseReportSections({
+            reportType,
+            reportDetailMode,
+            reportForaniaFilter,
+            reportSearch,
+            reportParishesByForaniaSort,
+            reportParishesCnpjSort,
+            reportClergyRoleFilter,
+            reportClergyGroupBy,
+            parishes,
+            foraries,
+            clergy
+          })}
+          supportsGrouping={
+            reportType === 'parishes_by_forania' ||
+            (reportType === 'clergy_directory' && reportClergyGroupBy !== 'none')
+          }
+          orientation={reportOrientation}
+          setOrientation={setReportOrientation}
+          printMode={reportPrintMode}
+          setPrintMode={setReportPrintMode}
+          includeEmissionDate={includeEmissionDate}
+          setIncludeEmissionDate={setIncludeEmissionDate}
+          onConfirmPrint={handleConfirmPrintFromPreview}
+          onExportPDF={handleExportPDF}
+        />
       )}
 
       <AnimatePresence>

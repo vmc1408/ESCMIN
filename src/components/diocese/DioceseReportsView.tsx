@@ -47,13 +47,10 @@ interface DioceseReportsViewProps {
   reportParishesCnpjSort: 'name' | 'cnpj';
   setReportParishesCnpjSort: (sort: 'name' | 'cnpj') => void;
   reportOrientation: DioceseReportOrientation;
-  setReportOrientation: (orientation: DioceseReportOrientation) => void;
   reportPrintMode: DioceseReportPrintMode;
-  setReportPrintMode: (mode: DioceseReportPrintMode) => void;
   reportDetailMode: DioceseReportDetailMode;
   setReportDetailMode: (mode: DioceseReportDetailMode) => void;
   includeEmissionDate: boolean;
-  setIncludeEmissionDate: (include: boolean) => void;
   handlePrint: () => void;
   handleExportPDF: () => void;
   getFilteredReportStats: () => {
@@ -104,13 +101,10 @@ export function DioceseReportsView({
   reportParishesCnpjSort,
   setReportParishesCnpjSort,
   reportOrientation,
-  setReportOrientation,
   reportPrintMode,
-  setReportPrintMode,
   reportDetailMode,
   setReportDetailMode,
   includeEmissionDate,
-  setIncludeEmissionDate,
   handlePrint,
   handleExportPDF,
   getFilteredReportStats,
@@ -191,11 +185,9 @@ export function DioceseReportsView({
       : 'Resumido';
 
   const printSummaryText = [
-    reportOrientation === 'landscape' ? 'Paisagem' : 'Retrato',
-    supportsGrouping
-      ? reportPrintMode === 'group_per_page'
-        ? 'Separado por grupo'
-        : 'Contínuo'
+    reportOrientation === 'landscape' ? 'A4 Paisagem' : 'A4 Retrato',
+    supportsGrouping && reportPrintMode === 'group_per_page'
+      ? 'Separado por grupo'
       : 'Contínuo',
     includeEmissionDate ? 'Com data' : 'Sem data'
   ].join(' · ');
@@ -212,6 +204,7 @@ export function DioceseReportsView({
             type="button"
             onClick={handlePrint}
             className="h-9 px-3.5 bg-white border border-slate-300 text-slate-700 rounded-md text-[12px] font-semibold hover:bg-slate-50 transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            title="Abrir pré-visualização real página por página e ajustar orientação antes de imprimir"
           >
             <Printer size={14} className="text-slate-600 shrink-0" />
             Imprimir
@@ -434,54 +427,9 @@ export function DioceseReportsView({
             </div>
           </div>
         </div>
-
-        {/* Row 2: Print & PDF Settings — Symmetrical 3-column grid of uniform h-9 selects */}
-        <div className="px-4 py-3.5 bg-slate-50/70 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-          <div className="min-w-0">
-            <label htmlFor="dio-rep-orientation" className={labelClass}>Orientação</label>
-            <select
-              id="dio-rep-orientation"
-              value={reportOrientation}
-              onChange={(e) => setReportOrientation(e.target.value as DioceseReportOrientation)}
-              className={cn(controlClass, 'cursor-pointer')}
-            >
-              <option value="landscape">Paisagem (A4 — 297 × 210 mm)</option>
-              <option value="portrait">Retrato (A4 — 210 × 297 mm)</option>
-            </select>
-          </div>
-
-          <div className="min-w-0">
-            <label htmlFor="dio-rep-pagination" className={labelClass}>Paginação</label>
-            <select
-              id="dio-rep-pagination"
-              value={supportsGrouping ? reportPrintMode : 'continuous'}
-              disabled={!supportsGrouping}
-              onChange={(e) => setReportPrintMode(e.target.value as DioceseReportPrintMode)}
-              className={cn(controlClass, supportsGrouping ? 'cursor-pointer' : '')}
-            >
-              <option value="continuous">Contínuo</option>
-              {supportsGrouping && (
-                <option value="group_per_page">Separar por grupo</option>
-              )}
-            </select>
-          </div>
-
-          <div className="min-w-0">
-            <label htmlFor="dio-rep-emission" className={labelClass}>Data de emissão</label>
-            <select
-              id="dio-rep-emission"
-              value={includeEmissionDate ? 'show' : 'hide'}
-              onChange={(e) => setIncludeEmissionDate(e.target.value === 'show')}
-              className={cn(controlClass, 'cursor-pointer')}
-            >
-              <option value="hide">Não exibir</option>
-              <option value="show">Exibir data</option>
-            </select>
-          </div>
-        </div>
       </div>
 
-      {/* Clean Full-Width Filtered Records Panel (no fake A4 frame, no resizing on orientation toggle) */}
+      {/* Clean Full-Width Filtered Records Panel */}
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -492,7 +440,7 @@ export function DioceseReportsView({
             <span className="text-slate-500">{printSummaryText}</span>
           </div>
           <span className="text-[11px] text-slate-500">
-            Cabeçalho, rodapé e quebras de página são aplicados na impressão e no PDF.
+            Clique em <strong className="font-semibold text-slate-700">Imprimir</strong> para visualizar página por página e ajustar a orientação.
           </span>
         </div>
 
