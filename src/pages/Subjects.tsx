@@ -422,6 +422,7 @@ export function Subjects() {
     setDetailTab('form');
     setIsEditing(false);
     setHoverShowList(false);
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
   
   const generateSubjectListPDF = async () => {
@@ -557,6 +558,7 @@ export function Subjects() {
     });
     setIsEditing(true);
     setHoverShowList(false);
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const ensureTeacherQualifiedForSubject = async (teacherId: string, subjectId: string) => {
@@ -1049,7 +1051,7 @@ export function Subjects() {
   return (
     <>
       <div className={cn(
-        "print:hidden h-auto lg:h-[calc(100vh-4rem)] min-h-[calc(100vh-4rem)] lg:min-h-0 pt-2 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
+        "print:hidden h-auto lg:h-[calc(100vh-5.5rem)] lg:overflow-hidden pt-4 sm:pt-5 lg:pt-6 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
         actualListCollapsed ? "justify-center" : "justify-start"
       )}>
       {/* Green Hover Sensor / Marker */}
@@ -1082,7 +1084,7 @@ export function Subjects() {
           "bg-white rounded-lg shadow-sm flex flex-col order-last transition-all duration-300 ease-in-out border border-slate-200 overflow-hidden shrink-0",
           actualListCollapsed 
             ? (hoverShowList 
-                ? "absolute right-0 top-0 bottom-0 h-full z-50 w-full sm:w-[432px] opacity-100 shadow-2xl border-l border-slate-200" 
+                ? "absolute right-0 top-4 sm:top-5 lg:top-6 bottom-0 z-50 w-full sm:w-[432px] opacity-100 shadow-2xl border-l border-slate-200" 
                 : "w-0 opacity-0 border-0 pointer-events-none overflow-hidden hidden"
               )
             : "w-full lg:w-[380px] xl:w-[432px] opacity-100 h-full"
@@ -1230,7 +1232,7 @@ export function Subjects() {
       <div className={cn(
         "bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 min-w-0",
         actualListCollapsed
-          ? "max-w-4xl mx-auto w-full h-auto lg:max-h-[calc(100vh-5rem)] lg:self-start lg:mt-2"
+          ? "max-w-4xl mx-auto w-full h-auto lg:max-h-full lg:self-start"
           : "w-full h-full flex-1"
       )}>
         {notification && (
