@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { cn, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { cn, isInstitutionPhoneWhatsapp, normalizeClass } from '../lib/utils';
 import { detectSubjectSemester } from '../lib/academicUtils';
 import { fetchAll, saveData, deleteData } from '../lib/database';
 import { RotateCcw, FileText as FileIcon, UserX, ShieldAlert, ShieldCheck } from 'lucide-react';
@@ -32,8 +32,22 @@ import { DEFAULT_LOGO } from '../lib/default-logo';
 import { drawStandardReportHeader, drawStandardReportFooter } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
 import { academicSecurityService, EntityHistorySafetyCheckResult } from '../services/academicSecurityService';
+import { financialConfigService } from '../services/financialConfigService';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SubjectLinksPanel } from '../components/subjects/SubjectLinksPanel';
+import {
+  CANONICAL_SUBJECT_SEMESTERS,
+  CANONICAL_SUBJECT_YEARS,
+  ClassSlotKey,
+  applySubjectToClassSlot,
+  buildTeacherPersistPayload,
+  extractTeacherSubjectIds,
+  findSubjectAllocationInClass,
+  getCleanProgramContent,
+  normalizeSubjectSemesterLabel,
+  normalizeSubjectYearLabel
+} from '../lib/subjectNormalization';
 
 interface Subject {
   id: string;
@@ -71,6 +85,7 @@ const SubjectItem = React.memo(({
   className,
   teacherName,
   qualifiedCount,
+  linkedClassesCount,
   unitName,
   showUnit
 }: { 
@@ -80,54 +95,59 @@ const SubjectItem = React.memo(({
   className?: string,
   teacherName?: string,
   qualifiedCount?: number,
+  linkedClassesCount?: number,
   unitName?: string,
   showUnit?: boolean
 }) => {
+  const isInactive = subject.status === 'Inativo';
+  const metaParts = [
+    subject.year ? normalizeSubjectYearLabel(subject.year) : '',
+    subject.semester ? normalizeSubjectSemesterLabel(subject.semester) : '',
+    teacherName
+      ? `Prof. ${teacherName}`
+      : (qualifiedCount && qualifiedCount > 0 ? `${qualifiedCount} hab.` : 'Sem professor'),
+    typeof linkedClassesCount === 'number' && linkedClassesCount > 0
+      ? `${linkedClassesCount} ${linkedClassesCount === 1 ? 'turma' : 'turmas'}`
+      : ''
+  ].filter(Boolean);
+
   return (
     <button
       onClick={() => onSelect(subject)}
       title={`Visualizar ou editar a disciplina ${subject.name}`}
       className={cn(
-        "w-full flex items-center gap-3 p-3 rounded-lg transition-all text-left",
+        "w-full flex items-center gap-3 p-2.5 rounded-lg border transition-colors text-left cursor-pointer",
         isSelected 
-          ? "bg-slate-50 border-slate-200" 
-          : "hover:bg-slate-50 border-transparent",
+          ? "bg-indigo-50/50 border-indigo-200" 
+          : "bg-white hover:bg-slate-50 border-transparent",
         className
       )}
     >
-      <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500 font-bold text-xs relative">
+      <div className={cn(
+        "w-9 h-9 rounded-lg border flex items-center justify-center font-bold text-[11px] tabular-nums shrink-0 relative",
+        isInactive
+          ? "bg-slate-100 border-slate-200 text-slate-400"
+          : isSelected
+            ? "bg-white border-indigo-200 text-indigo-700"
+            : "bg-slate-50 border-slate-200 text-slate-600"
+      )}>
         {subject.code}
-        <div className={cn(
-          "absolute -top-1 -right-1 w-3 h-3 rounded-lg border-2 border-white",
-          subject.status === 'Inativo' ? "bg-slate-300" : "bg-emerald-500"
-        )} />
       </div>
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className="text-sm font-bold text-[#131b2e] truncate">{subject.name}</p>
-          <span className={cn(
-            "px-1.5 py-0.5 text-[8px] font-bold rounded uppercase",
-            subject.status === 'Inativo' ? "bg-slate-100 text-slate-500" : "bg-green-100 text-green-700"
-          )}>
-            {subject.status || 'Ativo'}
-          </span>
-          {showUnit && unitName && (
-            <span className="px-1.5 py-0.5 text-[8px] font-bold rounded uppercase bg-blue-50 text-blue-800 border border-blue-100/80">
-              {unitName}
+        <div className="flex items-center justify-between gap-2">
+          <p className={cn("text-sm font-semibold truncate", isInactive ? "text-slate-500" : "text-[#131b2e]")}>
+            {subject.name}
+          </p>
+          {isInactive && (
+            <span className="text-[10px] font-semibold text-slate-400 shrink-0">
+              Inativa
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          <p className="text-[10px] text-slate-500 truncate">
-            {subject.year ? `${subject.year} • ` : ''}
-            {subject.semester ? `${subject.semester} • ` : ''} 
-            {teacherName 
-              ? `Prof: ${teacherName}` 
-              : (qualifiedCount && qualifiedCount > 0 
-                  ? `${qualifiedCount} prof. habilitado${qualifiedCount > 1 ? 's' : ''}` 
-                  : 'Sem Professor')}
-          </p>
-        </div>
+        <p className="text-[11px] text-slate-500 truncate tabular-nums mt-0.5">
+          {metaParts.join(' · ')}
+          {showUnit && unitName ? ` · ${unitName}` : ''}
+        </p>
       </div>
     </button>
   );
@@ -139,13 +159,20 @@ export function Subjects() {
   const { canDelete } = useAuth();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [classes, setClasses] = useState<any[]>([]);
+  const [assessments, setAssessments] = useState<any[]>([]);
+  const [grades, setGrades] = useState<any[]>([]);
+  const [attendances, setAttendances] = useState<any[]>([]);
+  const [defaultMonthlyFee, setDefaultMonthlyFee] = useState<number>(100);
   const [inst, setInst] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [busyLinkAction, setBusyLinkAction] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Ativo' | 'Inativo' | 'Todos' | ''>('Ativo');
   const [semesterFilter, setSemesterFilter] = useState<string>('Todos');
   const [sortBy, setSortBy] = useState<'name' | 'code' | 'year'>('year');
   const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
+  const [detailTab, setDetailTab] = useState<'form' | 'classes' | 'teachers' | 'academic'>('form');
   const [isEditing, setIsEditing] = useState(false);
   const [hoverShowList, setHoverShowList] = useState(false);
   const [formData, setFormData] = useState<Partial<Subject>>({});
@@ -154,6 +181,12 @@ export function Subjects() {
     message: string;
     isReactivate: boolean;
     newStatus: 'Ativo' | 'Inativo';
+  } | null>(null);
+  const [impactConfirm, setImpactConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
   } | null>(null);
   const [subjectDeleteSafety, setSubjectDeleteSafety] = useState<EntityHistorySafetyCheckResult | null>(null);
   const [checkingSubjectSafety, setCheckingSubjectSafety] = useState(false);
@@ -199,10 +232,24 @@ export function Subjects() {
   const fetchSubjects = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [subjectsData, teachersData, instData] = await Promise.all([
+      const [
+        subjectsData,
+        teachersData,
+        instData,
+        classesData,
+        assessmentsData,
+        gradesData,
+        attendancesData,
+        finConfig
+      ] = await Promise.all([
         fetchAll('subjects', '*', 'name', true),
         fetchAll('teachers', '*', 'name', true),
-        fetchAll('institution_settings')
+        fetchAll('institution_settings'),
+        fetchAll('classes', '*', 'name', true).catch(() => []),
+        fetchAll('assessments').catch(() => []),
+        fetchAll('grades').catch(() => []),
+        fetchAll('attendances').catch(() => []),
+        financialConfigService.getSettings().catch(() => null)
       ]);
       
       const normalizedSubjects = (subjectsData || []).map((s: Subject) => {
@@ -225,31 +272,18 @@ export function Subjects() {
           }
         }
         if (normalized.year) {
-          const yrStr = String(normalized.year).toLowerCase();
-          if (yrStr.includes('5º') || yrStr.includes('5°') || yrStr.includes('5 ano') || yrStr.includes('5ª') || yrStr.includes('5a') || yrStr.includes('5th')) {
-            normalized.year = 'Curso Extra';
-          }
+          normalized.year = normalizeSubjectYearLabel(normalized.year);
+        }
+        if (normalized.semester) {
+          normalized.semester = normalizeSubjectSemesterLabel(normalized.semester);
         }
         return normalized;
       });
 
-      const normalizedTeachers = (teachersData || []).map((t: Teacher) => {
-        let normalized = { ...t };
-        let sIds = normalized.subject_ids || [];
-        
-        if (typeof sIds === 'string' && (sIds as string).startsWith('{')) {
-          sIds = (sIds as string).replace(/[{}]/g, '').split(',').filter(Boolean);
-        }
-        
-        if ((!sIds || sIds.length === 0) && normalized.observations) {
-          const match = normalized.observations.match(/\[SUBJECTS:(\[[\s\S]*?\])\]/);
-          if (match && match[1]) {
-            try { sIds = JSON.parse(match[1]); } catch (e) {}
-          }
-        }
-        normalized.subject_ids = Array.isArray(sIds) ? sIds : [];
-        return normalized;
-      });
+      const normalizedTeachers = (teachersData || []).map((t: Teacher) => ({
+        ...t,
+        subject_ids: extractTeacherSubjectIds(t)
+      }));
 
       // Deduplica disciplinas e professores por ID para garantir chaves únicas
       const seenSubIds = new Set<string>();
@@ -276,9 +310,25 @@ export function Subjects() {
         }
       }
 
+      const normalizedClasses = (classesData || []).map((cls: any) => normalizeClass(cls, uniqueSubjects));
+
       setSubjects(uniqueSubjects);
       setTeachers(uniqueTeachers);
+      setClasses(normalizedClasses);
+      setAssessments(assessmentsData || []);
+      setGrades(gradesData || []);
+      setAttendances(attendancesData || []);
+      if (finConfig && Number(finConfig.default_monthly_fee) > 0) {
+        setDefaultMonthlyFee(Number(finConfig.default_monthly_fee));
+      }
       if (instData && instData.length > 0) setInst(instData[0]);
+
+      // Refresh selectedSubject snapshot with freshly normalized data
+      setSelectedSubject(prev => {
+        if (!prev) return prev;
+        const fresh = uniqueSubjects.find(s => s.id === prev.id);
+        return fresh || prev;
+      });
     } catch (error) {
       console.error('Error fetching subjects:', error);
     } finally {
@@ -288,24 +338,51 @@ export function Subjects() {
 
   const getQualifiedTeachers = React.useCallback((subjectId?: string) => {
     if (!subjectId) return [];
-    return teachers.filter(t => {
-      let sIds = t.subject_ids || [];
-      if (typeof sIds === 'string' && (sIds as string).startsWith('{')) {
-        sIds = (sIds as string).replace(/[{}]/g, '').split(',').filter(Boolean);
-      }
-      if ((!sIds || sIds.length === 0) && t.observations) {
-        const match = t.observations.match(/\[SUBJECTS:(\[[\s\S]*?\])\]/);
-        if (match && match[1]) {
-          try { sIds = JSON.parse(match[1]); } catch (e) {}
-        }
-      }
-      return Array.isArray(sIds) && sIds.includes(subjectId);
-    });
+    return teachers.filter(t => extractTeacherSubjectIds(t).includes(String(subjectId)));
   }, [teachers]);
+
+  const linkedClassesCountBySubject = React.useMemo(() => {
+    const map = new Map<string, number>();
+    classes.forEach(cls => {
+      const seenForClass = new Set<string>();
+      const candidateIds = [
+        cls.subject_id_sem1_h1,
+        cls.subject_id_sem1_h2,
+        cls.subject_id_sem2_h1,
+        cls.subject_id_sem2_h2,
+        cls.subject_id_sem1,
+        cls.subject_id_sem2,
+        ...(Array.isArray(cls.subject_ids) ? cls.subject_ids : [])
+      ].filter(Boolean);
+      candidateIds.forEach(id => {
+        const key = String(id);
+        if (!seenForClass.has(key)) {
+          seenForClass.add(key);
+          map.set(key, (map.get(key) || 0) + 1);
+        }
+      });
+    });
+    return map;
+  }, [classes]);
 
   const currentSubjectId = selectedSubject?.id || formData.id;
   const qualifiedTeachers = getQualifiedTeachers(currentSubjectId);
   const otherTeachers = teachers.filter(t => !qualifiedTeachers.some(qt => qt.id === t.id));
+
+  const currentSubjectStats = React.useMemo(() => {
+    if (!currentSubjectId) {
+      return { classesCount: 0, activeClassesCount: 0, assessmentsCount: 0, gradesCount: 0, attendancesCount: 0 };
+    }
+    const sid = String(currentSubjectId);
+    const linked = classes.filter(c => Boolean(findSubjectAllocationInClass(c, sid)));
+    return {
+      classesCount: linked.length,
+      activeClassesCount: linked.filter(c => !c.status || c.status === 'Ativo').length,
+      assessmentsCount: assessments.filter(a => String(a.subject_id) === sid).length,
+      gradesCount: grades.filter(g => String(g.subject_id) === sid).length,
+      attendancesCount: attendances.filter(a => String(a.subject_id) === sid).length
+    };
+  }, [currentSubjectId, classes, assessments, grades, attendances]);
 
   useEffect(() => {
     fetchSubjects();
@@ -313,7 +390,12 @@ export function Subjects() {
 
   const handleSelectSubject = React.useCallback((subject: Subject) => {
     setSelectedSubject(subject);
-    setFormData(subject);
+    setFormData({
+      ...subject,
+      year: normalizeSubjectYearLabel(subject.year),
+      semester: normalizeSubjectSemesterLabel(subject.semester)
+    });
+    setDetailTab('form');
     setIsEditing(false);
     setHoverShowList(false);
   }, []);
@@ -430,6 +512,7 @@ export function Subjects() {
 
   const handleNew = () => {
     setSelectedSubject(null);
+    setDetailTab('form');
     
     // Suggest next numeric code
     const maxCode = subjects.reduce((max, s) => {
@@ -452,29 +535,40 @@ export function Subjects() {
     setHoverShowList(false);
   };
 
-  const handleSave = async () => {
-    if (selectedSubject && !canManipulateSubject(selectedSubject)) {
-      setNotification({
-        type: 'error',
-        message: 'Você não tem permissão para alterar disciplinas de outra unidade.'
-      });
-      return;
-    }
+  const ensureTeacherQualifiedForSubject = async (teacherId: string, subjectId: string) => {
+    if (!teacherId || !subjectId) return;
+    const teacherObj = teachers.find(t => String(t.id) === String(teacherId));
+    if (!teacherObj) return;
+    const existingIds = extractTeacherSubjectIds(teacherObj);
+    if (existingIds.includes(String(subjectId))) return;
+    const { updatedTeacher, persistPayload } = buildTeacherPersistPayload(teacherObj, [
+      ...existingIds,
+      String(subjectId)
+    ]);
+    await saveData('teachers', teacherObj.id, persistPayload);
+    setTeachers(prev => prev.map(t => t.id === teacherObj.id ? updatedTeacher : t));
+  };
 
+  const executeSaveSubject = async () => {
     try {
       setLoading(true);
       
-      // PROACTIVE METADATA SYNC:
-      // Always sync year, semester, teacher_id and unit_id into program_content metadata 
-      // before saving. This ensures data persistence even if Supabase columns are missing.
-      const syncData = { ...formData };
+      const normalizedYear = normalizeSubjectYearLabel(formData.year);
+      const normalizedSemester = normalizeSubjectSemesterLabel(formData.semester);
+      const syncData: any = {
+        ...formData,
+        year: normalizedYear,
+        semester: normalizedSemester
+      };
       const metadata: any = {};
-      if (formData.year) metadata.year = formData.year;
-      if (formData.semester) metadata.semester = formData.semester;
+      if (normalizedYear) metadata.year = normalizedYear;
+      if (normalizedSemester) metadata.semester = normalizedSemester;
       if (formData.teacher_id) metadata.teacher_id = formData.teacher_id;
       if (formData.monthly_fee !== undefined && formData.monthly_fee !== null && String(formData.monthly_fee).trim() !== '') {
         metadata.monthly_fee = Number(formData.monthly_fee);
         syncData.monthly_fee = Number(formData.monthly_fee);
+      } else {
+        syncData.monthly_fee = null;
       }
       
       const subjectUnitId = (!canSwitchUnit && isRestricted && globalUnitId && globalUnitId !== 'all')
@@ -483,18 +577,25 @@ export function Subjects() {
       metadata.unit_id = subjectUnitId;
       syncData.unit_id = subjectUnitId;
       
+      const cleanContent = getCleanProgramContent(syncData.program_content);
       if (Object.keys(metadata).length > 0) {
         const metadataStr = `[METADATA:${JSON.stringify(metadata)}]`;
-        // Clean up existing metadata and any orphaned closing brackets
-        let cleanContent = (syncData.program_content || '')
-          .replace(/\[METADATA:\{[\s\S]*?\}\]/g, '')
-          .replace(/\}\]$/g, '') // Remove orphaned trailing bracket if any
-          .trim();
         syncData.program_content = (cleanContent + (cleanContent ? '\n' : '') + metadataStr).trim();
+      } else {
+        syncData.program_content = cleanContent;
       }
 
-      await saveData('subjects', selectedSubject?.id, syncData);
+      const savedId = await saveData('subjects', selectedSubject?.id, syncData);
+      const effectiveSubjectId = selectedSubject?.id || savedId;
+
+      // Bidirectional sync: ensure primary teacher is also marked as qualified for this subject
+      if (formData.teacher_id && effectiveSubjectId) {
+        await ensureTeacherQualifiedForSubject(formData.teacher_id, effectiveSubjectId).catch(err => {
+          console.warn('Não foi possível sincronizar habilitação do professor titular:', err);
+        });
+      }
       
+      setFormData(prev => ({ ...prev, id: effectiveSubjectId, year: normalizedYear, semester: normalizedSemester, unit_id: subjectUnitId }));
       setNotification({
         type: 'success',
         message: selectedSubject ? 'Disciplina atualizada com sucesso!' : 'Nova disciplina criada com sucesso!'
@@ -511,6 +612,210 @@ export function Subjects() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSave = async () => {
+    if (selectedSubject && !canManipulateSubject(selectedSubject)) {
+      setNotification({
+        type: 'error',
+        message: 'Você não tem permissão para alterar disciplinas de outra unidade.'
+      });
+      return;
+    }
+
+    if (!formData.name?.trim()) {
+      setNotification({
+        type: 'error',
+        message: 'Informe o nome da disciplina antes de salvar.'
+      });
+      return;
+    }
+
+    // Impact warning when modifying critical fields of a subject linked to active classes or records
+    if (selectedSubject) {
+      const changes: string[] = [];
+      const prevYear = normalizeSubjectYearLabel(selectedSubject.year);
+      const nextYear = normalizeSubjectYearLabel(formData.year);
+      const prevSem = normalizeSubjectSemesterLabel(selectedSubject.semester);
+      const nextSem = normalizeSubjectSemesterLabel(formData.semester);
+      if (prevYear !== nextYear) changes.push(`Ano (${prevYear || '---'} → ${nextYear || '---'})`);
+      if (prevSem !== nextSem) changes.push(`Semestre (${prevSem || '---'} → ${nextSem || '---'})`);
+      if ((selectedSubject.teacher_id || '') !== (formData.teacher_id || '')) changes.push('Professor titular');
+      if (selectedSubject.status !== 'Inativo' && formData.status === 'Inativo') changes.push('Situação → Inativa');
+
+      const hasImpactLinks =
+        currentSubjectStats.activeClassesCount > 0 ||
+        currentSubjectStats.assessmentsCount > 0 ||
+        currentSubjectStats.attendancesCount > 0;
+
+      if (changes.length > 0 && hasImpactLinks) {
+        const parts: string[] = [];
+        if (currentSubjectStats.activeClassesCount > 0) parts.push(`${currentSubjectStats.activeClassesCount} turma(s) ativa(s)`);
+        if (currentSubjectStats.assessmentsCount > 0) parts.push(`${currentSubjectStats.assessmentsCount} avaliação(ões)`);
+        if (currentSubjectStats.attendancesCount > 0) parts.push(`${currentSubjectStats.attendancesCount} chamada(s)`);
+
+        setImpactConfirm({
+          title: 'Confirmar alteração com vínculos ativos',
+          message: `Você alterou ${changes.join(', ')}. Esta disciplina possui vínculo com ${parts.join(', ')}. O histórico existente será preservado. Deseja salvar as alterações?`,
+          confirmLabel: 'Salvar alterações',
+          onConfirm: async () => {
+            setImpactConfirm(null);
+            await executeSaveSubject();
+          }
+        });
+        return;
+      }
+    }
+
+    await executeSaveSubject();
+  };
+
+  // Cross-module actions inside Turmas & Professores tabs
+  const handleAssignClassSlot = async (cls: any, slotKey: ClassSlotKey) => {
+    if (!selectedSubject?.id) return;
+    setBusyLinkAction(true);
+    try {
+      const { updatedClass, persistPayload } = applySubjectToClassSlot(cls, selectedSubject.id, slotKey);
+      await saveData('classes', cls.id, persistPayload);
+      setClasses(prev => prev.map(c => c.id === cls.id ? updatedClass : c));
+      setNotification({
+        type: 'success',
+        message: `Disciplina vinculada em "${cls.name}" com sucesso.`
+      });
+    } catch (err: any) {
+      console.error('Erro ao vincular turma:', err);
+      setNotification({
+        type: 'error',
+        message: 'Não foi possível atualizar o vínculo com a turma.'
+      });
+    } finally {
+      setBusyLinkAction(false);
+    }
+  };
+
+  const handleUnlinkClass = (cls: any, linkedCounts: { assessments: number; grades: number; attendances: number }) => {
+    if (!selectedSubject?.id) return;
+    const performUnlink = async () => {
+      setImpactConfirm(null);
+      setBusyLinkAction(true);
+      try {
+        const { updatedClass, persistPayload } = applySubjectToClassSlot(cls, selectedSubject.id, null);
+        await saveData('classes', cls.id, persistPayload);
+        setClasses(prev => prev.map(c => c.id === cls.id ? updatedClass : c));
+        setNotification({
+          type: 'success',
+          message: `Disciplina desvinculada de "${cls.name}".`
+        });
+      } catch (err: any) {
+        console.error('Erro ao desvincular turma:', err);
+        setNotification({
+          type: 'error',
+          message: 'Não foi possível desvincular a disciplina desta turma.'
+        });
+      } finally {
+        setBusyLinkAction(false);
+      }
+    };
+
+    const hasHistory = linkedCounts.assessments > 0 || linkedCounts.grades > 0 || linkedCounts.attendances > 0;
+    setImpactConfirm({
+      title: 'Desvincular disciplina da turma?',
+      message: hasHistory
+        ? `Atenção: existem ${linkedCounts.assessments} avaliação(ões), ${linkedCounts.grades} nota(s) e ${linkedCounts.attendances} chamada(s) registradas em "${cls.name}". Ao desvincular, os registros históricos não serão apagados, mas a disciplina sairá da grade horária da turma.`
+        : `Deseja remover "${selectedSubject.name}" da grade horária de "${cls.name}"?`,
+      confirmLabel: 'Confirmar desvinculação',
+      onConfirm: performUnlink
+    });
+  };
+
+  const handleToggleTeacherQualification = async (teacher: any, shouldQualify: boolean) => {
+    if (!selectedSubject?.id) return;
+    setBusyLinkAction(true);
+    try {
+      const currentIds = extractTeacherSubjectIds(teacher);
+      const nextIds = shouldQualify
+        ? Array.from(new Set([...currentIds, String(selectedSubject.id)]))
+        : currentIds.filter(id => id !== String(selectedSubject.id));
+      const { updatedTeacher, persistPayload } = buildTeacherPersistPayload(teacher, nextIds);
+      await saveData('teachers', teacher.id, persistPayload);
+      setTeachers(prev => prev.map(t => t.id === teacher.id ? updatedTeacher : t));
+      setNotification({
+        type: 'success',
+        message: shouldQualify
+          ? `${teacher.name} habilitado(a) para esta disciplina.`
+          : `${teacher.name} removido(a) das habilitações desta disciplina.`
+      });
+    } catch (err: any) {
+      console.error('Erro ao atualizar habilitação do professor:', err);
+      setNotification({
+        type: 'error',
+        message: 'Não foi possível sincronizar a habilitação do professor.'
+      });
+    } finally {
+      setBusyLinkAction(false);
+    }
+  };
+
+  const handleSetPrimaryTeacher = async (teacherId: string) => {
+    if (!selectedSubject?.id) return;
+    setBusyLinkAction(true);
+    try {
+      const baseSubject = { ...selectedSubject, teacher_id: teacherId || '' };
+      const metadata: any = {};
+      const normYear = normalizeSubjectYearLabel(baseSubject.year);
+      const normSem = normalizeSubjectSemesterLabel(baseSubject.semester);
+      if (normYear) metadata.year = normYear;
+      if (normSem) metadata.semester = normSem;
+      if (teacherId) metadata.teacher_id = teacherId;
+      if (baseSubject.monthly_fee !== undefined && baseSubject.monthly_fee !== null && Number(baseSubject.monthly_fee) >= 0) {
+        metadata.monthly_fee = Number(baseSubject.monthly_fee);
+      }
+      metadata.unit_id = baseSubject.unit_id || 'matriz';
+      const cleanContent = getCleanProgramContent(baseSubject.program_content);
+      const nextProgramContent = `${cleanContent}${cleanContent ? '\n' : ''}[METADATA:${JSON.stringify(metadata)}]`.trim();
+
+      await saveData('subjects', selectedSubject.id, {
+        teacher_id: teacherId || null,
+        program_content: nextProgramContent
+      });
+
+      if (teacherId) {
+        await ensureTeacherQualifiedForSubject(teacherId, selectedSubject.id);
+      }
+
+      const updatedSubj: Subject = {
+        ...selectedSubject,
+        teacher_id: teacherId || '',
+        program_content: nextProgramContent
+      };
+      setSelectedSubject(updatedSubj);
+      setFormData(prev => ({ ...prev, teacher_id: teacherId || '', program_content: nextProgramContent }));
+      setSubjects(prev => prev.map(s => s.id === selectedSubject.id ? updatedSubj : s));
+      setNotification({
+        type: 'success',
+        message: teacherId
+          ? 'Professor titular definido e sincronizado nas habilitações.'
+          : 'Titularidade removida desta disciplina.'
+      });
+    } catch (err: any) {
+      console.error('Erro ao definir titular:', err);
+      setNotification({
+        type: 'error',
+        message: 'Não foi possível atualizar o professor titular.'
+      });
+    } finally {
+      setBusyLinkAction(false);
+    }
+  };
+
+  const handleNavigateModule = (
+    path: string,
+    redirect?: { classId?: string; subjectId?: string; periodId?: string }
+  ) => {
+    if (path === '/grades' && redirect?.classId && redirect?.subjectId) {
+      sessionStorage.setItem('grades_redirect', JSON.stringify(redirect));
+    }
+    navigate(path);
   };
 
   const handleToggleSubjectStatus = React.useCallback(async () => {
@@ -887,6 +1192,7 @@ export function Subjects() {
                 onSelect={handleSelectSubject}
                 teacherName={teacher?.name}
                 qualifiedCount={qualCount}
+                linkedClassesCount={linkedClassesCountBySubject.get(String(subject.id)) || 0}
                 showUnit={hasMultipleUnits}
                 unitName={subject.unit_id === 'all' ? 'Institucional' : getUnitName(subject.unit_id)}
               />
@@ -918,7 +1224,7 @@ export function Subjects() {
 
         {selectedSubject || isEditing ? (
           <>
-            <div className="p-4 border-b border-slate-50 bg-slate-50/50">
+            <div className="px-5 py-4 border-b border-slate-200 bg-white shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -926,448 +1232,492 @@ export function Subjects() {
                   setIsEditing(false);
                 }}
                 title="Fechar ficha e retornar para a lista de disciplinas"
-                className="lg:hidden mb-3 px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer shadow-xs"
+                className="lg:hidden mb-3 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeft size={14} />
-                <span>Ver Lista Completa de Disciplinas</span>
+                <span>Voltar à lista</span>
               </button>
-              <div className="max-w-4xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-800">
-                  <BookOpen size={32} />
-                </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-[#131b2e]">
+
+              <div className="max-w-5xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
+                    <BookOpen size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-bold text-[#131b2e] truncate leading-snug">
                       {isEditing ? (selectedSubject ? 'Editar Disciplina' : 'Nova Disciplina') : formData.name}
                     </h3>
-                    <div className="flex items-center gap-2 text-xs text-slate-500 font-medium flex-wrap">
-                      <span>Código: {formData.code}</span>
+                    <p className="text-xs text-slate-500 tabular-nums mt-0.5 truncate">
+                      <span>Cód. {formData.code || '---'}</span>
                       {formData.year && (
                         <>
-                          <span className="w-1 h-1 rounded-full bg-slate-300" />
-                          <span className="text-slate-900 font-bold">{formData.year}</span>
+                          <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                          <span className="font-semibold text-slate-700">{normalizeSubjectYearLabel(formData.year)}</span>
                         </>
                       )}
                       {formData.semester && (
                         <>
-                          <span className="w-1 h-1 rounded-full bg-slate-300" />
-                          <span className="text-slate-800 font-bold">{formData.semester}</span>
+                          <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                          <span className="font-semibold text-slate-700">{normalizeSubjectSemesterLabel(formData.semester)}</span>
                         </>
                       )}
                       {formData.teacher_id && (
                         <>
-                          <span className="w-1 h-1 rounded-full bg-slate-300" />
-                          <span className="text-slate-600">Prof: {teachers.find(t => t.id === formData.teacher_id)?.name}</span>
+                          <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                          <span>Prof. {teachers.find(t => t.id === formData.teacher_id)?.name || '---'}</span>
                         </>
                       )}
                       {hasMultipleUnits && (
                         <>
-                          <span className="w-1 h-1 rounded-full bg-slate-300" />
-                          <span className="px-2 py-0.5 text-[9px] font-bold rounded bg-blue-50 text-blue-800 border border-blue-200 uppercase">
-                            {formData.unit_id === 'all' ? 'Institucional' : getUnitName(formData.unit_id)}
-                          </span>
+                          <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                          <span>{formData.unit_id === 'all' ? 'Todas as Unidades' : getUnitName(formData.unit_id)}</span>
                         </>
                       )}
-                      <span className="w-1 h-1 rounded-full bg-slate-300" />
-                      {formData.monthly_fee !== undefined && formData.monthly_fee !== null && Number(formData.monthly_fee) > 0 ? (
-                        <span className="px-2 py-0.5 text-[9px] font-bold rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          Contribuição: R$ {Number(formData.monthly_fee).toFixed(2)} (Específica)
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 text-[9px] font-medium rounded bg-slate-100 text-slate-600 border border-slate-200" title="Caso não haja valor específico, o sistema aplica o valor padrão definido">
-                          Contribuição: Valor Padrão Definido
-                        </span>
-                      )}
-                    </div>
-                  </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto md:justify-end">
-                {isEditing ? (
-                  <>
-                    {selectedSubject && canManipulateSubject(selectedSubject) && (
-                      canDelete ? (
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleOpenDeleteConfirm();
-                          }}
-                          className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wide mr-auto", SYS_BTN.delete)}
-                          title="Excluir Disciplina"
-                        >
-                          <Trash2 size={16} />
-                          <span>Excluir</span>
-                        </button>
-                      ) : (
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleToggleSubjectStatus();
-                          }}
-                          className={cn(
-                            "h-10 px-4 border rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wide mr-auto",
-                            formData.status === 'Inativo'
-                              ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
-                              : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
-                          )}
-                          title={formData.status === 'Inativo' ? "Reativar Disciplina" : "Inativar Disciplina (Exclusão física vedada para Assistente)"}
-                        >
-                          <UserX size={16} />
-                          <span>{formData.status === 'Inativo' ? "Reativar" : "Inativar"}</span>
-                        </button>
-                      )
+                      <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                      <span className={cn("font-semibold", formData.status === 'Inativo' ? "text-slate-400" : "text-emerald-700")}>
+                        {formData.status || 'Ativo'}
+                      </span>
+                    </p>
+                    {selectedSubject && (
+                      <p className="text-[11px] text-slate-400 tabular-nums mt-0.5">
+                        {currentSubjectStats.classesCount} {currentSubjectStats.classesCount === 1 ? 'turma' : 'turmas'}
+                        <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                        {currentSubjectStats.assessmentsCount} {currentSubjectStats.assessmentsCount === 1 ? 'avaliação' : 'avaliações'}
+                        <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                        {currentSubjectStats.attendancesCount} {currentSubjectStats.attendancesCount === 1 ? 'chamada' : 'chamadas'}
+                        {formData.monthly_fee !== undefined && formData.monthly_fee !== null && Number(formData.monthly_fee) > 0 && (
+                          <>
+                            <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                            <span className="text-slate-600 font-medium">
+                              Contribuição R$ {Number(formData.monthly_fee).toFixed(2).replace('.', ',')}
+                            </span>
+                          </>
+                        )}
+                      </p>
                     )}
-                    <button 
-                      onClick={() => setIsEditing(false)}
-                      title="Cancelar alterações nesta disciplina"
-                      className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.cancel)}
-                    >
-                      <X size={15} />
-                      <span>Cancelar</span>
-                    </button>
-                    <button 
-                      onClick={handleSave}
-                      title="Salvar alterações cadastrais da disciplina"
-                      className={cn("h-10 px-6 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.save)}
-                    >
-                      <Save size={16} />
-                      <span>Salvar Disciplina</span>
-                    </button>
-                  </>
-                ) : (
-                  selectedSubject && (
-                    <div className="flex gap-2 items-center">
-                      <button 
-                        onClick={() => {
-                          setSelectedSubject(null);
-                          setIsEditing(false);
-                        }}
-                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
-                        title="Fechar Ficha (Voltar à lista)"
-                        aria-label="Fechar Ficha"
-                      >
-                        <ArrowLeft size={18} />
-                      </button>
+                  </div>
+                </div>
 
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {isEditing ? (
+                    <>
+                      {selectedSubject && canManipulateSubject(selectedSubject) && (
+                        canDelete ? (
+                          <button 
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleOpenDeleteConfirm();
+                            }}
+                            className={cn("h-9 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5", SYS_BTN.delete)}
+                            title="Excluir Disciplina"
+                          >
+                            <Trash2 size={14} />
+                            <span>Excluir</span>
+                          </button>
+                        ) : (
+                          <button 
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleToggleSubjectStatus();
+                            }}
+                            className={cn(
+                              "h-9 px-3 border rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer",
+                              formData.status === 'Inativo'
+                                ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                                : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                            )}
+                            title={formData.status === 'Inativo' ? "Reativar Disciplina" : "Inativar Disciplina"}
+                          >
+                            <UserX size={14} />
+                            <span>{formData.status === 'Inativo' ? "Reativar" : "Inativar"}</span>
+                          </button>
+                        )
+                      )}
                       <button 
+                        type="button"
                         onClick={() => {
-                          try {
-                            window.print();
-                          } catch (err) {
-                            console.error("Print failed:", err);
-                            setNotification({
-                              type: 'error',
-                              message: 'A impressão direta é bloqueada pelo navegador dentro do painel de visualização. Por favor, abra o sistema em uma nova aba para imprimir.'
+                          if (selectedSubject) {
+                            setFormData({
+                              ...selectedSubject,
+                              year: normalizeSubjectYearLabel(selectedSubject.year),
+                              semester: normalizeSubjectSemesterLabel(selectedSubject.semester)
                             });
                           }
+                          setIsEditing(false);
                         }}
-                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
-                        title="Imprimir Disciplina"
-                        aria-label="Imprimir Disciplina"
+                        className={cn("h-9 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5", SYS_BTN.cancel)}
                       >
-                        <Printer size={16} />
+                        <X size={14} />
+                        <span>Cancelar</span>
                       </button>
-
-                      {canManipulateSubject(selectedSubject) ? (
+                      <button 
+                        type="button"
+                        onClick={handleSave}
+                        className={cn("h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-1.5", SYS_BTN.save)}
+                      >
+                        <Save size={14} />
+                        <span>Salvar</span>
+                      </button>
+                    </>
+                  ) : (
+                    selectedSubject && (
+                      <div className="flex gap-2 items-center">
                         <button 
-                          onClick={() => setIsEditing(true)}
-                          className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.editSoft)}
-                          title="Editar Disciplina"
-                          aria-label="Editar Disciplina"
+                          type="button"
+                          onClick={() => {
+                            setSelectedSubject(null);
+                            setIsEditing(false);
+                          }}
+                          className={cn("h-9 w-9 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
+                          title="Fechar Ficha (Voltar à lista)"
+                          aria-label="Fechar Ficha"
                         >
-                          <Edit2 size={16} />
+                          <ArrowLeft size={16} />
                         </button>
-                      ) : (
-                        <span className="px-2.5 py-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200">
-                          Somente Leitura (Outra Unidade)
+                        <button 
+                          type="button"
+                          onClick={() => {
+                            try {
+                              window.print();
+                            } catch (err) {
+                              console.error("Print failed:", err);
+                              setNotification({
+                                type: 'error',
+                                message: 'A impressão direta é bloqueada pelo navegador dentro do painel de visualização. Por favor, abra o sistema em uma nova aba para imprimir.'
+                              });
+                            }
+                          }}
+                          className={cn("h-9 w-9 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
+                          title="Imprimir Ficha da Disciplina"
+                          aria-label="Imprimir Disciplina"
+                        >
+                          <Printer size={15} />
+                        </button>
+                        {canManipulateSubject(selectedSubject) ? (
+                          <button 
+                            type="button"
+                            onClick={() => {
+                              setDetailTab('form');
+                              setIsEditing(true);
+                            }}
+                            className={cn("h-9 px-3.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold", SYS_BTN.editSoft)}
+                            title="Editar Disciplina"
+                          >
+                            <Edit2 size={14} />
+                            <span>Editar</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-amber-800">
+                            Somente leitura
+                          </span>
+                        )}
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
+
+              {/* Clean Underline Navigation Tabs */}
+              {selectedSubject && !isEditing && (
+                <div className="max-w-5xl mx-auto flex items-center gap-5 mt-3 -mb-4 overflow-x-auto">
+                  {([
+                    { key: 'form', label: 'Cadastro' },
+                    { key: 'classes', label: 'Turmas & Horários', count: currentSubjectStats.classesCount },
+                    { key: 'teachers', label: 'Professores', count: qualifiedTeachers.length },
+                    { key: 'academic', label: 'Acadêmico', count: currentSubjectStats.assessmentsCount + currentSubjectStats.attendancesCount }
+                  ] as const).map(t => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setDetailTab(t.key)}
+                      className={cn(
+                        "pb-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer tabular-nums",
+                        detailTab === t.key
+                          ? "border-indigo-600 text-indigo-700"
+                          : "border-transparent text-slate-500 hover:text-slate-800"
+                      )}
+                    >
+                      {t.label}
+                      {'count' in t && (
+                        <span className={cn(
+                          "ml-1.5 text-[11px]",
+                          detailTab === t.key ? "text-indigo-500" : "text-slate-400"
+                        )}>
+                          {t.count}
                         </span>
                       )}
-                    </div>
-                  )
-                )}
-              </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          </div>
 
-          <div className="flex-1 overflow-y-auto p-4">
-              <div className="max-w-4xl mx-auto space-y-4">
-                {/* Basic Info */}
-                <section className="space-y-3">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                    <Code size={14} />
-                    Identificação
-                  </h4>
-                  <div className="grid grid-cols-12 gap-3">
-                    <div className="col-span-12 sm:col-span-3 space-y-1">
-                      <label className="text-xs font-bold text-slate-700">Código</label>
-                      <input 
-                        type="text"
-                        disabled={!isEditing}
-                        value={formData.code || ''}
-                        onChange={(e) => setFormData({...formData, code: e.target.value})}
-                        onKeyDown={handleKeyDown}
-                        title="Código identificador da disciplina (ex: TEO101)"
-                        className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                      />
-                    </div>
-                    <div className="col-span-12 sm:col-span-9 space-y-1">
-                      <label className="text-xs font-bold text-slate-700">Nome da Disciplina</label>
-                      <input 
-                        type="text"
-                        disabled={!isEditing}
-                        value={formData.name || ''}
-                        onChange={(e) => setFormData({...formData, name: e.target.value})}
-                        onKeyDown={handleKeyDown}
-                        title="Nome oficial da disciplina no currículo"
-                        className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                      />
-                    </div>
-                    {hasMultipleUnits && (
-                      <div className="col-span-12 sm:col-span-6 space-y-1">
-                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <Building2 size={13} className="text-blue-900" />
-                          Unidade / Polo
-                        </label>
-                        <select
-                          disabled={!isEditing || (!canSwitchUnit && isRestricted)}
-                          value={formData.unit_id || (globalUnitId !== 'all' ? globalUnitId : 'matriz')}
-                          onChange={(e) => setFormData({ ...formData, unit_id: e.target.value })}
-                          title="Selecionar unidade ou polo ao qual a disciplina pertence"
-                          className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60 font-medium"
-                        >
-                          {canSwitchUnit && <option value="all">🌐 Ambos / Todas as Unidades (Geral)</option>}
-                          {activeUnits.map(u => (
-                            <option key={u.id} value={u.id}>
-                              {u.name} {u.is_main || u.id === 'matriz' ? '(Matriz)' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    <div className="col-span-12 grid grid-cols-12 gap-3 pt-2">
-                      <div className="col-span-12 md:col-span-8 space-y-1">
-                        <label className="text-xs font-bold text-slate-700">Ano</label>
-                        <div className="flex bg-slate-50 p-1 rounded-lg gap-1 flex-wrap">
-                          {['1º Ano', '2º Ano', '3º Ano', '4º Ano', 'Curso Extra'].map((year) => (
-                            <button
-                              key={year}
-                              type="button"
-                              disabled={!isEditing}
-                              onClick={() => setFormData({...formData, year})}
-                              title={`Vincular disciplina ao ${year}`}
-                              className={cn(
-                                "flex-1 min-w-[60px] py-2 text-[10px] font-bold rounded-lg transition-all",
-                                formData.year === year 
-                                  ? "bg-white text-slate-800 shadow-sm" 
-                                  : "text-slate-500 hover:text-slate-700 disabled:opacity-50"
-                              )}
-                            >
-                              {year}
-                            </button>
-                          ))}
+            <div className="flex-1 overflow-y-auto p-5">
+              <div className="max-w-5xl mx-auto">
+                {detailTab !== 'form' && selectedSubject && !isEditing ? (
+                  <SubjectLinksPanel
+                    tab={detailTab}
+                    subject={{
+                      id: selectedSubject.id,
+                      name: selectedSubject.name,
+                      code: selectedSubject.code,
+                      year: normalizeSubjectYearLabel(selectedSubject.year),
+                      semester: normalizeSubjectSemesterLabel(selectedSubject.semester),
+                      teacher_id: selectedSubject.teacher_id,
+                      unit_id: selectedSubject.unit_id
+                    }}
+                    classes={classes}
+                    subjects={subjects}
+                    teachers={teachers}
+                    assessments={assessments}
+                    grades={grades}
+                    attendances={attendances}
+                    canEdit={canManipulateSubject(selectedSubject)}
+                    busyAction={busyLinkAction}
+                    onAssignClassSlot={handleAssignClassSlot}
+                    onUnlinkClass={handleUnlinkClass}
+                    onToggleTeacherQualification={handleToggleTeacherQualification}
+                    onSetPrimaryTeacher={handleSetPrimaryTeacher}
+                    onNavigateModule={handleNavigateModule}
+                  />
+                ) : (
+                  <div className="space-y-5">
+                    {/* Compact symmetric 12-column form */}
+                    <section className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+                        <div className="sm:col-span-2 space-y-1">
+                          <label className="text-xs font-semibold text-slate-700">Código</label>
+                          <input 
+                            type="text"
+                            disabled={!isEditing}
+                            value={formData.code || ''}
+                            onChange={(e) => setFormData({...formData, code: e.target.value})}
+                            onKeyDown={handleKeyDown}
+                            title="Código identificador da disciplina (ex: 003)"
+                            className="w-full h-9 px-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-800 tabular-nums focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none disabled:opacity-75 disabled:text-slate-700"
+                          />
                         </div>
-                      </div>
-                      <div className="col-span-12 md:col-span-4 space-y-1">
-                        <label className="text-xs font-bold text-slate-700">Semestre</label>
-                        <div className="flex bg-slate-50 p-1 rounded-lg gap-1">
-                          {['1º Sem.', '2º Sem.', 'Anual'].map((sem) => (
-                            <button
-                              key={sem}
-                              type="button"
-                              disabled={!isEditing}
-                              onClick={() => setFormData({...formData, semester: sem})}
-                              title={`Definir oferta da disciplina como ${sem}`}
-                              className={cn(
-                                "flex-1 py-2 text-[10px] font-bold rounded-lg transition-all",
-                                formData.semester === sem 
-                                  ? "bg-white text-slate-800 shadow-sm" 
-                                  : "text-slate-500 hover:text-slate-700 disabled:opacity-50"
-                              )}
-                            >
-                              {sem}
-                            </button>
-                          ))}
+
+                        <div className="sm:col-span-7 space-y-1">
+                          <label className="text-xs font-semibold text-slate-700">Nome da Disciplina</label>
+                          <input 
+                            type="text"
+                            disabled={!isEditing}
+                            value={formData.name || ''}
+                            onChange={(e) => setFormData({...formData, name: e.target.value})}
+                            onKeyDown={handleKeyDown}
+                            title="Nome oficial da disciplina no currículo"
+                            className="w-full h-9 px-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none disabled:opacity-75 disabled:text-slate-700"
+                          />
                         </div>
-                      </div>
-                    </div>
-                    <div className="col-span-12 md:col-span-8 space-y-1">
-                      <label className="text-xs font-bold text-slate-700">Professor Responsável</label>
-                      <select 
-                        disabled={!isEditing}
-                        value={formData.teacher_id || ''}
-                        onChange={(e) => setFormData({...formData, teacher_id: e.target.value})}
-                        onKeyDown={handleKeyDown}
-                        title="Selecionar professor titular responsável pela disciplina"
-                        className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                      >
-                        <option value="">Selecione o professor responsável...</option>
-                        {qualifiedTeachers.length > 0 ? (
-                          <>
-                            <optgroup label="⭐ Professores Habilitados (que escolheram esta disciplina)">
-                              {qualifiedTeachers.map((teacher, idx) => (
-                                <option key={`q-teach-${teacher.id}-${idx}`} value={teacher.id}>
-                                  ✓ {teacher.name}
+
+                        <div className="sm:col-span-3 space-y-1">
+                          <label className="text-xs font-semibold text-slate-700">Situação</label>
+                          <select 
+                            disabled={!isEditing}
+                            value={formData.status || 'Ativo'}
+                            onChange={(e) => setFormData({...formData, status: e.target.value as any})}
+                            onKeyDown={handleKeyDown}
+                            title="Definir se a disciplina está ativa ou inativa"
+                            className="w-full h-9 px-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none disabled:opacity-75 cursor-pointer"
+                          >
+                            <option value="Ativo">Ativo</option>
+                            <option value="Inativo">Inativo</option>
+                          </select>
+                        </div>
+
+                        <div className={cn("space-y-1", hasMultipleUnits ? "sm:col-span-5" : "sm:col-span-8")}>
+                          <label className="text-xs font-semibold text-slate-700">Ano Curricular</label>
+                          <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-0.5 h-9">
+                            {CANONICAL_SUBJECT_YEARS.map((year) => {
+                              const selected = normalizeSubjectYearLabel(formData.year) === year;
+                              return (
+                                <button
+                                  key={year}
+                                  type="button"
+                                  disabled={!isEditing}
+                                  onClick={() => setFormData({...formData, year})}
+                                  title={`Vincular disciplina ao ${year}`}
+                                  className={cn(
+                                    "flex-1 px-1 text-[11px] font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer disabled:cursor-default",
+                                    selected
+                                      ? "bg-white text-indigo-700 shadow-xs"
+                                      : "text-slate-500 hover:text-slate-800 disabled:hover:text-slate-500"
+                                  )}
+                                >
+                                  {year === 'Curso Extra' ? 'Extra' : year}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className={cn("space-y-1", hasMultipleUnits ? "sm:col-span-3" : "sm:col-span-4")}>
+                          <label className="text-xs font-semibold text-slate-700">Semestre Padrão</label>
+                          <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-0.5 h-9">
+                            {CANONICAL_SUBJECT_SEMESTERS.map((sem) => {
+                              const selected = normalizeSubjectSemesterLabel(formData.semester) === sem;
+                              return (
+                                <button
+                                  key={sem}
+                                  type="button"
+                                  disabled={!isEditing}
+                                  onClick={() => setFormData({...formData, semester: sem})}
+                                  title={`Definir oferta padrão da disciplina como ${sem}`}
+                                  className={cn(
+                                    "flex-1 px-1 text-[11px] font-semibold rounded-md transition-all whitespace-nowrap cursor-pointer disabled:cursor-default",
+                                    selected
+                                      ? "bg-white text-indigo-700 shadow-xs"
+                                      : "text-slate-500 hover:text-slate-800 disabled:hover:text-slate-500"
+                                  )}
+                                >
+                                  {sem}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {hasMultipleUnits && (
+                          <div className="sm:col-span-4 space-y-1">
+                            <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
+                              <Building2 size={12} className="text-slate-400" />
+                              Unidade / Polo
+                            </label>
+                            <select
+                              disabled={!isEditing || (!canSwitchUnit && isRestricted)}
+                              value={formData.unit_id || (globalUnitId !== 'all' ? globalUnitId : 'matriz')}
+                              onChange={(e) => setFormData({ ...formData, unit_id: e.target.value })}
+                              title="Selecionar unidade ou polo ao qual a disciplina pertence"
+                              className="w-full h-9 px-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none disabled:opacity-75 cursor-pointer"
+                            >
+                              {canSwitchUnit && <option value="all">Todas as Unidades (Geral)</option>}
+                              {activeUnits.map(u => (
+                                <option key={u.id} value={u.id}>
+                                  {u.name} {u.is_main || u.id === 'matriz' ? '(Matriz)' : ''}
                                 </option>
                               ))}
-                            </optgroup>
-                            {otherTeachers.length > 0 && (
-                              <optgroup label="Outros Professores">
-                                {otherTeachers.map((teacher, idx) => (
-                                  <option key={`o-teach-${teacher.id}-${idx}`} value={teacher.id}>
-                                    {teacher.name}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            )}
-                          </>
-                        ) : (
-                          teachers.map((teacher, idx) => (
-                            <option key={`teach-${teacher.id}-${idx}`} value={teacher.id}>{teacher.name}</option>
-                          ))
-                        )}
-                      </select>
-                      {currentSubjectId && qualifiedTeachers.length === 0 && (
-                        <p className="text-[10px] text-amber-600 font-medium mt-1 flex items-center gap-1">
-                          <AlertCircle size={12} className="shrink-0" />
-                          Nenhum professor selecionou esta disciplina no seu cadastro.
-                        </p>
-                      )}
-                    </div>
-                    <div className="col-span-12 md:col-span-4 space-y-1">
-                      <label className="text-xs font-bold text-slate-700">Situação</label>
-                      <select 
-                        disabled={!isEditing}
-                        value={formData.status || 'Ativo'}
-                        onChange={(e) => setFormData({...formData, status: e.target.value as any})}
-                        onKeyDown={handleKeyDown}
-                        title="Definir se a disciplina está ativa ou inativa"
-                        className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60"
-                      >
-                        <option value="Ativo">Ativo</option>
-                        <option value="Inativo">Inativo</option>
-                      </select>
-                    </div>
-
-                    <div className="col-span-12 md:col-span-6 space-y-1 pt-1">
-                      <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                        <span>Valor Específico de Contribuição / Mensalidade (R$)</span>
-                        <span className="text-[10px] text-slate-400 font-normal">Opcional</span>
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-3 top-2 text-xs font-bold text-slate-400">R$</span>
-                        <input 
-                          type="number"
-                          min="0"
-                          step="5"
-                          disabled={!isEditing}
-                          placeholder="Deixe em branco para aplicar o valor padrão definido"
-                          value={formData.monthly_fee !== undefined && formData.monthly_fee !== null ? formData.monthly_fee : ''}
-                          onChange={(e) => setFormData({ ...formData, monthly_fee: e.target.value === '' ? undefined : Number(e.target.value) })}
-                          title="Valor mensal específico opcional para esta disciplina"
-                          className="w-full pl-8 pr-3 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60 font-semibold"
-                        />
-                      </div>
-                      <p className="text-[10px] text-slate-400">
-                        Caso não haja valor específico para esta disciplina, o sistema aplicará automaticamente o <strong>valor padrão definido</strong>.
-                      </p>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Professores Habilitados no Cadastro */}
-                <section className="space-y-3 pt-2 border-t border-slate-100">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                      <Users size={14} className="text-slate-500" />
-                      Professores Habilitados para esta Disciplina
-                    </h4>
-                    <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 border border-slate-200">
-                      {qualifiedTeachers.length} {qualifiedTeachers.length === 1 ? 'professor' : 'professores'}
-                    </span>
-                  </div>
-
-                  {qualifiedTeachers.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                      {qualifiedTeachers.map((teacher, tIdx) => {
-                        const isResponsable = formData.teacher_id === teacher.id;
-                        return (
-                          <div 
-                            key={`qteach-${teacher.id || tIdx}-${tIdx}`}
-                            className={cn(
-                              "p-3 bg-slate-50 border transition-all flex items-center gap-3 relative group",
-                              isResponsable 
-                                ? "border-amber-400 bg-amber-50/40 ring-1 ring-amber-400/20" 
-                                : "border-slate-200/80 hover:border-slate-300 hover:bg-slate-100/60"
-                            )}
-                          >
-                            <div className="w-10 h-10 bg-white border border-slate-200 flex items-center justify-center font-bold text-xs text-slate-600 shrink-0 overflow-hidden relative">
-                              {teacher.photo_url ? (
-                                <img src={teacher.photo_url} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                              ) : (
-                                <span className="uppercase">{teacher.name.substring(0, 2)}</span>
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-bold text-slate-800 truncate">{teacher.name}</p>
-                              <div className="flex items-center gap-1 mt-0.5">
-                                {isResponsable ? (
-                                  <span className="px-1.5 py-0.5 bg-amber-500 text-white text-[8px] font-bold uppercase tracking-wider">
-                                    Professor Responsável
-                                  </span>
-                                ) : (
-                                  <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 border border-emerald-100 uppercase tracking-tight">
-                                    Habilitado
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            {isEditing && !isResponsable && (
-                              <button
-                                type="button"
-                                onClick={() => setFormData({ ...formData, teacher_id: teacher.id })}
-                                className="text-[9px] font-bold text-slate-700 hover:text-amber-700 bg-white hover:bg-amber-50 border border-slate-200 px-2 py-1 shadow-2xs transition-all uppercase shrink-0 cursor-pointer"
-                                title="Definir como Responsável"
-                              >
-                                Tornar Resp.
-                              </button>
-                            )}
+                            </select>
                           </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="p-4 bg-slate-50/80 border border-dashed border-slate-200 text-center space-y-1">
-                      <p className="text-xs font-bold text-slate-600">Nenhum professor selecionou esta disciplina no seu cadastro.</p>
-                      <p className="text-[10px] text-slate-400">
-                        No menu Professores, ao cadastrar/editar cada professor, é possível selecionar as disciplinas que ele está apto a lecionar.
-                      </p>
-                    </div>
-                  )}
-                </section>
+                        )}
 
-                {/* Content */}
-                <section className="space-y-3">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                    <FileText size={14} />
-                    Conteúdo Programático
-                  </h4>
-                  <textarea 
-                    disabled={!isEditing}
-                    value={(formData.program_content || '')
-                      .replace(/(?:\r?\n)?\[METADATA:\{[\s\S]*?\}\]/g, '')
-                      .replace(/(?:\r?\n)?\[UNIT_ID:[^\]]+\]/g, '')
-                      .replace(/\}\]\s*$/, '')}
-                    onChange={(e) => setFormData({...formData, program_content: e.target.value})}
-                    onKeyDown={handleKeyDown}
-                    rows={12}
-                    placeholder="Descreva aqui o conteúdo programático da disciplina..."
-                    title="Ementa e conteúdo programático da disciplina"
-                    className="w-full px-4 py-2 bg-slate-50 border-none rounded-lg text-sm focus:ring-2 focus:ring-slate-500/10 disabled:opacity-60 resize-none"
-                  />
-                </section>
+                        <div className="sm:col-span-7 space-y-1">
+                          <label className="text-xs font-semibold text-slate-700">Professor Titular</label>
+                          <select 
+                            disabled={!isEditing}
+                            value={formData.teacher_id || ''}
+                            onChange={(e) => setFormData({...formData, teacher_id: e.target.value})}
+                            onKeyDown={handleKeyDown}
+                            title="Selecionar professor titular responsável pela disciplina"
+                            className="w-full h-9 px-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none disabled:opacity-75 cursor-pointer"
+                          >
+                            <option value="">Sem professor titular definido</option>
+                            {qualifiedTeachers.length > 0 ? (
+                              <>
+                                <optgroup label="Professores habilitados">
+                                  {qualifiedTeachers.map((teacher, idx) => (
+                                    <option key={`q-teach-${teacher.id}-${idx}`} value={teacher.id}>
+                                      {teacher.name}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                                {otherTeachers.length > 0 && (
+                                  <optgroup label="Outros professores">
+                                    {otherTeachers.map((teacher, idx) => (
+                                      <option key={`o-teach-${teacher.id}-${idx}`} value={teacher.id}>
+                                        {teacher.name}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                )}
+                              </>
+                            ) : (
+                              teachers.map((teacher, idx) => (
+                                <option key={`teach-${teacher.id}-${idx}`} value={teacher.id}>{teacher.name}</option>
+                              ))
+                            )}
+                          </select>
+                        </div>
+
+                        <div className="sm:col-span-5 space-y-1">
+                          <label className="text-xs font-semibold text-slate-700 flex items-center justify-between gap-2">
+                            <span>Contribuição específica</span>
+                            <span className="text-[11px] font-normal text-slate-400 tabular-nums">
+                              Padrão: R$ {defaultMonthlyFee.toFixed(2).replace('.', ',')}
+                            </span>
+                          </label>
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">R$</span>
+                            <input 
+                              type="number"
+                              min="0"
+                              step="5"
+                              disabled={!isEditing}
+                              placeholder={`Usar padrão (${defaultMonthlyFee.toFixed(2).replace('.', ',')})`}
+                              value={formData.monthly_fee !== undefined && formData.monthly_fee !== null ? formData.monthly_fee : ''}
+                              onChange={(e) => setFormData({ ...formData, monthly_fee: e.target.value === '' ? undefined : Number(e.target.value) })}
+                              title="Valor mensal específico opcional para esta disciplina"
+                              className="w-full h-9 pl-9 pr-3 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-800 tabular-nums focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none disabled:opacity-75"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Compact Program Content */}
+                    <section className="space-y-1.5 pt-3 border-t border-slate-100">
+                      <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                        <FileText size={13} className="text-slate-400" />
+                        Conteúdo Programático / Ementa
+                      </label>
+                      <textarea 
+                        disabled={!isEditing}
+                        value={getCleanProgramContent(formData.program_content)}
+                        onChange={(e) => setFormData({...formData, program_content: e.target.value})}
+                        onKeyDown={handleKeyDown}
+                        rows={4}
+                        placeholder="Descreva resumidamente a ementa e o conteúdo programático da disciplina..."
+                        title="Ementa e conteúdo programático da disciplina"
+                        className="w-full px-3 py-2 bg-slate-50 focus:bg-white border border-slate-200 rounded-lg text-sm text-slate-800 leading-relaxed focus:ring-2 focus:ring-indigo-500/15 focus:border-indigo-500 outline-none disabled:opacity-75 resize-y min-h-[96px]"
+                      />
+                    </section>
+
+                    {/* Quiet link hint in view mode */}
+                    {selectedSubject && !isEditing && (
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                        <span>
+                          Professores habilitados:{' '}
+                          <strong className="text-slate-700 font-semibold">
+                            {qualifiedTeachers.length > 0
+                              ? qualifiedTeachers.map(t => t.name).join(', ')
+                              : 'Nenhum vinculado'}
+                          </strong>
+                        </span>
+                        <div className="flex flex-wrap items-center gap-3 font-semibold text-indigo-700">
+                          <button type="button" onClick={() => setDetailTab('classes')} className="hover:text-indigo-900 cursor-pointer">
+                            Ver turmas ({currentSubjectStats.classesCount})
+                          </button>
+                          <button type="button" onClick={() => setDetailTab('teachers')} className="hover:text-indigo-900 cursor-pointer">
+                            Gerenciar professores
+                          </button>
+                          <button type="button" onClick={() => setDetailTab('academic')} className="hover:text-indigo-900 cursor-pointer">
+                            Vínculos acadêmicos
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!selectedSubject && isEditing && (
+                      <p className="text-xs text-slate-400 pt-1">
+                        Após salvar a disciplina, você poderá vincular turmas/horários, gerenciar professores habilitados e acompanhar avaliações e chamadas diretamente pelas abas da ficha.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </>
@@ -1565,11 +1915,11 @@ export function Subjects() {
                 <div className="grid grid-cols-2 gap-2 text-center my-auto py-1">
                   <div className="border border-slate-200 p-1 bg-slate-50/70">
                     <p className="text-[6pt] font-extrabold uppercase text-slate-500">Ano Curricular</p>
-                    <p className="text-[9pt] font-black uppercase text-slate-950">{selectedSubject.year || '---'}</p>
+                    <p className="text-[9pt] font-black uppercase text-slate-950">{normalizeSubjectYearLabel(selectedSubject.year) || '---'}</p>
                   </div>
                   <div className="border border-slate-200 p-1 bg-slate-50/70">
                     <p className="text-[6pt] font-extrabold uppercase text-slate-500">Semestre</p>
-                    <p className="text-[9pt] font-black uppercase text-slate-950">{selectedSubject.semester || '---'}</p>
+                    <p className="text-[9pt] font-black uppercase text-slate-950">{normalizeSubjectSemesterLabel(selectedSubject.semester) || '---'}</p>
                   </div>
                 </div>
                 <div className="text-[7.5pt] font-semibold flex items-center justify-between border-t border-slate-200 pt-1 text-slate-800">
@@ -1609,6 +1959,21 @@ export function Subjects() {
                   {getQualifiedTeachers(selectedSubject.id).length > 0 
                     ? getQualifiedTeachers(selectedSubject.id).map(t => t.name).join(', ') 
                     : 'Nenhum outro professor habilitado no cadastro'}
+                </span>
+              </div>
+
+              <div className="flex items-baseline gap-2">
+                <span className="font-bold uppercase w-[85px] shrink-0 text-[8pt] text-slate-800">Turmas:</span>
+                <span className="flex-1 border-b border-slate-700 font-bold uppercase text-[8.5pt] text-slate-950 pl-2.5 pb-0.5 text-left leading-normal min-h-[1.3em]">
+                  {(() => {
+                    const linked = classes
+                      .map(c => {
+                        const alloc = findSubjectAllocationInClass(c, selectedSubject.id);
+                        return alloc ? `${c.name} (${alloc.slotLabel})` : null;
+                      })
+                      .filter(Boolean);
+                    return linked.length > 0 ? linked.join(' • ') : 'Nenhuma turma vinculada';
+                  })()}
                 </span>
               </div>
             </div>
@@ -1692,6 +2057,17 @@ export function Subjects() {
         variant={toggleStatusConfirm?.isReactivate ? 'info' : 'warning'}
         onConfirm={executeToggleSubjectStatus}
         onCancel={() => setToggleStatusConfirm(null)}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(impactConfirm)}
+        title={impactConfirm?.title || 'Confirmar alteração'}
+        message={impactConfirm?.message || ''}
+        confirmLabel={impactConfirm?.confirmLabel || 'Confirmar'}
+        variant="warning"
+        onConfirm={() => {
+          if (impactConfirm?.onConfirm) impactConfirm.onConfirm();
+        }}
+        onCancel={() => setImpactConfirm(null)}
       />
     </>
   );
