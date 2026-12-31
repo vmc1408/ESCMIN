@@ -42,8 +42,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId, getUnitName } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
-import { cn, detectCourseFromClass, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank, getTodayLocalYYYYMMDD } from '../lib/utils';
+import { cn, detectCourseFromClass, matchesStudentSearch, matchesSearchText, calculateStudentSearchRank, getTodayLocalYYYYMMDD, normalizeSubject } from '../lib/utils';
 import { SYS_BTN } from '../lib/buttonStyles';
+import { CourseDetailModal } from '../components/courses/CourseDetailModal';
 
 const WEEK_DAYS = [
   'Segunda-feira',
@@ -66,11 +67,17 @@ export function Courses() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [subjects, setSubjects] = useState<any[]>([]);
+  const [teachers, setTeachers] = useState<Array<{ id: string; name: string }>>([]);
+  const [assessments, setAssessments] = useState<any[]>([]);
+  const [attendances, setAttendances] = useState<any[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
   const [institution, setInstitution] = useState<InstitutionSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | 'Ativo' | 'Inativo'>('Todos');
   const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>('Todos');
+  const [detailModalState, setDetailModalState] = useState<{ course: Course; tab?: 'summary' | 'classes' | 'subjects' | 'students' } | null>(null);
   const [viewingStudentsCourse, setViewingStudentsCourse] = useState<Course | null>(null);
   const [studentSearchTerm, setStudentSearchTerm] = useState('');
   const [studentSortMode, setStudentSortMode] = useState<'class' | 'name' | 'registration'>('class');
@@ -145,12 +152,28 @@ export function Courses() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [coursesData, classesData, studentsData, enrollmentsData, instData] = await Promise.all([
+      const [
+        coursesData,
+        classesData,
+        studentsData,
+        enrollmentsData,
+        instData,
+        subjectsData,
+        teachersData,
+        assessmentsData,
+        attendancesData,
+        calendarEventsData
+      ] = await Promise.all([
         fetchAll('courses'),
         fetchAll('classes'),
         fetchAll('students'),
         fetchAll('enrollments').catch(() => []),
-        getInstitutionSettings().catch(() => null)
+        getInstitutionSettings().catch(() => null),
+        fetchAll('subjects', '*', 'name', true).catch(() => []),
+        fetchAll('teachers', 'id, name', 'name', true).catch(() => []),
+        fetchAll('assessments').catch(() => []),
+        fetchAll('attendances').catch(() => []),
+        fetchAll('calendar_events').catch(() => [])
       ]);
 
       setCourses(coursesData || []);
@@ -158,6 +181,11 @@ export function Courses() {
       setStudents(studentsData || []);
       setEnrollments(enrollmentsData || []);
       setInstitution(instData || null);
+      setSubjects((subjectsData || []).map((s: any) => normalizeSubject(s)));
+      setTeachers(teachersData || []);
+      setAssessments(assessmentsData || []);
+      setAttendances(attendancesData || []);
+      setCalendarEvents(calendarEventsData || []);
     } catch (err: any) {
       console.error('Erro ao carregar cursos:', err);
       showNotification('error', 'Erro ao carregar catálogo de cursos.');
@@ -219,7 +247,7 @@ export function Courses() {
     if (courseId && courses.length > 0) {
       const c = courses.find(item => item.id === courseId);
       if (c && isCourseInActiveUnit(c)) {
-        setViewingStudentsCourse(c);
+        setDetailModalState({ course: c, tab: 'summary' });
       } else if (c) {
         showNotification('error', 'Acesso restrito: este curso pertence a outro polo/unidade.');
       }
@@ -972,17 +1000,22 @@ export function Courses() {
 
           {/* Related Data Counter */}
           <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-            <span className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDetailModalState({ course, tab: 'classes' })}
+              className="flex items-center gap-1.5 hover:text-blue-700 hover:underline transition-colors cursor-pointer tabular-nums"
+              title="Ver turmas e disciplinas deste curso"
+            >
               <Layers className="w-3.5 h-3.5 text-slate-400" />
-              <strong>{stats.classesCount}</strong> turma(s)
-            </span>
+              <span><strong>{stats.classesCount}</strong> turma(s)</span>
+            </button>
             <button
               onClick={() => setViewingStudentsCourse(course)}
-              className="flex items-center gap-1.5 px-2 py-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 font-bold transition-all rounded-xs hover:border-slate-300 group cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-800 font-semibold transition-all rounded-lg hover:border-slate-300 group cursor-pointer tabular-nums"
               title="Clique para ver os alunos deste curso"
             >
               <Users className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-800" />
-              <span><strong>{stats.activeStudentsCount}</strong> aluno(s) ativo(s)</span>
+              <span><strong>{stats.activeStudentsCount}</strong> aluno(s)</span>
             </button>
           </div>
         </div>
@@ -1051,8 +1084,8 @@ export function Courses() {
 
   const renderCourseTable = (list: Course[], title: string, badgeColor: string) => {
     return (
-      <div className="bg-white border border-slate-200 shadow-sm overflow-hidden mb-6">
-        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden mb-6">
+        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <span className={cn("w-2.5 h-2.5 rounded-full", badgeColor)} />
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
@@ -1107,7 +1140,14 @@ export function Courses() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">{course.name}</div>
+                      <button
+                        type="button"
+                        onClick={() => setDetailModalState({ course, tab: 'summary' })}
+                        className="font-semibold text-slate-900 hover:text-blue-700 hover:underline text-left cursor-pointer"
+                        title="Abrir detalhes, turmas e disciplinas do curso"
+                      >
+                        {course.name}
+                      </button>
                       {course.description && (
                         <div className="text-[11px] text-slate-500 line-clamp-1 max-w-md mt-0.5">
                           {course.description}
@@ -1116,7 +1156,7 @@ export function Courses() {
                     </td>
                     <td className="py-3.5 px-4">
                       <span className={cn(
-                        "inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-bold border rounded-xs",
+                        "inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-bold border rounded-md",
                         !course.unit_id || course.unit_id === 'all'
                           ? "bg-slate-100 text-slate-600 border-slate-200"
                           : "bg-blue-50 text-blue-700 border-blue-200"
@@ -1127,22 +1167,27 @@ export function Courses() {
                           : getUnitName(activeUnits, course.unit_id)}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-700 font-bold">
+                    <td className="py-3.5 px-4 text-slate-700 font-bold tabular-nums">
                       {durationDisplay}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-700 font-medium">
+                    <td className="py-3.5 px-4 text-slate-700 font-medium tabular-nums">
                       {meetingsCount > 0 ? `${meetingsCount} ${meetingsCount === 1 ? 'encontro/sem.' : 'encontros/sem.'}` : '—'}
                     </td>
                     <td className="py-3.5 px-4 text-slate-700 font-medium">
-                      <span className="inline-flex items-center px-2 py-0.5 bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-800">
+                      <span className="inline-flex items-center px-2 py-0.5 bg-slate-50 border border-slate-200/80 rounded-md text-[11px] font-medium text-slate-700">
                         {meetingDaysText}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      <span className="inline-flex items-center gap-1 font-bold text-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => setDetailModalState({ course, tab: 'classes' })}
+                        className="inline-flex items-center gap-1 font-semibold text-slate-800 hover:text-blue-700 hover:underline cursor-pointer tabular-nums"
+                        title="Ver turmas por ano"
+                      >
                         <Layers className="w-3 h-3 text-slate-400" />
                         {stats.classesCount}
-                      </span>
+                      </button>
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <button
@@ -1514,12 +1559,12 @@ export function Courses() {
       {/* Modal de Criação / Edição */}
       {showModal && (
         <div id="course-form-modal" className="fixed inset-0 z-[200] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 shadow-xl max-w-lg w-full">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
             {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-white">
               <div className="flex items-center gap-2.5">
                 <GraduationCap className="w-5 h-5 text-slate-700" />
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-semibold text-slate-900">
                   {editingCourse ? 'Editar Curso' : 'Novo Curso'}
                 </h3>
               </div>
@@ -1556,7 +1601,7 @@ export function Courses() {
                     value={formData.name || ''}
                     onChange={handleNameChange}
                     title="Nome oficial do curso"
-                    className="w-full px-3 py-2 border border-slate-300 text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-800 focus:ring-1 focus:ring-slate-800"
+                    className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
                 </div>
 
@@ -1573,7 +1618,7 @@ export function Courses() {
                     value={formData.code || ''}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
                     title="Sigla ou código abreviado do curso (até 6 caracteres)"
-                    className="w-full px-3 py-2 border border-slate-300 text-xs font-bold text-slate-900 uppercase focus:outline-none focus:border-slate-800 focus:ring-1 focus:ring-slate-800"
+                    className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
                 </div>
               </div>
@@ -1590,7 +1635,7 @@ export function Courses() {
                   value={formData.description || ''}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   title="Descrição complementar ou ementa resumida do curso"
-                  className="w-full px-3 py-2 border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-slate-800 focus:ring-1 focus:ring-slate-800"
+                  className="w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
 
@@ -1812,6 +1857,29 @@ export function Courses() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal de Detalhes Interligados do Curso */}
+      {detailModalState && (
+        <CourseDetailModal
+          course={detailModalState.course}
+          initialTab={detailModalState.tab}
+          classes={scopedClasses}
+          allCourses={courses}
+          subjects={subjects}
+          teachers={teachers}
+          assessments={assessments}
+          attendances={attendances}
+          calendarEvents={calendarEvents}
+          activeUnits={activeUnits}
+          activeStudentsCount={courseStats.get(detailModalState.course.id)?.activeStudentsCount || 0}
+          totalStudentsCount={courseStats.get(detailModalState.course.id)?.totalStudentsCount || 0}
+          canManipulate={canManipulateCourse(detailModalState.course)}
+          onClose={() => setDetailModalState(null)}
+          onEdit={(c) => handleOpenEdit(c)}
+          onOpenStudents={(c) => setViewingStudentsCourse(c)}
+          onNavigateModule={(path, state) => navigate(path, state ? { state } : undefined)}
+        />
       )}
 
       {/* Modal de Inspeção de Alunos do Curso */}

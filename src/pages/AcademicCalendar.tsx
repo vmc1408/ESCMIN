@@ -1199,6 +1199,7 @@ export function AcademicCalendar() {
 
       (rawEvents || []).forEach(e => {
         if (!e.start_date || !e.type) return;
+        if (String(e.title || '').startsWith('SISTEMA_')) return;
         const baseTitle = (e.title || '').split(' - ')[0].trim().toLowerCase();
         const eventUnitKey = (e.unit_id || 'matriz').toLowerCase();
         const key = `${e.start_date}_${e.type}_${e.class_id || 'all'}_${eventUnitKey}_${baseTitle}`;
@@ -2425,6 +2426,7 @@ export function AcademicCalendar() {
 
   const filteredEvents = React.useMemo(() => {
     return uniqueYearEvents.filter(event => {
+      if (String(event.title || '').startsWith('SISTEMA_')) return false;
       const matchesSearch = event.title.toLowerCase().includes(search.toLowerCase()) ||
                            event.description.toLowerCase().includes(search.toLowerCase());
       const matchesType = typeFilter === 'all' || 
@@ -2450,6 +2452,7 @@ export function AcademicCalendar() {
   // Eventos para impressão: Ignoram filtros de UI e desduplicação agressiva
   const printEvents = React.useMemo(() => {
     return effectiveEvents.filter(e => {
+      if (String(e.title || '').startsWith('SISTEMA_')) return false;
       const date = new Date(e.start_date + 'T00:00:00');
       return date.getFullYear() === currentDate.getFullYear();
     }).sort((a, b) => {

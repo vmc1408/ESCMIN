@@ -12,7 +12,8 @@ import {
   ArrowDown01,
   School,
   AlertCircle,
-  X
+  X,
+  History
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -27,8 +28,9 @@ import { Student, Teacher, Course, Class, Subject, Enrollment } from '../types';
 import { useUnits } from '../contexts/UnitContext';
 import { getItemUnitId, isItemInUnit, isTeacherAssignedToUnit } from '../lib/unitService';
 import { normalizeClassStatus } from '../lib/classFiltering';
+import { buildDerivedAcademicHistory, DerivedClassHistoryEntry } from '../lib/academicHistory';
 
-type ReportTab = 'alunos' | 'professores' | 'cursos' | 'turmas' | 'disciplinas';
+type ReportTab = 'alunos' | 'professores' | 'cursos' | 'turmas' | 'disciplinas' | 'historico';
 type ReportStatusFilter = 'Todos' | 'Ativo' | 'Inativo' | 'Encerrada';
 type StudentSortBy = 'alphabetical' | 'numeric';
 
@@ -162,7 +164,7 @@ export function CadastrosRelatorios() {
   // Helper to parse values from URL searchParams (returns null when no tab is pre-selected)
   const parseTab = (params: URLSearchParams): ReportTab | null => {
     const t = params.get('tab');
-    if (t === 'alunos' || t === 'professores' || t === 'cursos' || t === 'turmas' || t === 'disciplinas') {
+    if (t === 'alunos' || t === 'professores' || t === 'cursos' || t === 'turmas' || t === 'disciplinas' || t === 'historico') {
       return t;
     }
     return null;
@@ -231,6 +233,11 @@ export function CadastrosRelatorios() {
   const [classes, setClasses] = useState<Class[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [assessments, setAssessments] = useState<any[]>([]);
+  const [grades, setGrades] = useState<any[]>([]);
+  const [attendances, setAttendances] = useState<any[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string>('all');
   const [inst, setInst] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -284,7 +291,11 @@ export function CadastrosRelatorios() {
           classesData,
           subjectsData,
           enrollmentsData,
-          instData
+          instData,
+          assessmentsData,
+          gradesData,
+          attendancesData,
+          calendarEventsData
         ] = await Promise.all([
           fetchAll('students', '*', 'name', true),
           fetchAll('teachers', '*', 'name', true),
@@ -292,7 +303,11 @@ export function CadastrosRelatorios() {
           fetchAll('classes', '*', 'name', true),
           fetchAll('subjects', '*', 'name', true),
           fetchAll('enrollments').catch(() => []),
-          getInstitutionSettings().catch(() => null)
+          getInstitutionSettings().catch(() => null),
+          fetchAll('assessments').catch(() => []),
+          fetchAll('grades').catch(() => []),
+          fetchAll('attendances').catch(() => []),
+          fetchAll('calendar_events').catch(() => [])
         ]);
 
         setStudents(studentsData || []);
@@ -301,6 +316,10 @@ export function CadastrosRelatorios() {
         setClasses(classesData || []);
         setSubjects(subjectsData || []);
         setEnrollments(enrollmentsData || []);
+        setAssessments(assessmentsData || []);
+        setGrades(gradesData || []);
+        setAttendances(attendancesData || []);
+        setCalendarEvents(calendarEventsData || []);
         if (instData) {
           setInst(instData);
         }
@@ -708,6 +727,56 @@ export function CadastrosRelatorios() {
     return sheets;
   }, [filteredSubjects]);
 
+  // Histórico Acadêmico Consolidado (snapshots imutáveis + registros derivados)
+  const derivedHistory = useMemo(() => {
+    return buildDerivedAcademicHistory({
+      classes: unitClasses,
+      subjects: unitSubjects,
+      teachers: unitTeachers,
+      enrollments,
+      assessments,
+      grades,
+      attendances,
+      calendarEvents
+    });
+  }, [unitClasses, unitSubjects, unitTeachers, enrollments, assessments, grades, attendances, calendarEvents]);
+
+  const filteredHistoryEntries = useMemo(() => {
+    return derivedHistory.entries.filter((entry) => {
+      if (statusFilter !== 'Todos' && !matchesStatus(entry.status, statusFilter)) return false;
+      if (selectedYear !== 'all' && entry.academicYear !== selectedYear) return false;
+      if (selectedClassId !== 'all' && entry.classId !== selectedClassId) return false;
+      if (selectedCourseId !== 'all') {
+        const targetCourse = unitCourses.find(c => c.id === selectedCourseId);
+        if (targetCourse && (entry.courseName || '').trim().toLowerCase() !== (targetCourse.name || '').trim().toLowerCase()) {
+          return false;
+        }
+      }
+      if (selectedTeacherId !== 'all') {
+        const hasTeacher = entry.slots.some(sl => String(sl.teacher_id || '') === String(selectedTeacherId));
+        if (!hasTeacher) return false;
+      }
+      return true;
+    });
+  }, [derivedHistory.entries, statusFilter, selectedYear, selectedClassId, selectedCourseId, selectedTeacherId, unitCourses]);
+
+  const historySheets = useMemo(() => {
+    const PER_SHEET = 14;
+    if (filteredHistoryEntries.length === 0) {
+      return [{ sheetIndex: 1, totalSheets: 1, items: [] as DerivedClassHistoryEntry[] }];
+    }
+    const totalSheets = Math.ceil(filteredHistoryEntries.length / PER_SHEET);
+    const sheets = [];
+    for (let i = 0; i < totalSheets; i++) {
+      sheets.push({
+        sheetIndex: i + 1,
+        totalSheets,
+        items: filteredHistoryEntries.slice(i * PER_SHEET, (i + 1) * PER_SHEET)
+      });
+    }
+    return sheets;
+  }, [filteredHistoryEntries]);
+
   // Report Title and Metadata
   const reportConfig = useMemo(() => {
     if (!activeTab) return null;
@@ -758,8 +827,18 @@ export function CadastrosRelatorios() {
           filterText: `${unitPart}STATUS: ${statusFilter.toUpperCase()}  •  SEMESTRE: ${selectedSemester === 'all' ? 'TODOS' : `${selectedSemester}º SEMESTRE`}${yearPart}`
         };
       }
+      case 'historico': {
+        const coursePart = selectedCourseId !== 'all' ? `  •  CURSO: ${(unitCourses.find(c => c.id === selectedCourseId)?.name || 'ESPECÍFICO').toUpperCase()}` : '';
+        const teacherPart = selectedTeacherId !== 'all' ? `  •  DOCENTE: ${(unitTeachers.find(t => t.id === selectedTeacherId)?.name || 'ESPECÍFICO').toUpperCase()}` : '';
+        return {
+          title: 'HISTÓRICO ACADÊMICO CONSOLIDADO',
+          totalLabel: 'Total de Registros',
+          count: filteredHistoryEntries.length,
+          filterText: `${unitPart}ANO: ${selectedYear === 'all' ? 'TODOS' : selectedYear}${coursePart}${teacherPart}`
+        };
+      }
     }
-  }, [activeTab, selectedUnitId, getUnitName, statusFilter, selectedClassId, selectedSubjectId, selectedYear, selectedSemester, selectedCourseId, studentSortBy, sortByTurma, filteredStudents.length, filteredTeachers.length, filteredCourses.length, filteredClasses.length, filteredSubjects.length, unitClasses, unitSubjects, unitCourses]);
+  }, [activeTab, selectedUnitId, getUnitName, statusFilter, selectedClassId, selectedSubjectId, selectedYear, selectedSemester, selectedCourseId, selectedTeacherId, studentSortBy, sortByTurma, filteredStudents.length, filteredTeachers.length, filteredCourses.length, filteredClasses.length, filteredSubjects.length, filteredHistoryEntries.length, unitClasses, unitSubjects, unitCourses, unitTeachers]);
 
   // Action: Print native HTML (window.print())
   const handlePrintHTML = () => {
@@ -945,6 +1024,29 @@ export function CadastrosRelatorios() {
             5: { cellWidth: 40 },
             6: { cellWidth: 15, halign: 'center' }
           };
+        } else if (activeTab === 'historico') {
+          head = [['ANO', 'TURMA / CURSO', 'DISCIPLINAS E PROFESSORES', 'ALUNOS', 'AVAL./CHAM.', 'STATUS / ORIGEM']];
+          body = filteredHistoryEntries.map((entry) => {
+            const slotsText = entry.slots.length > 0
+              ? entry.slots.map(sl => `${sl.subject_name}${sl.teacher_name ? ` (Prof. ${sl.teacher_name})` : ''}`).join('\n')
+              : 'Sem grade registrada';
+            return [
+              entry.academicYear,
+              `${entry.className}${entry.courseName ? `\n${entry.courseName}` : ''}`,
+              slotsText,
+              entry.studentsCount,
+              `${entry.assessmentsCount} / ${entry.attendancesCount}`,
+              `${entry.status}\n${entry.hasFrozenSnapshot ? 'Snapshot' : 'Derivado'}`
+            ];
+          });
+          columnStyles = {
+            0: { cellWidth: 14, halign: 'center' },
+            1: { cellWidth: 38 },
+            2: { cellWidth: 74 },
+            3: { cellWidth: 14, halign: 'center' },
+            4: { cellWidth: 18, halign: 'center' },
+            5: { cellWidth: 22, halign: 'center' }
+          };
         }
 
         autoTable(doc, {
@@ -1083,6 +1185,23 @@ export function CadastrosRelatorios() {
             {unitSubjects.length}
           </span>
         </button>
+
+        <button
+          onClick={() => handleTabChange('historico')}
+          title="Consultar histórico consolidado por ano, curso, turma e professor"
+          className={cn(
+            "px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 shrink-0 cursor-pointer",
+            activeTab === 'historico'
+              ? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
+              : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+          )}
+        >
+          <History size={15} />
+          <span>Histórico Acadêmico</span>
+          <span className="px-1.5 py-0.2 bg-slate-100 text-slate-700 text-[10px] rounded-md font-mono">
+            {derivedHistory.entries.length}
+          </span>
+        </button>
       </div>
 
       {/* Empty clean state when no category has been selected */}
@@ -1094,7 +1213,7 @@ export function CadastrosRelatorios() {
           <div className="space-y-1 max-w-md">
             <h2 className="text-base font-bold text-slate-800">Selecione um relatório acima</h2>
             <p className="text-xs text-slate-500">
-              Escolha entre Alunos, Professores, Cursos, Turmas ou Disciplinas para visualizar os filtros e gerar a listagem em formato A4.
+              Escolha entre Alunos, Professores, Cursos, Turmas, Disciplinas ou Histórico Acadêmico para visualizar os filtros e gerar a listagem em formato A4.
             </p>
           </div>
         </div>
@@ -1318,6 +1437,63 @@ export function CadastrosRelatorios() {
                   <option value="all">Todos os Anos</option>
                   {Array.from(new Set(unitSubjects.map(s => s.year).filter(Boolean))).sort().map(yr => (
                     <option key={yr} value={yr}>{yr}º Ano</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'historico' && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Ano:</span>
+                <select
+                  value={selectedYear}
+                  onChange={e => handleYearFilterChange(e.target.value)}
+                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 outline-none focus:ring-1 focus:ring-slate-400"
+                >
+                  <option value="all">Todos os Anos</option>
+                  {derivedHistory.years.map(yr => (
+                    <option key={yr} value={yr}>{yr}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Curso:</span>
+                <select
+                  value={selectedCourseId}
+                  onChange={e => setSelectedCourseId(e.target.value)}
+                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 outline-none focus:ring-1 focus:ring-slate-400"
+                >
+                  <option value="all">Todos os Cursos</option>
+                  {unitCourses.map(c => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Turma:</span>
+                <select
+                  value={selectedClassId}
+                  onChange={e => setSelectedClassId(e.target.value)}
+                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 outline-none focus:ring-1 focus:ring-slate-400"
+                >
+                  <option value="all">Todas as Turmas</option>
+                  {unitClasses.map(cl => (
+                    <option key={cl.id} value={cl.id}>{cl.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Professor:</span>
+                <select
+                  value={selectedTeacherId}
+                  onChange={e => setSelectedTeacherId(e.target.value)}
+                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 outline-none focus:ring-1 focus:ring-slate-400"
+                >
+                  <option value="all">Todos os Professores</option>
+                  {unitTeachers.map(t => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
                   ))}
                 </select>
               </div>
@@ -1666,6 +1842,93 @@ export function CadastrosRelatorios() {
                         <tr>
                           <td colSpan={7} className="py-6 text-center text-slate-400 italic">
                             Nenhuma disciplina encontrada com os filtros selecionados.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <StandardReportFooter
+                  inst={inst}
+                  pageNumber={sheet.sheetIndex}
+                  totalPages={sheet.totalSheets}
+                />
+              </div>
+            </div>
+          ))
+        )}
+
+        {/* Histórico Acadêmico Consolidado Sheets */}
+        {activeTab === 'historico' && (
+          historySheets.map(sheet => (
+            <div key={`history-sheet-${sheet.sheetIndex}`} className="w-full flex flex-col items-center">
+              <div className="print:hidden w-full max-w-[210mm] flex justify-between items-center text-[10px] text-slate-400 font-bold uppercase tracking-widest px-2 mb-1.5">
+                <span>Folha {sheet.sheetIndex} de {sheet.totalSheets}</span>
+                <span>{sheet.items.length} registros históricos</span>
+              </div>
+              <div className="w-full max-w-[210mm] h-[297mm] min-h-[297mm] max-h-[297mm] bg-white p-[12mm_15mm_10mm_15mm] border border-slate-200 shadow-md flex flex-col justify-between text-slate-950 font-sans leading-tight relative box-border printable-report-sheet print:shadow-none print:border-none print:m-0 overflow-hidden">
+                <StandardReportHeader
+                  inst={inst}
+                  title={reportConfig.title}
+                  filterText={reportConfig.filterText}
+                />
+                <div className="flex-1 overflow-hidden border border-slate-300 rounded-xs mb-2">
+                  <table className="w-full text-left border-collapse text-[7pt]">
+                    <thead>
+                      <tr className="bg-slate-900 text-white font-bold uppercase text-[6.5pt]">
+                        <th className="py-1 px-1.5 w-[7%] text-center">Ano</th>
+                        <th className="py-1 px-2 w-[23%]">Turma / Curso</th>
+                        <th className="py-1 px-2 w-[40%]">Disciplinas &amp; Professores</th>
+                        <th className="py-1 px-1.5 w-[8%] text-center">Alunos</th>
+                        <th className="py-1 px-1.5 w-[10%] text-center">Aval./Cham.</th>
+                        <th className="py-1 px-1.5 w-[12%] text-center">Status / Origem</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {sheet.items.length > 0 ? (
+                        sheet.items.map((entry, idx) => (
+                          <tr key={entry.key || idx} className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}>
+                            <td className="py-1.5 px-1.5 text-center font-mono font-bold text-slate-900 tabular-nums align-top">
+                              {entry.academicYear}
+                            </td>
+                            <td className="py-1.5 px-2 align-top">
+                              <div className="font-bold uppercase text-slate-950">{entry.className}</div>
+                              <div className="text-[6pt] text-slate-600 mt-0.5">
+                                {entry.courseName || 'Sem curso'}{entry.yearLabel ? ` · ${entry.yearLabel}` : ''}
+                              </div>
+                            </td>
+                            <td className="py-1.5 px-2 align-top">
+                              {entry.slots.length > 0 ? (
+                                <div className="space-y-0.5">
+                                  {entry.slots.map((sl, sIdx) => (
+                                    <div key={`${entry.key}-sl-${sIdx}`} className="text-[6.2pt] leading-snug text-slate-800">
+                                      <span className="font-bold">{sl.subject_name}</span>
+                                      {sl.teacher_name ? <span className="text-slate-600"> — Prof. {sl.teacher_name}</span> : null}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-[6.2pt] italic text-slate-400">Sem disciplinas vinculadas</span>
+                              )}
+                            </td>
+                            <td className="py-1.5 px-1.5 text-center font-mono font-bold text-slate-900 tabular-nums align-top">
+                              {entry.studentsCount}
+                            </td>
+                            <td className="py-1.5 px-1.5 text-center font-mono text-slate-700 tabular-nums align-top">
+                              {entry.assessmentsCount} / {entry.attendancesCount}
+                            </td>
+                            <td className="py-1.5 px-1.5 text-center align-top">
+                              <div className="font-bold text-slate-900 text-[6.2pt]">{entry.status}</div>
+                              <div className={entry.hasFrozenSnapshot ? 'text-[5.8pt] font-semibold text-blue-700' : 'text-[5.8pt] text-slate-500'}>
+                                {entry.hasFrozenSnapshot ? 'Snapshot' : 'Derivado'}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={6} className="py-6 text-center text-slate-400 italic">
+                            Nenhum registro histórico encontrado com os filtros selecionados.
                           </td>
                         </tr>
                       )}

@@ -26,7 +26,7 @@ import {
 import Webcam from 'react-webcam';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { formatCurrency, cn, detectSubjectSemester, formatSubjectDisplayName, isInstitutionPhoneWhatsapp } from '../lib/utils';
+import { formatCurrency, cn, detectSubjectSemester, formatSubjectDisplayName, isInstitutionPhoneWhatsapp, normalizeClass } from '../lib/utils';
 import { fetchAll, saveData, deleteData, uploadImage } from '../lib/database';
 import { drawStandardReportHeader, drawStandardReportFooter, drawPdfWhatsAppIcon } from '../lib/pdfReportHelper';
 import { FooterWhatsAppIcon } from '../components/print/StandardPrintLayout';
@@ -41,6 +41,9 @@ import { DEFAULT_LOGO } from '../lib/default-logo';
 import { academicSecurityService, EntityHistorySafetyCheckResult } from '../services/academicSecurityService';
 import { SYS_BTN } from '../lib/buttonStyles';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TeacherLinksPanel } from '../components/teachers/TeacherLinksPanel';
+import { buildTeacherPersistPayload, extractTeacherSubjectIds } from '../lib/subjectNormalization';
+import { getTeacherHistorySummary } from '../lib/academicHistory';
 
 interface Teacher {
   id: string;
@@ -195,6 +198,12 @@ export function Teachers() {
   }, [canEdit, canSwitchUnit, globalUnitId, activeUnits]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [classes, setClasses] = useState<any[]>([]);
+  const [assessments, setAssessments] = useState<any[]>([]);
+  const [grades, setGrades] = useState<any[]>([]);
+  const [attendances, setAttendances] = useState<any[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+  const [busyLinkAction, setBusyLinkAction] = useState(false);
   const [loading, setLoading] = useState(true);
   const [inst, setInst] = useState<any>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -203,6 +212,7 @@ export function Teachers() {
   const [semesterFilter, setSemesterFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'name' | 'code' | 'subject'>('name');
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
+  const [detailTab, setDetailTab] = useState<'form' | 'subjects' | 'classes' | 'history'>('form');
   const [isEditing, setIsEditing] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showWebcam, setShowWebcam] = useState(false);
@@ -303,10 +313,15 @@ export function Teachers() {
   const fetchTeachers = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [teachersData, subjectsData, instData] = await Promise.all([
+      const [teachersData, subjectsData, instData, classesData, assessmentsData, gradesData, attendancesData, calEventsData] = await Promise.all([
         fetchAll('teachers', '*', 'name', true),
         fetchAll('subjects', '*', 'name', true),
-        fetchAll('institution_settings')
+        fetchAll('institution_settings'),
+        fetchAll('classes', '*', 'name', true).catch(() => []),
+        fetchAll('assessments').catch(() => []),
+        fetchAll('grades').catch(() => []),
+        fetchAll('attendances').catch(() => []),
+        fetchAll('calendar_events').catch(() => [])
       ]);
 
       const normalizedSubjects = (subjectsData || []).map((s: Subject) => {
@@ -391,6 +406,11 @@ export function Teachers() {
 
       setTeachers(uniqueTeachers);
       setSubjects(uniqueSubjects);
+      setClasses((classesData || []).map((cls: any) => normalizeClass(cls, uniqueSubjects)));
+      setAssessments(assessmentsData || []);
+      setGrades(gradesData || []);
+      setAttendances(attendancesData || []);
+      setCalendarEvents(calEventsData || []);
       if (instData && instData.length > 0) setInst(instData[0]);
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -440,10 +460,46 @@ export function Teachers() {
     };
     setSelectedTeacher(normalizedTeacher);
     setFormData(normalizedTeacher);
+    setDetailTab('form');
     setIsEditing(false);
     closeWebcam();
     setHoverShowList(false);
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' });
   }, [closeWebcam]);
+
+  const handleToggleSubjectQualification = React.useCallback(async (subject: any, shouldQualify: boolean) => {
+    if (!selectedTeacher?.id) return;
+    setBusyLinkAction(true);
+    try {
+      const currentIds = extractTeacherSubjectIds(selectedTeacher);
+      const nextIds = shouldQualify
+        ? Array.from(new Set([...currentIds, String(subject.id)]))
+        : currentIds.filter(id => id !== String(subject.id));
+      const { updatedTeacher, persistPayload } = buildTeacherPersistPayload(selectedTeacher, nextIds);
+      await saveData('teachers', selectedTeacher.id, persistPayload);
+      setSelectedTeacher(updatedTeacher as Teacher);
+      setFormData(prev => ({ ...prev, subject_ids: nextIds, observations: updatedTeacher.observations }));
+      setTeachers(prev => prev.map(t => t.id === selectedTeacher.id ? (updatedTeacher as Teacher) : t));
+      setNotification({
+        type: 'success',
+        message: shouldQualify
+          ? `${selectedTeacher.name} habilitado(a) em ${subject.name}.`
+          : `${selectedTeacher.name} desabilitado(a) em ${subject.name}.`
+      });
+    } catch (err: any) {
+      console.error('Erro ao sincronizar disciplina do professor:', err);
+      setNotification({
+        type: 'error',
+        message: 'Não foi possível atualizar a habilitação da disciplina.'
+      });
+    } finally {
+      setBusyLinkAction(false);
+    }
+  }, [selectedTeacher]);
+
+  const handleNavigateModule = React.useCallback((path: string, state?: any) => {
+    navigate(path, state ? { state } : undefined);
+  }, [navigate]);
 
   // Handle auto-selection from Global Quick Search or deep links
   useEffect(() => {
@@ -663,9 +719,11 @@ export function Teachers() {
         ? globalUnitId
         : (globalUnitId !== 'all' ? globalUnitId : 'all')
     });
+    setDetailTab('form');
     setIsEditing(true);
     closeWebcam();
     setHoverShowList(false);
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleSave = async () => {
@@ -1471,12 +1529,28 @@ export function Teachers() {
     }).length;
   }, [teachers, globalUnitId, activeUnits]);
 
+  const selectedTeacherHistory = React.useMemo(() => {
+    if (!selectedTeacher?.id) {
+      return { classRecords: [], changesForTeacher: [], primarySubjectIds: [], qualifiedSubjectIds: [] };
+    }
+    return getTeacherHistorySummary({
+      teacherId: selectedTeacher.id,
+      classes,
+      subjects,
+      teachers,
+      assessments,
+      grades,
+      attendances,
+      calendarEvents
+    });
+  }, [selectedTeacher?.id, classes, subjects, teachers, assessments, grades, attendances, calendarEvents]);
+
   const actualListCollapsed = selectedTeacher !== null || isEditing;
 
   return (
     <>
       <div className={cn(
-        "print:hidden h-auto lg:h-[calc(100vh-4rem)] min-h-[calc(100vh-4rem)] lg:min-h-0 pt-2 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
+        "print:hidden h-auto lg:h-[calc(100vh-5.5rem)] lg:overflow-hidden pt-4 sm:pt-5 lg:pt-6 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
         actualListCollapsed ? "justify-center" : "justify-start"
       )}>
       {/* Green Hover Sensor / Marker */}
@@ -1509,7 +1583,7 @@ export function Teachers() {
           "bg-white rounded-lg shadow-sm flex flex-col order-last transition-all duration-300 ease-in-out border border-slate-200 overflow-hidden shrink-0",
           actualListCollapsed 
             ? (hoverShowList 
-                ? "absolute right-0 top-0 bottom-0 h-full z-50 w-full sm:w-[432px] opacity-100 shadow-2xl border-l border-slate-200" 
+                ? "absolute right-0 top-4 sm:top-5 lg:top-6 bottom-0 z-50 w-full sm:w-[432px] opacity-100 shadow-2xl border-l border-slate-200" 
                 : "w-0 opacity-0 border-0 pointer-events-none overflow-hidden hidden"
               )
             : "w-full lg:w-[380px] xl:w-[432px] opacity-100 h-full"
@@ -1642,12 +1716,14 @@ export function Teachers() {
 
       {/* Main Content */}
       <div className={cn(
-        "bg-white rounded-lg shadow-sm border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 min-w-0 h-full flex-1",
-        actualListCollapsed ? "max-w-5xl mx-auto w-full" : "w-full"
+        "bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 min-w-0",
+        actualListCollapsed
+          ? "max-w-4xl mx-auto w-full h-auto lg:max-h-full lg:self-start"
+          : "w-full h-full flex-1"
       )}>
         {selectedTeacher || isEditing ? (
           <>
-            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/30">
+            <div className="px-6 py-4 border-b border-slate-200 bg-white shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1656,182 +1732,221 @@ export function Teachers() {
                   closeWebcam();
                 }}
                 title="Voltar para a listagem completa de professores"
-                className="lg:hidden mb-3 px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer shadow-xs"
+                className="lg:hidden mb-3 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeft size={14} />
-                <span>Ver Lista Completa de Professores</span>
+                <span>Voltar à lista</span>
               </button>
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-5">
-                <div className="relative group">
-                  <div className="w-20 h-28 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-400 overflow-hidden border border-slate-200 relative">
-                    {formData.photo_url ? (
-                      <img src={formData.photo_url} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                    ) : (
-                      <UserIcon size={32} />
-                    )}
-                    
-                    {uploadingPhoto && (
-                      <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center">
-                        <Loader2 className="text-white animate-spin" size={20} />
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="relative group shrink-0">
+                    <div className={cn(
+                      "rounded-xl bg-slate-50 flex items-center justify-center text-slate-400 overflow-hidden border border-slate-200 relative",
+                      isEditing ? "w-16 h-20" : "w-14 h-16"
+                    )}>
+                      {formData.photo_url ? (
+                        <img src={formData.photo_url} alt={formData.name || ''} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      ) : (
+                        <UserIcon size={24} />
+                      )}
+                      {uploadingPhoto && (
+                        <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center">
+                          <Loader2 className="text-white animate-spin" size={18} />
+                        </div>
+                      )}
+                    </div>
+                    {isEditing && !uploadingPhoto && (
+                      <div className="absolute inset-0 bg-black/45 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
+                        <button 
+                          type="button"
+                          onClick={() => setShowWebcam(true)}
+                          className="p-1.5 bg-white text-slate-800 rounded hover:scale-105 transition-transform cursor-pointer"
+                          title="Tirar Foto"
+                        >
+                          <Camera size={13} />
+                        </button>
+                        <label className="p-1.5 bg-white text-slate-800 rounded hover:scale-105 transition-transform cursor-pointer" title="Upload Foto">
+                          <Upload size={13} />
+                          <input type="file" title="Selecionar foto do professor para envio" className="hidden" accept="image/*" onChange={handlePhotoUpload} />
+                        </label>
                       </div>
                     )}
                   </div>
-                  {isEditing && !uploadingPhoto && (
-                    <div className="absolute inset-0 bg-black/40 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                       <button 
-                         type="button"
-                         onClick={() => setShowWebcam(true)}
-                         className="p-1.5 bg-white text-slate-800 rounded hover:scale-105 transition-transform"
-                         title="Tirar Foto"
-                       >
-                         <Camera size={14} />
-                       </button>
-                       <label className="p-1.5 bg-white text-slate-800 rounded hover:scale-105 transition-transform cursor-pointer" title="Upload Foto">
-                         <Upload size={14} />
-                         <input type="file" title="Selecionar foto do professor para envio" className="hidden" accept="image/*" onChange={handlePhotoUpload} />
-                       </label>
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-800 tracking-tight leading-tight">
-                    {isEditing ? (selectedTeacher ? 'Editar Professor' : 'Novo Professor') : formData.name}
-                  </h3>
-                  <div className="flex items-center gap-3 mt-1.5">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Código: {formData.code || '---'}</span>
-                    <span className={cn(
-                      "px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border tracking-wider",
-                      formData.status === 'Ativo' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-slate-50 text-slate-500 border-slate-200"
-                    )}>
-                      {formData.status || 'Ativo'}
-                    </span>
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-bold text-[#131b2e] truncate leading-snug">
+                      {isEditing ? (selectedTeacher ? 'Editar Professor' : 'Novo Professor') : formData.name}
+                    </h3>
+                    <p className="text-xs text-slate-500 tabular-nums mt-0.5 truncate">
+                      <span>Cód. {formData.code || '---'}</span>
+                      {hasMultipleUnits && (
+                        <>
+                          <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                          <span>{formData.unit_id === 'all' ? 'Todas as Unidades' : getUnitName(formData.unit_id)}</span>
+                        </>
+                      )}
+                      <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                      <span className={cn("font-semibold", formData.status === 'Inativo' ? "text-slate-400" : "text-emerald-700")}>
+                        {formData.status === 'Inativo' ? 'Inativo' : 'Ativo'}
+                      </span>
+                    </p>
                   </div>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto md:justify-end">
-                {isEditing ? (
-                  <>
-                    {selectedTeacher && (
-                      canDelete ? (
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleOpenDeleteConfirm();
-                          }}
-                          className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wide mr-auto", SYS_BTN.delete)}
-                          title="Excluir Professor"
-                        >
-                          <Trash2 size={16} />
-                          <span>Excluir</span>
-                        </button>
-                      ) : (
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleToggleTeacherStatus();
-                          }}
-                          className={cn(
-                            "h-10 px-4 border rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm uppercase tracking-wide mr-auto",
-                            formData.status === 'Inativo'
-                              ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
-                              : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
-                          )}
-                          title={formData.status === 'Inativo' ? "Reativar Cadastro do Professor" : "Inativar Professor (Exclusão física vedada para Assistente)"}
-                        >
-                          <UserX size={16} />
-                          <span>{formData.status === 'Inativo' ? "Reativar" : "Inativar"}</span>
-                        </button>
-                      )
-                    )}
-                    <button 
-                      onClick={() => {
-                        setNotification(null);
-                        setIsEditing(false);
-                        closeWebcam();
-                        setUploadingPhoto(false);
-                        if (selectedTeacher) {
-                          setFormData(selectedTeacher);
-                        } else {
-                          setFormData({});
-                        }
-                      }}
-                      title="Cancelar edição e descartar alterações"
-                      className={cn("h-10 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.cancel)}
-                    >
-                      <X size={15} />
-                      <span>Cancelar</span>
-                    </button>
-                    <button 
-                      onClick={handleSave}
-                      title="Salvar alterações do cadastro do professor"
-                      className={cn("h-10 px-6 rounded-lg text-xs font-bold flex items-center justify-center gap-2 uppercase tracking-wider", SYS_BTN.save)}
-                    >
-                      <Save size={16} />
-                      <span>Salvar Professor</span>
-                    </button>
-                  </>
-                ) : (
-                  selectedTeacher && (
-                    <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {isEditing ? (
+                    <>
+                      {selectedTeacher && (
+                        canDelete ? (
+                          <button 
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleOpenDeleteConfirm();
+                            }}
+                            className={cn("h-9 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5", SYS_BTN.delete)}
+                            title="Excluir Professor"
+                          >
+                            <Trash2 size={14} />
+                            <span>Excluir</span>
+                          </button>
+                        ) : (
+                          <button 
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleToggleTeacherStatus();
+                            }}
+                            className={cn(
+                              "h-9 px-3 border rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer",
+                              formData.status === 'Inativo'
+                                ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                                : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                            )}
+                            title={formData.status === 'Inativo' ? "Reativar Cadastro do Professor" : "Inativar Professor"}
+                          >
+                            <UserX size={14} />
+                            <span>{formData.status === 'Inativo' ? "Reativar" : "Inativar"}</span>
+                          </button>
+                        )
+                      )}
                       <button 
+                        type="button"
                         onClick={() => {
                           setNotification(null);
-                          setSelectedTeacher(null);
                           setIsEditing(false);
                           closeWebcam();
-                        }}
-                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
-                        title="Fechar Ficha (Voltar à lista)"
-                        aria-label="Fechar Ficha"
-                      >
-                        <ArrowLeft size={18} />
-                      </button>
-
-                      <button 
-                        onClick={handlePrint}
-                        className={cn("h-10 w-10 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
-                        title="Imprimir Ficha"
-                        aria-label="Imprimir Ficha"
-                      >
-                        <Printer size={16} />
-                      </button>
-
-                      <button 
-                        onClick={() => {
-                          if (!canManipulateTeacher(selectedTeacher)) {
-                            setNotification({
-                              type: 'error',
-                              message: 'Acesso restrito: professor vinculado a outro polo ou compartilhado ("Ambos").'
-                            });
-                            return;
+                          setUploadingPhoto(false);
+                          if (selectedTeacher) {
+                            setFormData(selectedTeacher);
+                          } else {
+                            setFormData({});
                           }
-                          setIsEditing(true);
                         }}
-                        disabled={!canManipulateTeacher(selectedTeacher)}
-                        className={cn(
-                          "h-10 w-10 rounded-lg flex items-center justify-center",
-                          SYS_BTN.editSoft
-                        )}
-                        title={canManipulateTeacher(selectedTeacher) ? "Editar Ficha" : "Edição bloqueada: professor vinculado a outro polo ou institucional"}
-                        aria-label="Editar Ficha"
+                        title="Cancelar edição e descartar alterações"
+                        className={cn("h-9 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5", SYS_BTN.cancel)}
                       >
-                        <Edit2 size={16} />
+                        <X size={14} />
+                        <span>Cancelar</span>
                       </button>
-                    </div>
-                  )
-                )}
+                      <button 
+                        type="button"
+                        onClick={handleSave}
+                        title="Salvar alterações do cadastro do professor"
+                        className={cn("h-9 px-4 rounded-lg text-xs font-semibold flex items-center gap-1.5", SYS_BTN.save)}
+                      >
+                        <Save size={14} />
+                        <span>Salvar</span>
+                      </button>
+                    </>
+                  ) : (
+                    selectedTeacher && (
+                      <div className="flex gap-2 items-center">
+                        <button 
+                          type="button"
+                          onClick={() => {
+                            setNotification(null);
+                            setSelectedTeacher(null);
+                            setIsEditing(false);
+                            closeWebcam();
+                          }}
+                          className={cn("h-9 w-9 rounded-lg flex items-center justify-center", SYS_BTN.cancel)}
+                          title="Fechar Ficha (Voltar à lista)"
+                          aria-label="Fechar Ficha"
+                        >
+                          <ArrowLeft size={16} />
+                        </button>
+                        <button 
+                          type="button"
+                          onClick={handlePrint}
+                          className={cn("h-9 w-9 rounded-lg flex items-center justify-center", SYS_BTN.doc)}
+                          title="Imprimir Ficha"
+                          aria-label="Imprimir Ficha"
+                        >
+                          <Printer size={15} />
+                        </button>
+                        <button 
+                          type="button"
+                          onClick={() => {
+                            if (!canManipulateTeacher(selectedTeacher)) {
+                              setNotification({
+                                type: 'error',
+                                message: 'Acesso restrito: professor vinculado a outro polo ou compartilhado ("Ambos").'
+                              });
+                              return;
+                            }
+                            setDetailTab('form');
+                            setIsEditing(true);
+                          }}
+                          disabled={!canManipulateTeacher(selectedTeacher)}
+                          className={cn("h-9 px-3.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold", SYS_BTN.editSoft)}
+                          title={canManipulateTeacher(selectedTeacher) ? "Editar Ficha" : "Edição bloqueada: professor vinculado a outro polo ou institucional"}
+                        >
+                          <Edit2 size={14} />
+                          <span>Editar</span>
+                        </button>
+                      </div>
+                    )
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
 
-          <div className="flex-1 overflow-y-auto">
-              <div className="p-3 pb-24">
-                {showWebcam && isEditing ? (
+              {selectedTeacher && !isEditing && (
+                <div className="flex items-center gap-6 mt-3.5 -mb-4 overflow-x-auto">
+                  {([
+                    { key: 'form', label: 'Cadastro' },
+                    { key: 'subjects', label: 'Disciplinas', count: extractTeacherSubjectIds(selectedTeacher).length },
+                    { key: 'classes', label: 'Turmas & Horários', count: selectedTeacherHistory.classRecords.filter(r => r.status === 'Ativo' || !r.status).length },
+                    { key: 'history', label: 'Histórico & Acadêmico', count: selectedTeacherHistory.classRecords.length }
+                  ] as const).map(t => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setDetailTab(t.key)}
+                      className={cn(
+                        "pb-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer tabular-nums",
+                        detailTab === t.key
+                          ? "border-indigo-600 text-indigo-700"
+                          : "border-transparent text-slate-500 hover:text-slate-800"
+                      )}
+                    >
+                      {t.label}
+                      {'count' in t && (
+                        <span className={cn(
+                          "ml-1.5 text-[11px]",
+                          detailTab === t.key ? "text-indigo-500" : "text-slate-400"
+                        )}>
+                          {t.count}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              {showWebcam && isEditing ? (
                 <div className="max-w-md mx-auto space-y-4">
                   <div className="aspect-video bg-black rounded-lg overflow-hidden relative">
                     <Webcam
@@ -1868,8 +1983,119 @@ export function Teachers() {
                     </button>
                   </div>
                 </div>
+              ) : detailTab !== 'form' && selectedTeacher && !isEditing ? (
+                <TeacherLinksPanel
+                  tab={detailTab}
+                  teacher={selectedTeacher}
+                  subjects={subjects}
+                  classes={classes}
+                  teachers={teachers}
+                  assessments={assessments}
+                  grades={grades}
+                  attendances={attendances}
+                  calendarEvents={calendarEvents}
+                  canEdit={canManipulateTeacher(selectedTeacher)}
+                  busyAction={busyLinkAction}
+                  onToggleSubjectQualification={handleToggleSubjectQualification}
+                  onNavigateModule={handleNavigateModule}
+                />
+              ) : !isEditing && selectedTeacher ? (
+                <div className="space-y-6">
+                  <section className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4">
+                    <div>
+                      <p className="text-[11px] font-medium text-slate-400">Código</p>
+                      <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">{formData.code || '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-slate-400">CPF</p>
+                      <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">{formData.cpf || '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-slate-400">RG / Identidade</p>
+                      <p className="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">{formData.rg || '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-slate-400">Situação</p>
+                      <p className={cn("text-sm font-semibold mt-0.5", formData.status === 'Inativo' ? "text-slate-500" : "text-emerald-700")}>
+                        {formData.status === 'Inativo' ? 'Inativo' : 'Ativo'}
+                      </p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-[11px] font-medium text-slate-400">E-mail</p>
+                      <p className="text-sm font-medium text-slate-800 mt-0.5 truncate">{formData.email || '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-medium text-slate-400">Celular</p>
+                      <p className="text-sm font-medium text-slate-800 tabular-nums mt-0.5">
+                        {formData.phone_mobile || '—'}
+                        {formData.phone_mobile && formData.phone_mobile_is_whatsapp && (
+                          <span className="ml-1.5 text-[11px] font-semibold text-emerald-700">· WhatsApp</span>
+                        )}
+                      </p>
+                    </div>
+                    {hasMultipleUnits && (
+                      <div>
+                        <p className="text-[11px] font-medium text-slate-400">Polo / Unidade</p>
+                        <p className="text-sm font-medium text-slate-800 mt-0.5 truncate">
+                          {formData.unit_id === 'all' ? 'Todas as Unidades' : getUnitName(formData.unit_id)}
+                        </p>
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="pt-5 border-t border-slate-100 space-y-1">
+                    <p className="text-[11px] font-medium text-slate-400">Endereço</p>
+                    <p className="text-sm text-slate-800">
+                      {[
+                        formData.address_street,
+                        formData.address_number ? `nº ${formData.address_number}` : '',
+                        formData.address_complement,
+                        formData.address_neighborhood,
+                        formData.address_city ? `${formData.address_city}${formData.address_state ? ` - ${formData.address_state}` : ''}` : formData.address_state,
+                        formData.address_zip ? `CEP ${formData.address_zip}` : ''
+                      ].filter(Boolean).join(', ') || <span className="text-slate-400 italic">Endereço não cadastrado.</span>}
+                    </p>
+                  </section>
+
+                  {(() => {
+                    const cleanObs = (formData.observations || '')
+                      .replace(/(?:\r?\n)?\[SUBJECTS:(\[[\s\S]*?\])\]/g, '')
+                      .replace(/(?:\r?\n)?\[SUBJECTS:\[[\s\S]*?\]\]/g, '')
+                      .replace(/(?:\r?\n)?\[PHOTO_URL:[\s\S]*?\]/g, '')
+                      .replace(/(?:\r?\n)?\[UNIT_ID:[\s\S]*?\]/g, '')
+                      .replace(/\]\]$/g, '')
+                      .trim();
+                    return (
+                      <section className="pt-5 border-t border-slate-100 space-y-1">
+                        <p className="text-[11px] font-medium text-slate-400">Observações</p>
+                        {cleanObs ? (
+                          <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line max-w-3xl">{cleanObs}</p>
+                        ) : (
+                          <p className="text-sm text-slate-400 italic">Nenhuma observação registrada.</p>
+                        )}
+                      </section>
+                    );
+                  })()}
+
+                  <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 tabular-nums">
+                    <span>
+                      Vínculos:{' '}
+                      <strong className="text-slate-700 font-semibold">{extractTeacherSubjectIds(selectedTeacher).length}</strong> disciplinas habilitadas
+                      <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+                      <strong className="text-slate-700 font-semibold">{selectedTeacherHistory.classRecords.length}</strong> alocações em turmas
+                    </span>
+                    <div className="flex items-center gap-4 font-semibold text-indigo-700">
+                      <button type="button" onClick={() => setDetailTab('subjects')} className="hover:text-indigo-900 cursor-pointer">
+                        Gerenciar disciplinas
+                      </button>
+                      <button type="button" onClick={() => setDetailTab('history')} className="hover:text-indigo-900 cursor-pointer">
+                        Ver histórico
+                      </button>
+                    </div>
+                  </div>
+                </div>
               ) : (
-                <div className="max-w-4xl mx-auto space-y-4">
+                <div className="space-y-5">
                 {/* Basic Info */}
                 <section className="space-y-3">
                   <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
@@ -2263,7 +2489,6 @@ export function Teachers() {
               </div>
             )}
           </div>
-        </div>
       </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-slate-400 space-y-4">

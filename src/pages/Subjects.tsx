@@ -34,6 +34,7 @@ import { academicSecurityService, EntityHistorySafetyCheckResult } from '../serv
 import { SYS_BTN } from '../lib/buttonStyles';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SubjectLinksPanel } from '../components/subjects/SubjectLinksPanel';
+import { recordTeacherChangeSnapshot } from '../lib/academicHistory';
 import {
   CANONICAL_SUBJECT_SEMESTERS,
   CANONICAL_SUBJECT_YEARS,
@@ -620,6 +621,16 @@ export function Subjects() {
           console.warn('Não foi possível sincronizar habilitação do professor titular:', err);
         });
       }
+
+      // Immutable history snapshot when titular teacher changes
+      if (selectedSubject && (selectedSubject.teacher_id || '') !== (formData.teacher_id || '')) {
+        recordTeacherChangeSnapshot({
+          subject: { ...selectedSubject, ...syncData, id: effectiveSubjectId },
+          previousTeacherId: selectedSubject.teacher_id || '',
+          nextTeacherId: formData.teacher_id || '',
+          teachers
+        }).catch(() => {});
+      }
       
       setFormData(prev => ({ ...prev, id: effectiveSubjectId, year: normalizedYear, semester: normalizedSemester, unit_id: subjectUnitId }));
       setNotification({
@@ -807,6 +818,15 @@ export function Subjects() {
 
       if (teacherId) {
         await ensureTeacherQualifiedForSubject(teacherId, selectedSubject.id);
+      }
+
+      if ((selectedSubject.teacher_id || '') !== (teacherId || '')) {
+        recordTeacherChangeSnapshot({
+          subject: { ...selectedSubject, teacher_id: teacherId || '' },
+          previousTeacherId: selectedSubject.teacher_id || '',
+          nextTeacherId: teacherId || '',
+          teachers
+        }).catch(() => {});
       }
 
       const updatedSubj: Subject = {

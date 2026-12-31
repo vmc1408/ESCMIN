@@ -56,8 +56,15 @@ import { cn, maskDate, formatDateForDisplay, parseDateToDB, getTodayLocalYYYYMMD
 import { detectSubjectSemester, getClassStartDateFromSchedule, computeAvailableAcademicYears } from '../lib/academicUtils';
 import { fetchAll, fetchQuery, saveData, deleteData } from '../lib/database';
 import { supabase } from '../lib/supabase';
-import { Course } from '../types';
+import { Course, FinancialSettings } from '../types';
+import { financialConfigService } from '../services/financialConfigService';
 import { academicSecurityService, ClassSafetyCheckResult } from '../services/academicSecurityService';
+import { ClassLinksPanel } from '../components/classes/ClassLinksPanel';
+import {
+  extractAcademicYear,
+  parseHistoryEvents,
+  recordClassHistorySnapshot
+} from '../lib/academicHistory';
 import { useUnits } from '../contexts/UnitContext';
 import { isItemInUnit, getItemUnitId } from '../lib/unitService';
 import { UnitConflictBanner } from '../components/UnitConflictBanner';
@@ -337,6 +344,12 @@ export function Classes() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [coursesList, setCoursesList] = useState<Course[]>([]);
   const [teachersList, setTeachersList] = useState<Array<{ id: string; name: string }>>([]);
+  const [assessments, setAssessments] = useState<any[]>([]);
+  const [grades, setGrades] = useState<any[]>([]);
+  const [attendances, setAttendances] = useState<any[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<any[]>([]);
+  const [financialSettings, setFinancialSettings] = useState<FinancialSettings | null>(null);
+  const [detailTab, setDetailTab] = useState<'form' | 'schedule' | 'history'>('form');
   const [inst, setInst] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -752,6 +765,50 @@ export function Classes() {
     return map;
   }, [teachersList]);
 
+  const resolvedClassMonthlyFee = React.useMemo(() => {
+    if (!financialSettings) return null;
+    const targetCls = (selectedClass && !isEditing ? selectedClass : formData) as any;
+    if (!targetCls) return financialSettings.default_monthly_fee ?? null;
+    try {
+      const fee = financialConfigService.resolveFee(
+        {
+          classId: targetCls.id || undefined,
+          className: targetCls.name || undefined,
+          courseId: selectedCourseObj?.id || selectedClassCourseObj?.id || undefined,
+          courseName: targetCls.course || undefined,
+          year: targetCls.start_year || undefined,
+          studentClass: targetCls
+        },
+        financialSettings
+      );
+      return Number.isFinite(fee) ? fee : null;
+    } catch {
+      return financialSettings.default_monthly_fee ?? null;
+    }
+  }, [financialSettings, selectedClass, isEditing, formData, selectedCourseObj, selectedClassCourseObj]);
+
+  const selectedClassHistoryCount = React.useMemo(() => {
+    if (!selectedClass?.id) return 0;
+    const cid = String(selectedClass.id);
+    const parsed = parseHistoryEvents(calendarEvents);
+    const slotSubjectIds = new Set<string>(
+      [
+        selectedClass.subject_id_sem1_h1,
+        selectedClass.subject_id_sem1_h2,
+        selectedClass.subject_id_sem2_h1,
+        selectedClass.subject_id_sem2_h2,
+        ...(Array.isArray(selectedClass.subject_ids) ? selectedClass.subject_ids : [])
+      ]
+        .filter(Boolean)
+        .map(String)
+    );
+    const snaps = parsed.classSnapshots.filter(s => String(s.class_id) === cid).length;
+    const changes = parsed.teacherChanges.filter(ch =>
+      String(ch.class_id || '') === cid || slotSubjectIds.has(String(ch.subject_id))
+    ).length;
+    return snaps + changes;
+  }, [selectedClass, calendarEvents]);
+
   const isNameLocked = React.useMemo(() => {
     if (isCustomNameUnlocked) return false;
     const c = (formData.course || '').trim().toLowerCase();
@@ -995,7 +1052,21 @@ export function Classes() {
   const fetchClasses = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [classesData, subjectsData, instData, acadSettingsData, coursesData, studentsData, enrollmentsData, teachersData] = await Promise.all([
+      const [
+        classesData,
+        subjectsData,
+        instData,
+        acadSettingsData,
+        coursesData,
+        studentsData,
+        enrollmentsData,
+        teachersData,
+        assessmentsData,
+        gradesData,
+        attendancesData,
+        calendarEventsData,
+        finSettingsData
+      ] = await Promise.all([
         fetchAll('classes', '*', 'name', true),
         fetchAll('subjects', '*', 'name', true),
         fetchAll('institution_settings'),
@@ -1003,12 +1074,22 @@ export function Classes() {
         fetchAll('courses').catch(() => []),
         fetchAll('students', '*', 'name', true).catch(() => []),
         fetchAll('enrollments').catch(() => []),
-        fetchAll('teachers', 'id, name', 'name', true).catch(() => [])
+        fetchAll('teachers', 'id, name', 'name', true).catch(() => []),
+        fetchAll('assessments').catch(() => []),
+        fetchAll('grades').catch(() => []),
+        fetchAll('attendances').catch(() => []),
+        fetchAll('calendar_events').catch(() => []),
+        financialConfigService.getSettings().catch(() => null)
       ]);
 
       if (studentsData) setAllStudents(studentsData);
       if (enrollmentsData) setAllEnrollments(enrollmentsData);
       if (teachersData) setTeachersList(teachersData);
+      setAssessments(assessmentsData || []);
+      setGrades(gradesData || []);
+      setAttendances(attendancesData || []);
+      setCalendarEvents(calendarEventsData || []);
+      if (finSettingsData) setFinancialSettings(finSettingsData);
 
       if (coursesData && coursesData.length > 0) {
         setCoursesList(coursesData);
@@ -1732,7 +1813,11 @@ export function Classes() {
       unit_id: cls.unit_id || 'matriz'
     });
     setIsEditing(false);
+    setDetailTab('form');
     setHoverShowList(false);
+    if (typeof document !== 'undefined') {
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, [PREDEFINED_COURSES]);
 
   // Restaura a turma e reabre o modal de alunos ao retornar da ficha do aluno ou do Dashboard
@@ -1901,7 +1986,11 @@ export function Classes() {
       unit_id: globalUnitId !== 'all' ? globalUnitId : (activeUnits[0]?.id || 'matriz')
     });
     setIsEditing(true);
+    setDetailTab('form');
     setHoverShowList(false);
+    if (typeof document !== 'undefined') {
+      document.querySelector('main')?.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
   const toggleDay = (day: string) => {
@@ -2010,8 +2099,11 @@ export function Classes() {
       metadata.subject_id_sem2 = s2h1 || s2h2 || '';
       metadata.subject_ids = cleanSubjectIds;
       if (formData.is_special !== undefined) metadata.is_special = formData.is_special;
-      if (formData.monthly_fee !== undefined && formData.monthly_fee !== null && String(formData.monthly_fee).trim() !== '') {
-        metadata.monthly_fee = Number(formData.monthly_fee);
+      // Valor financeiro é gerenciado exclusivamente em Configurações > Geral > Financeiro.
+      // Preserva apenas eventual metadado legado sem permitir edição pela tela de Turmas.
+      const legacyMonthlyFee = (selectedClass as any)?.monthly_fee;
+      if (legacyMonthlyFee !== undefined && legacyMonthlyFee !== null && String(legacyMonthlyFee).trim() !== '') {
+        metadata.monthly_fee = Number(legacyMonthlyFee);
       }
       metadata.unit_id = targetUnitId;
       
@@ -2086,7 +2178,21 @@ export function Classes() {
       } as Class;
       setSelectedClass(updatedData);
       setFormData(updatedData);
-      
+
+      const snapshotReason: 'closure' | 'schedule_update' =
+        selectedClass && normalizeClassStatus(updatedData.status) === 'Encerrada'
+          ? 'closure'
+          : 'schedule_update';
+      recordClassHistorySnapshot({
+        cls: updatedData,
+        subjects,
+        teachers: teachersList,
+        studentsCount: selectedClassStudentCount ?? undefined,
+        reason: snapshotReason
+      })
+        .then(() => fetchAll('calendar_events').then(ev => setCalendarEvents(ev || [])).catch(() => {}))
+        .catch(() => {});
+
       setNotification({ type: 'success', message: 'Turma salva com sucesso!' });
     } catch (error: any) {
       console.error('Error saving class:', error);
@@ -2142,6 +2248,18 @@ export function Classes() {
         }));
       }
 
+      if (newStatus === 'Inativo') {
+        recordClassHistorySnapshot({
+          cls: updatedClass,
+          subjects,
+          teachers: teachersList,
+          studentsCount: selectedClass?.id === classToToggle.id ? (selectedClassStudentCount ?? undefined) : undefined,
+          reason: 'closure'
+        })
+          .then(() => fetchAll('calendar_events').then(ev => setCalendarEvents(ev || [])).catch(() => {}))
+          .catch(() => {});
+      }
+
       setNotification({
         type: 'success',
         message: newStatus === 'Ativo'
@@ -2157,7 +2275,7 @@ export function Classes() {
     } finally {
       setLoading(false);
     }
-  }, [selectedClass, canManipulateClass, currentYearNum]);
+  }, [selectedClass, canManipulateClass, currentYearNum, subjects, teachersList, selectedClassStudentCount]);
 
   const handleRequestDeleteClass = React.useCallback((cls: Class) => {
     if (!cls?.id) return;
@@ -2829,7 +2947,7 @@ export function Classes() {
   return (
     <>
       <div className={cn(
-        "print:hidden h-auto lg:h-[calc(100vh-4rem)] min-h-[calc(100vh-4rem)] lg:min-h-0 pt-2 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
+        "print:hidden h-auto lg:h-[calc(100vh-5.5rem)] lg:overflow-hidden pt-4 sm:pt-5 lg:pt-6 relative flex flex-col lg:flex-row gap-2.5 sm:gap-3 w-full transition-all duration-300",
         actualListCollapsed ? "justify-center" : "justify-start"
       )}>
       {/* Green Hover Sensor / Marker */}
@@ -2862,7 +2980,7 @@ export function Classes() {
           "bg-white rounded-lg shadow-sm flex flex-col order-last transition-all duration-300 ease-in-out border border-slate-200 overflow-hidden shrink-0",
           actualListCollapsed 
             ? (hoverShowList 
-                ? "absolute right-0 top-0 bottom-0 h-full z-50 w-full sm:w-[432px] opacity-100 shadow-2xl border-l border-slate-200" 
+                ? "absolute right-0 top-4 sm:top-5 lg:top-6 bottom-0 z-50 w-full sm:w-[432px] opacity-100 shadow-2xl border-l border-slate-200" 
                 : "w-0 opacity-0 border-0 pointer-events-none overflow-hidden hidden"
               )
             : "w-full lg:w-[380px] xl:w-[420px] opacity-100 h-full"
@@ -3199,8 +3317,10 @@ export function Classes() {
       {/* Main Content Area (Class Details or Registration Form or Overview Dashboard) */}
       <div 
         className={cn(
-          "bg-white rounded-lg shadow-sm border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 min-w-0 h-full flex-1",
-          actualListCollapsed ? "max-w-5xl mx-auto w-full" : "w-full"
+          "bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden transition-all duration-300 min-w-0",
+          actualListCollapsed
+            ? "max-w-4xl mx-auto w-full h-auto lg:max-h-full lg:self-start"
+            : "w-full h-full flex-1"
         )}
       >
         {selectedClass || isEditing ? (
@@ -3369,81 +3489,283 @@ export function Classes() {
                 </div>
               </div>
 
-              {/* Interconnected Module Quick Bar */}
-              {selectedClass && (
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 mt-3 pt-3 border-t border-slate-100 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenStudentsModal()}
-                    className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer whitespace-nowrap tabular-nums"
-                  >
-                    <Users size={13} />
-                    <span>{selectedClassStudentCount !== null ? `${selectedClassStudentCount} alunos matriculados` : 'Alunos'}</span>
-                  </button>
-                  {(restorableTodayCountForSelectedClass > 0 || restorableAllForSelectedClass.length > 0) && (
+              {/* Underline Tabs + Quick Bar (View Mode) */}
+              {selectedClass && !isEditing && (
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 mt-3 -mb-4 border-t border-slate-100 pt-2">
+                  <div className="flex items-center gap-5 overflow-x-auto">
+                    {([
+                      { id: 'form' as const, label: 'Cadastro' },
+                      {
+                        id: 'schedule' as const,
+                        label: 'Grade & Professores',
+                        count: [sem1H1SubjectId, sem1H2SubjectId, sem2H1SubjectId, sem2H2SubjectId].filter(Boolean).length
+                      },
+                      {
+                        id: 'history' as const,
+                        label: 'Histórico & Acadêmico',
+                        count: selectedClassHistoryCount
+                      }
+                    ]).map((t) => {
+                      const active = detailTab === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setDetailTab(t.id)}
+                          className={cn(
+                            "pb-2.5 text-xs font-medium border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer",
+                            active
+                              ? "border-blue-600 text-blue-700 font-semibold"
+                              : "border-transparent text-slate-500 hover:text-slate-900"
+                          )}
+                        >
+                          <span>{t.label}</span>
+                          {t.count !== undefined && (
+                            <span className={cn("tabular-nums text-[11px]", active ? "text-blue-600" : "text-slate-400")}>
+                              {t.count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2 text-xs">
                     <button
                       type="button"
-                      onClick={() => handleOpenRestoreStudentsModal(selectedClass)}
-                      className="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer whitespace-nowrap tabular-nums"
+                      onClick={() => handleOpenStudentsModal()}
+                      className="inline-flex items-center gap-1 font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer whitespace-nowrap tabular-nums"
                     >
-                      <RotateCcw size={13} />
-                      <span>
-                        {restorableTodayCountForSelectedClass > 0
-                          ? `Restaurar inativos (${restorableTodayCountForSelectedClass} hoje)`
-                          : `Restaurar inativos (${restorableAllForSelectedClass.length})`}
-                      </span>
+                      <Users size={13} />
+                      <span>{selectedClassStudentCount !== null ? `${selectedClassStudentCount} alunos` : 'Alunos'}</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => navigate('/attendance', { state: { classId: selectedClass.id } })}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Frequência</span>
-                    <ArrowUpRight size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sessionStorage.setItem('grades_redirect', JSON.stringify({ classId: selectedClass.id }));
-                      navigate('/grades');
-                    }}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Notas</span>
-                    <ArrowUpRight size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/courses', { state: selectedClassCourseObj?.id ? { courseId: selectedClassCourseObj.id } : undefined })}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Cursos</span>
-                    <ArrowUpRight size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/subjects')}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Disciplinas</span>
-                    <ArrowUpRight size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/calendar')}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Calendário</span>
-                    <ArrowUpRight size={12} />
-                  </button>
+                    {(restorableTodayCountForSelectedClass > 0 || restorableAllForSelectedClass.length > 0) && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRestoreStudentsModal(selectedClass)}
+                        className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer whitespace-nowrap tabular-nums"
+                      >
+                        <RotateCcw size={13} />
+                        <span>
+                          {restorableTodayCountForSelectedClass > 0
+                            ? `Restaurar (${restorableTodayCountForSelectedClass})`
+                            : `Restaurar (${restorableAllForSelectedClass.length})`}
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate('/attendance', { state: { classId: selectedClass.id } })}
+                      className="inline-flex items-center gap-0.5 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Frequência</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sessionStorage.setItem('grades_redirect', JSON.stringify({ classId: selectedClass.id }));
+                        navigate('/grades');
+                      }}
+                      className="inline-flex items-center gap-0.5 text-slate-600 hover:text-slate-900 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      <span>Notas</span>
+                      <ArrowUpRight size={12} />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Clean Single-Elevation Form Canvas */}
-            <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 bg-white">
-              <div className="max-w-4xl mx-auto space-y-8 pb-12">
+            {/* Clean Single-Elevation Body */}
+            <div className="flex-1 overflow-y-auto px-6 py-5 bg-white">
+              {selectedClass && !isEditing && detailTab !== 'form' ? (
+                <div className="max-w-4xl mx-auto pb-2">
+                  <ClassLinksPanel
+                    tab={detailTab}
+                    classItem={selectedClass}
+                    subjects={subjects}
+                    teachers={teachersList}
+                    assessments={assessments}
+                    grades={grades}
+                    attendances={attendances}
+                    calendarEvents={calendarEvents}
+                    studentsCount={selectedClassStudentCount ?? 0}
+                    onNavigateModule={(path, state) => navigate(path, state ? { state } : undefined)}
+                    onOpenStudents={() => handleOpenStudentsModal()}
+                  />
+                </div>
+              ) : selectedClass && !isEditing && detailTab === 'form' ? (
+                <div className="max-w-4xl mx-auto space-y-5 pb-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Código</div>
+                      <div className="text-sm font-semibold font-mono tabular-nums text-slate-900 mt-0.5">{formData.code || '—'}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Curso</div>
+                      <div className="text-sm font-semibold text-slate-900 mt-0.5 truncate">
+                        {selectedClassCourseObj ? (
+                          <button
+                            type="button"
+                            onClick={() => navigate('/courses', { state: { courseId: selectedClassCourseObj.id } })}
+                            className="hover:text-blue-700 hover:underline cursor-pointer text-left"
+                          >
+                            {formData.course || selectedClassCourseObj.name}
+                          </button>
+                        ) : (formData.course || '—')}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Ano Letivo / Série</div>
+                      <div className="text-sm font-semibold text-slate-900 mt-0.5 tabular-nums">
+                        {extractAcademicYear(selectedClass)}{formData.year ? ` · ${formData.year}` : ''}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Situação</div>
+                      <div className={cn(
+                        "text-sm font-semibold mt-0.5",
+                        formData.status === 'Inativo'
+                          ? "text-amber-700"
+                          : formData.status === 'Encerrada'
+                            ? "text-slate-600"
+                            : "text-emerald-700"
+                      )}>
+                        {formData.status || 'Ativo'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4 pt-4 border-t border-slate-100">
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Data de início</div>
+                      <div className="text-sm text-slate-900 mt-0.5 tabular-nums">{formData.start_date || '—'}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Dias de aula</div>
+                      <div className="text-sm text-slate-900 mt-0.5">
+                        {formData.days_of_week && formData.days_of_week.length > 0
+                          ? formData.days_of_week.join(', ')
+                          : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Sala / Local</div>
+                      <div className="text-sm text-slate-900 mt-0.5">{formData.room || '—'}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-medium text-slate-500">Mensalidade vigente</div>
+                      <div className="text-sm font-semibold text-slate-900 mt-0.5 tabular-nums">
+                        {resolvedClassMonthlyFee !== null
+                          ? `R$ ${resolvedClassMonthlyFee.toFixed(2).replace('.', ',')}`
+                          : '—'}
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        {canSwitchUnit ? (
+                          <button
+                            type="button"
+                            onClick={() => navigate('/settings?tab=financial')}
+                            className="hover:text-blue-700 hover:underline cursor-pointer"
+                          >
+                            Configurações › Financeiro
+                          </button>
+                        ) : 'Informativo (Financeiro)'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {(hasMultipleUnits || formData.is_special) && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-4 pt-4 border-t border-slate-100">
+                      {hasMultipleUnits && (
+                        <div>
+                          <div className="text-[11px] font-medium text-slate-500">Unidade / Polo</div>
+                          <div className="text-sm text-slate-900 mt-0.5">{getUnitName(formData.unit_id || 'matriz')}</div>
+                        </div>
+                      )}
+                      {formData.is_special && (
+                        <div className="col-span-2">
+                          <div className="text-[11px] font-medium text-slate-500">Modalidade</div>
+                          <div className="text-sm text-amber-800 mt-0.5">Turma especial de curta duração (1 ano)</div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Resumo compacto da Grade Curricular */}
+                  <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-700">
+                        Grade curricular ({[sem1H1SubjectId, sem1H2SubjectId, sem2H1SubjectId, sem2H2SubjectId].filter(Boolean).length}/4)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailTab('schedule')}
+                        className="text-xs font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                      >
+                        Ver grade &amp; professores
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {([
+                        { label: '1º Sem. · 1º Horário', id: sem1H1SubjectId },
+                        { label: '1º Sem. · 2º Horário', id: sem1H2SubjectId },
+                        { label: '2º Sem. · 1º Horário', id: sem2H1SubjectId },
+                        { label: '2º Sem. · 2º Horário', id: sem2H2SubjectId }
+                      ]).map((slot) => {
+                        const subj = slot.id ? subjects.find(s => String(s.id) === String(slot.id)) : null;
+                        const tName = subj?.teacher_id ? teacherNameById.get(String(subj.teacher_id)) : undefined;
+                        return (
+                          <div
+                            key={slot.label}
+                            className="px-3.5 py-2.5 rounded-lg border border-slate-200/80 bg-slate-50/40"
+                          >
+                            <div className="text-[11px] font-medium text-slate-500">{slot.label}</div>
+                            {subj ? (
+                              <>
+                                <div className="text-sm font-medium text-slate-900 truncate mt-0.5">{subj.name}</div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {tName ? `Prof. ${tName}` : 'Sem professor titular'}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-xs text-slate-400 mt-0.5">Não definida</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const obsText = (formData.observations || '')
+                      .replace(/\[METADATA:\{[\s\S]*?\}\]/g, '')
+                      .replace(/\[UNIT_ID:[^\]]+\]/g, '')
+                      .replace(/\s*\}\]\s*$/g, '')
+                      .trim();
+                    if (!obsText) return null;
+                    return (
+                      <div className="pt-4 border-t border-slate-100 space-y-1">
+                        <div className="text-[11px] font-medium text-slate-500">Observações</div>
+                        <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{obsText}</p>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                    <span className="tabular-nums">
+                      Registros: <strong className="text-slate-700">{assessments.filter(a => String(a.class_id) === String(selectedClass.id)).length}</strong> aval. · <strong className="text-slate-700">{attendances.filter(a => String(a.class_id) === String(selectedClass.id)).length}</strong> chamadas · <strong className="text-slate-700">{selectedClassHistoryCount}</strong> eventos de histórico
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDetailTab('history')}
+                      className="font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer"
+                    >
+                      Ver histórico acadêmico
+                    </button>
+                  </div>
+                </div>
+              ) : (
+              <div className="max-w-4xl mx-auto space-y-6 pb-4">
                 {/* 1. Identificação & Curso */}
                 <section className="space-y-5">
                   <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
@@ -3877,24 +4199,31 @@ export function Classes() {
                       </datalist>
                     </div>
 
-                    {/* Mensalidade */}
+                    {/* Mensalidade (Somente Informativo) */}
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-medium text-slate-700">Mensalidade (R$)</label>
-                      <div className="relative flex items-center">
-                        <span className="absolute left-3 text-xs text-slate-400 pointer-events-none">R$</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="5"
-                          disabled={!isEditing}
-                          placeholder="Herdada"
-                          title="Deixe em branco para herdar o valor padrão do curso ou ano"
-                          value={formData.monthly_fee !== undefined && formData.monthly_fee !== null ? formData.monthly_fee : ''}
-                          onChange={(e) => setFormData({ ...formData, monthly_fee: e.target.value === '' ? undefined : Number(e.target.value) })}
-                          onKeyDown={handleKeyDown}
-                          className="w-full h-10 pl-9 pr-3 bg-white border border-slate-300 rounded-lg text-sm tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 disabled:bg-slate-50 disabled:text-slate-600 transition-colors"
-                        />
+                      <label className="block text-xs font-medium text-slate-700">Mensalidade vigente</label>
+                      <div className="h-10 px-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-sm tabular-nums text-slate-700">
+                        <span className="font-semibold">
+                          {resolvedClassMonthlyFee !== null
+                            ? `R$ ${resolvedClassMonthlyFee.toFixed(2).replace('.', ',')}`
+                            : '—'}
+                        </span>
+                        <Lock size={13} className="text-slate-400 shrink-0" aria-label="Somente leitura" />
                       </div>
+                      <p className="text-[10px] text-slate-500 leading-tight">
+                        Somente leitura. Editável em{' '}
+                        {canSwitchUnit ? (
+                          <button
+                            type="button"
+                            onClick={() => navigate('/settings?tab=financial')}
+                            className="text-blue-700 hover:underline cursor-pointer font-medium"
+                          >
+                            Configurações › Financeiro
+                          </button>
+                        ) : (
+                          'Configurações › Geral › Financeiro'
+                        )}.
+                      </p>
                     </div>
 
                     {/* Polo / Unidade */}
@@ -4071,6 +4400,7 @@ export function Classes() {
                   />
                 </section>
               </div>
+              )}
             </div>
           </>
         ) : (
