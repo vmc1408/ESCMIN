@@ -52,7 +52,7 @@ import { SYS_BTN } from '../lib/buttonStyles';
 import { sanitizeAcademicSettings, normalizeClassWeekdays, getClassWeekdays, normalizeScheduleDate, resolveAcademicSettingsForUnit } from '../lib/academicUtils';
 import { fetchAll, saveData, saveBatch, deleteData, fetchQuery, handleDbError, fetchById, deleteQuery, getInstitutionSettings } from '../lib/database';
 import { useAuth } from '../contexts/AuthContext';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useCalendarHelpers } from '../hooks/useCalendar';
 import { getTypeStyle, getTypeText, getTypeColor } from '../lib/calendar-utils';
@@ -102,6 +102,7 @@ const deriveRootTermsWithFallback = (settingsObj: any) => {
 };
 
 export function AcademicCalendar() {
+  const navigate = useNavigate();
   const { userAuth, isAdmin, isDirector, isSecretary, isAssistant, isTeacher, canDelete } = useAuth();
   const canManageCalendar = isAdmin || isDirector || isSecretary || isAssistant || !isTeacher;
   const { selectedUnitId, activeUnits, hasMultipleUnits, getUnitName, isItemInActiveUnit, isRestricted, canSwitchUnit } = useUnits();
@@ -5765,7 +5766,7 @@ export function AcademicCalendar() {
         )}
       </AnimatePresence>
 
-      {/* Modal de Habilitação de Turmas para Novos Ciclos Letivos */}
+      {/* Modal de Habilitação e Encerramento de Turmas */}
       <div className="print:hidden">
         <HabilitationModal
           isOpen={showHabilitation}
@@ -5776,6 +5777,19 @@ export function AcademicCalendar() {
             }
           }}
           classes={classes}
+          subjects={subjects}
+          onUpdated={() => {
+            fetchData();
+          }}
+          onPromoteClass={(cls, year) => {
+            setShowHabilitation(false);
+            navigate('/classes', {
+              state: {
+                openHabilitationForClassId: cls.id,
+                targetAcademicYear: year
+              }
+            });
+          }}
         />
       </div>
 

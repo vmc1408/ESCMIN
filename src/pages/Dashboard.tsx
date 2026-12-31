@@ -2751,19 +2751,26 @@ export function Dashboard() {
         )}
         </motion.div>
 
-      {/* Modal de Habilitação Anual de Turmas */}
+      {/* Modal de Habilitação e Encerramento de Turmas */}
       <HabilitationModal
         isOpen={showHabilitationModal}
         onClose={() => setShowHabilitationModal(false)}
         initialTargetYear={targetHabilitationYear}
         classes={classes}
         students={students}
+        subjects={subjects}
+        teachers={teachers}
         onUpdated={() => {
-          try {
-            const raw = localStorage.getItem('academic_habilitated_classes_v1');
-            if (raw) setHabilitatedMap(JSON.parse(raw));
-          } catch (e) {}
           fetchStats();
+        }}
+        onPromoteClass={(cls, year) => {
+          setShowHabilitationModal(false);
+          navigate('/classes', {
+            state: {
+              openHabilitationForClassId: cls.id,
+              targetAcademicYear: year
+            }
+          });
         }}
       />
 

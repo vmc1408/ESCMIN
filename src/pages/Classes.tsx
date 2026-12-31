@@ -622,6 +622,7 @@ export function Classes() {
   const [importSem1SubjectId, setImportSem1SubjectId] = useState('');
   const [importSem2SubjectId, setImportSem2SubjectId] = useState('');
   const [importMigrateStudents, setImportMigrateStudents] = useState(true);
+  const [importCloseSourceClass, setImportCloseSourceClass] = useState(false);
   const [sourceStudentsCount, setSourceStudentsCount] = useState(0);
   const [sourceStudentsList, setSourceStudentsList] = useState<Array<{ id: string, name: string, registration_number?: string }>>([]);
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
@@ -2469,7 +2470,7 @@ export function Classes() {
     return baseName.toUpperCase();
   };
 
-  const setupImportModalDefaults = async (sourceClass: Class, customCode?: string) => {
+  const setupImportModalDefaults = async (sourceClass: Class, customCode?: string, overrideTargetAcademicYear?: string) => {
     let nextYr = '2º Ano';
     if (sourceClass.year === '1º Ano') nextYr = '2º Ano';
     else if (sourceClass.year === '2º Ano') nextYr = '3º Ano';
@@ -2480,14 +2481,9 @@ export function Classes() {
     setImportTargetYear(nextYr);
 
     const srcYr = getClassStartYear(sourceClass);
-    // Para turmas do 1º ao 3º ano, calcula o próximo ano letivo
-    let gradeOffset = 1;
-    if (sourceClass.year === '1º Ano') gradeOffset = 1;
-    else if (sourceClass.year === '2º Ano') gradeOffset = 2;
-    else if (sourceClass.year === '3º Ano') gradeOffset = 3;
-    else if (sourceClass.year === '4º Ano') gradeOffset = 4;
-
-    const projectedAcademicYear = String(srcYr ? srcYr + gradeOffset : new Date().getFullYear() + 1);
+    const projectedAcademicYear = overrideTargetAcademicYear
+      ? String(overrideTargetAcademicYear)
+      : String(srcYr ? srcYr + 1 : new Date().getFullYear() + 1);
     setImportTargetAcademicYear(projectedAcademicYear);
 
     // Formato padrão definido: preserva o nome original da turma e adiciona /xxxx (ex: TEOLOGIA 2023/2027)
@@ -2496,6 +2492,7 @@ export function Classes() {
     setImportNewCode(customCode || promotedCode);
 
     setImportMigrateStudents(true);
+    setImportCloseSourceClass(false);
 
     try {
       const [enrollments, studentsData] = await Promise.all([
@@ -2503,8 +2500,13 @@ export function Classes() {
         fetchAll('students').catch(() => [])
       ]);
 
-      const sourceEnr = (enrollments || []).filter((e: any) => e.class_id === sourceClass.id && (e.status || 'Ativo') === 'Ativo');
-      const directStudents = (studentsData || []).filter((s: any) => s.class_id === sourceClass.id && (s.status || 'Ativo') === 'Ativo');
+      const sourceIsClosed = normalizeClassStatus(sourceClass.status) === 'Encerrada';
+      const sourceEnr = (enrollments || []).filter((e: any) =>
+        e.class_id === sourceClass.id && (sourceIsClosed || (e.status || 'Ativo') === 'Ativo')
+      );
+      const directStudents = (studentsData || []).filter((s: any) =>
+        s.class_id === sourceClass.id && (sourceIsClosed || (s.status || 'Ativo') === 'Ativo')
+      );
 
       const studentMap = new Map<string, { id: string, name: string, registration_number?: string }>();
       
@@ -2549,16 +2551,26 @@ export function Classes() {
     if (!targetClass) return;
     try {
       setIsImporting(true);
-      const concludedTag = '[Curso Concluído - Ciclo Acadêmico Finalizado no 4º Ano]';
+      const isFourth = targetClass.year === '4º Ano';
+      const concludedTag = isFourth
+        ? '[Curso Concluído - Ciclo Acadêmico Finalizado no 4º Ano]'
+        : `[Encerrada via Habilitação e Encerramento em ${currentAcademicYear}]`;
       const existingObs = (targetClass.observations || '').trim();
       const updatedClass = {
         ...targetClass,
         status: 'Encerrada' as const,
-        observations: existingObs.includes('[Curso Concluído')
+        observations: existingObs.includes('[Curso Concluído') || existingObs.includes('[Encerrada via Habilitação')
           ? existingObs
           : `${existingObs} ${concludedTag}`.trim()
       };
       await saveData('classes', targetClass.id, sanitizeClassPersistPayload(updatedClass));
+      await recordClassHistorySnapshot({
+        cls: updatedClass,
+        subjects,
+        teachers: teachersList,
+        studentsCount: sourceStudentsCount || 0,
+        reason: 'closure'
+      }).catch(() => {});
       setClasses(prev => prev.map(c => c.id === targetClass.id ? updatedClass : c));
       if (selectedClass?.id === targetClass.id) {
         setSelectedClass(prev => prev ? updatedClass : null);
@@ -2567,7 +2579,9 @@ export function Classes() {
       setShowImportModal(false);
       setNotification({
         type: 'success',
-        message: `🎓 Turma "${targetClass.name}" encerrada com sucesso como CURSO CONCLUÍDO!`
+        message: isFourth
+          ? `Turma "${targetClass.name}" encerrada como Curso Concluído e salva no histórico.`
+          : `Turma "${targetClass.name}" encerrada e registrada no histórico acadêmico.`
       });
     } catch (err: any) {
       console.error(err);
@@ -2584,17 +2598,22 @@ export function Classes() {
     }, 0);
     const nextCode = String(maxCode + 1).padStart(3, '0');
 
-    const activeCls = classes.find(c => (c.status || 'Ativo') === 'Ativo') || classes[0];
+    const eligibleCls =
+      selectedClass ||
+      classes.find(c => normalizeClassStatus(c.status) === 'Ativo') ||
+      classes.find(c => normalizeClassStatus(c.status) === 'Encerrada') ||
+      classes[0];
 
-    if (activeCls) {
-      setImportSourceClassId(activeCls.id);
-      await setupImportModalDefaults(activeCls, nextCode);
+    if (eligibleCls) {
+      setImportSourceClassId(eligibleCls.id);
+      await setupImportModalDefaults(eligibleCls, nextCode);
     } else {
       setImportSourceClassId('');
       setImportNewCode(nextCode);
       setImportNewName('');
-      setImportTargetAcademicYear('2027');
+      setImportTargetAcademicYear(String(currentYearNum + 1));
       setImportTargetYear('2º Ano');
+      setImportCloseSourceClass(false);
       setSourceStudentsCount(0);
       setSourceStudentsList([]);
       setSelectedStudentIds([]);
@@ -2602,6 +2621,25 @@ export function Classes() {
 
     setShowImportModal(true);
   };
+
+  // Abre automaticamente o assistente de Habilitação e Encerramento ao vir do Calendário ou Dashboard
+  useEffect(() => {
+    const state = location.state as any;
+    const openForId = state?.openHabilitationForClassId;
+    if (!openForId || classes.length === 0) return;
+
+    const navSig = `${location.key || 'hab'}:${openForId}:${state?.targetAcademicYear || ''}`;
+    if (handledLocationNavRef.current === navSig) return;
+    handledLocationNavRef.current = navSig;
+
+    const targetCls = classes.find(c => c.id === openForId);
+    if (targetCls) {
+      setImportSourceClassId(targetCls.id);
+      setupImportModalDefaults(targetCls, undefined, state?.targetAcademicYear ? String(state.targetAcademicYear) : undefined);
+      setShowImportModal(true);
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.key, location.pathname, location.state, classes, navigate]);
 
   const handleExecuteImport = async () => {
     if (!importSourceClassId || !importNewName) {
@@ -2634,10 +2672,13 @@ export function Classes() {
       const autoSubjectIds = [s1h1, s1h2, s2h1, s2h2].filter(Boolean);
 
       const targetAcademicYr = importTargetAcademicYear || String(getClassStartYear(sourceClass) + 1);
+      const targetUnitId = getItemUnitId(sourceClass) || (globalUnitId !== 'all' ? globalUnitId : (activeUnits[0]?.id || 'matriz'));
 
       const newClassData: Partial<Class> = {
         name: importNewName,
         code: importNewCode || String(Date.now()).slice(-3),
+        course: sourceCourse || undefined,
+        unit_id: targetUnitId,
         year: importTargetYear,
         start_year: targetAcademicYr,
         academic_year: targetAcademicYr,
@@ -2653,7 +2694,9 @@ export function Classes() {
         subject_id_sem2: s2h1 || s2h2 || undefined,
         subject_ids: autoSubjectIds,
         start_date: `${targetAcademicYr}-02-01`,
-        observations: `[METADATA:${JSON.stringify({
+        observations: `[UNIT_ID:${targetUnitId}]\n[METADATA:${JSON.stringify({
+          course: sourceCourse || '',
+          unit_id: targetUnitId,
           year: importTargetYear,
           start_year: targetAcademicYr,
           academic_year: targetAcademicYr,
@@ -2665,10 +2708,10 @@ export function Classes() {
           subject_id_sem2: s2h1 || s2h2,
           subject_ids: autoSubjectIds,
           imported_from: sourceClass.id
-        })}] Turma promovida/importada de ${sourceClass.name} (${sourceClass.year || 'Ano Anterior'}) para o Ano Letivo ${targetAcademicYr}`
+        })}] Turma habilitada a partir de ${sourceClass.name} (${sourceClass.year || 'Ano Anterior'}) para o Ano Letivo ${targetAcademicYr}`
       };
 
-      const newClassId = await saveData('classes', undefined, newClassData);
+      const newClassId = await saveData('classes', undefined, sanitizeClassPersistPayload(newClassData));
       setImportProgress(30);
       setImportProgressText(`Turma criada com sucesso (ID: ${newClassId}). Preparando alunos...`);
 
@@ -2687,7 +2730,7 @@ export function Classes() {
           const currentStudent = sourceStudentsList.find(s => s.id === studentId);
           const studentName = currentStudent?.name || `Aluno #${idx + 1}`;
 
-          const pct = Math.round(30 + ((idx + 1) / totalToMigrate) * 60);
+          const pct = Math.round(30 + ((idx + 1) / totalToMigrate) * 55);
           setImportProgress(pct);
           setImportProgressText(`Matriculando aluno ${idx + 1} de ${totalToMigrate}: ${studentName}...`);
 
@@ -2695,7 +2738,7 @@ export function Classes() {
           const enrId = await saveData('enrollments', undefined, {
             student_id: studentId,
             class_id: newClassId,
-            unit_id: (currentStudent as any)?.unit_id || newClassData.unit_id || 'matriz',
+            unit_id: (currentStudent as any)?.unit_id || targetUnitId || 'matriz',
             academic_year: targetAcademicYr,
             status: 'Ativo',
             enrollment_date: getTodayLocalYYYYMMDD(),
@@ -2709,11 +2752,45 @@ export function Classes() {
           }
           migratedStudentsCount++;
 
-          // Small yield to let React render progress bar
           if (idx % 2 === 0) {
             await new Promise(r => setTimeout(r, 20));
           }
         }
+      }
+
+      const createdClass = {
+        ...newClassData,
+        id: newClassId
+      } as Class;
+
+      // Grava snapshot histórico da nova turma habilitada
+      recordClassHistorySnapshot({
+        cls: createdClass,
+        subjects,
+        teachers: teachersList,
+        studentsCount: migratedStudentsCount,
+        reason: 'schedule_update'
+      }).catch(() => {});
+
+      // Opcionalmente encerra a turma de origem na mesma operação (preservando todo o histórico)
+      let sourceClosed = false;
+      if (importCloseSourceClass && normalizeClassStatus(sourceClass.status) !== 'Encerrada') {
+        const existingObs = String(sourceClass.observations || '').trim();
+        const closedTag = `[Encerrada ao habilitar para ${targetAcademicYr}]`;
+        const closedSource = {
+          ...sourceClass,
+          status: 'Encerrada' as const,
+          observations: existingObs.includes(closedTag) ? existingObs : `${existingObs} ${closedTag}`.trim()
+        };
+        await saveData('classes', sourceClass.id, sanitizeClassPersistPayload(closedSource));
+        await recordClassHistorySnapshot({
+          cls: closedSource,
+          subjects,
+          teachers: teachersList,
+          studentsCount: sourceStudentsList.length,
+          reason: 'closure'
+        }).catch(() => {});
+        sourceClosed = true;
       }
 
       // Record batch in import history so user can revert if desired
@@ -2721,12 +2798,12 @@ export function Classes() {
         const batchRecord = {
           id: `BATCH-CLASS-PROMOTION-${Date.now()}`,
           type: 'classes',
-          filename: `Promoção: ${sourceClass.name} -> ${importNewName}`,
+          filename: `Habilitação: ${sourceClass.name} -> ${importNewName}`,
           record_count: 1,
           inserted_ids: [newClassId],
           created_at: new Date().toISOString(),
           status: 'completed',
-          summary: `Turma "${importNewName}" criada a partir de ${sourceClass.name} com ${migratedStudentsCount} aluno(s). Turma de origem mantida intacta.`,
+          summary: `Turma "${importNewName}" habilitada a partir de ${sourceClass.name} com ${migratedStudentsCount} aluno(s).${sourceClosed ? ' Turma anterior encerrada com histórico preservado.' : ' Turma de origem mantida intacta.'}`,
           details: {
             names: [importNewName],
             codes: [importNewCode || '---']
@@ -2743,12 +2820,8 @@ export function Classes() {
       setImportProgressText('Concluído com sucesso!');
 
       setShowImportModal(false);
+      setImportCloseSourceClass(false);
       await fetchClasses();
-
-      const createdClass = {
-        ...newClassData,
-        id: newClassId
-      } as Class;
 
       setSelectedClass(createdClass);
       setFormData(createdClass);
@@ -2756,7 +2829,11 @@ export function Classes() {
       const srcYear = getClassStartYear(sourceClass);
       setNotification({
         type: 'success',
-        message: `✅ Nova turma "${importNewName}" (${importTargetYear} - Ano Letivo ${targetAcademicYr}) criada com sucesso! ${migratedStudentsCount} aluno(s) matriculado(s). A turma de origem "${sourceClass.name}" (Ano Letivo ${srcYear}) foi 100% PRESERVADA e permanece ativa no seu ano letivo.`
+        message: `Turma "${importNewName}" (${importTargetYear} · Ano Letivo ${targetAcademicYr}) habilitada com ${migratedStudentsCount} aluno(s). ${
+          sourceClosed
+            ? `A turma "${sourceClass.name}" (${srcYear}) foi encerrada e preservada no histórico.`
+            : `A turma "${sourceClass.name}" (${srcYear}) foi preservada intacta.`
+        }`
       });
 
     } catch (error: any) {
@@ -2987,18 +3064,17 @@ export function Classes() {
         )}
       >
         <div className="flex-[1] flex flex-col overflow-hidden w-full bg-white">
-          <div className="p-4 sm:p-5 border-b border-slate-100 space-y-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                  <span>Turmas</span>
-                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-black border border-slate-200">
-                    {filteredClasses.length}
-                  </span>
-                </h2>
-                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[0.15em] mt-0.5">Catálogo e Gestão de Grupos</p>
+          <div className="p-4 border-b border-slate-100 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider truncate">
+                  Ações
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                  ({filteredClasses.length})
+                </span>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button 
                   onClick={() => {
                     const params = new URLSearchParams();
@@ -3013,23 +3089,23 @@ export function Classes() {
                     }
                     navigate(`/cadastros-relatorios?${params.toString()}`);
                   }}
-                  className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.doc)}
+                  className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0", SYS_BTN.doc)}
                   title="Imprimir Listagem de Turmas com os filtros atuais"
                 >
                   <Printer size={13} />
-                  <span className="hidden sm:inline">Listagem</span>
+                  <span>Listagem</span>
                 </button>
                 <button 
                   onClick={handleOpenImportModal}
-                  className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.search)}
-                  title="IMPORTAR / PROMOVER TURMA DE UM ANO A OUTRO"
+                  className={cn("px-2.5 h-8 rounded-lg flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0", SYS_BTN.search)}
+                  title="Habilitação e Encerramento de Turmas — promover turmas ativas ou encerradas para novo ano ou encerrar ciclos"
                 >
                   <RefreshCw size={13} />
-                  <span className="hidden sm:inline">Importar</span>
+                  <span>Habilitar</span>
                 </button>
                 <button 
                   onClick={handleNew}
-                  className={cn("px-3 h-8 rounded-lg flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider", SYS_BTN.new)}
+                  className={cn("px-2.5 h-8 rounded-lg flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0", SYS_BTN.new)}
                   title="NOVA TURMA"
                 >
                   <Plus size={14} />
@@ -3093,19 +3169,19 @@ export function Classes() {
               </div>
 
               {/* Row 1: Ano Letivo (Base/Histórico) & Módulo / Série */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5 items-end">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                    <span>Ano Letivo:</span>
+                  <label className="h-4 flex items-center justify-between gap-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none">
+                    <span>Ano Letivo</span>
                     {selectedAcademicYearFilter !== 'ATUAL' && (
-                      <span className="text-[8px] font-black text-blue-700 bg-blue-50 px-1 border border-blue-200 uppercase">Filtro</span>
+                      <span className="text-[8px] font-bold text-blue-700 uppercase">Ativo</span>
                     )}
                   </label>
                   <select
                     value={selectedAcademicYearFilter}
                     onChange={(e) => setSelectedAcademicYearFilter(e.target.value)}
                     title="Filtrar turmas por ano letivo de referência"
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer uppercase"
+                    className="w-full h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 focus:ring-2 focus:ring-blue-600/15 focus:border-blue-500 outline-none transition-all cursor-pointer"
                   >
                     <option value="ATUAL">Ano Atual ({currentAcademicYear})</option>
                     <option value="Todos">Todos os Anos (Histórico)</option>
@@ -3116,12 +3192,14 @@ export function Classes() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Módulo / Série:</label>
+                  <label className="h-4 flex items-center text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none">
+                    Módulo / Série
+                  </label>
                   <select
                     value={selectedYearFilter}
                     onChange={(e) => setSelectedYearFilter(e.target.value)}
                     title="Filtrar turmas por módulo ou série acadêmica"
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer"
+                    className="w-full h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 focus:ring-2 focus:ring-blue-600/15 focus:border-blue-500 outline-none transition-all cursor-pointer"
                   >
                     <option value="Todos">Todos os Módulos</option>
                     {['1º Ano', '2º Ano', '3º Ano', '4º Ano', 'Curso Extra'].map((yr) => (
@@ -3133,12 +3211,14 @@ export function Classes() {
 
               {/* Row 2: Semestre */}
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Semestre:</label>
+                <label className="h-4 flex items-center text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none">
+                  Semestre
+                </label>
                 <select
                   value={selectedSemesterFilter}
                   onChange={(e) => setSelectedSemesterFilter(e.target.value)}
                   title="Filtrar turmas por semestre letivo"
-                  className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer"
+                  className="w-full h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 focus:ring-2 focus:ring-blue-600/15 focus:border-blue-500 outline-none transition-all cursor-pointer"
                 >
                   <option value="Todos">Todos os Semestres</option>
                   <option value="1º Semestre">1º Semestre</option>
@@ -3147,9 +3227,11 @@ export function Classes() {
               </div>
 
               {/* Row 3: Status & Ordenação */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5 items-end">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Status:</label>
+                  <label className="h-4 flex items-center text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none">
+                    Status
+                  </label>
                   <select
                     value={statusFilter}
                     onChange={(e) => {
@@ -3164,7 +3246,7 @@ export function Classes() {
                       }
                     }}
                     title="Filtrar turmas por status operacional"
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer"
+                    className="w-full h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 focus:ring-2 focus:ring-blue-600/15 focus:border-blue-500 outline-none transition-all cursor-pointer"
                   >
                     <option value="Todos">Todos os Status</option>
                     <option value="Ativo">Apenas Ativos</option>
@@ -3174,12 +3256,14 @@ export function Classes() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Ordenar por:</label>
+                  <label className="h-4 flex items-center text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none">
+                    Ordenar por
+                  </label>
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as any)}
                     title="Escolher critério de ordenação da lista de turmas"
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none cursor-pointer"
+                    className="w-full h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 focus:ring-2 focus:ring-blue-600/15 focus:border-blue-500 outline-none transition-all cursor-pointer"
                   >
                     <option value="name_year">Nome e Ano (Recente)</option>
                     <option value="name">Nome (A-Z)</option>
@@ -3191,16 +3275,16 @@ export function Classes() {
 
               {/* Row 4: Unidade / Polo (visível quando há múltiplas unidades) */}
               {hasMultipleUnits && (
-                <div className="space-y-1 pt-1">
-                  <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                    <Building2 size={11} className="text-blue-600" />
-                    Unidade / Polo de Funcionamento:
+                <div className="space-y-1">
+                  <label className="h-4 flex items-center gap-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider leading-none">
+                    <Building2 size={11} className="text-blue-600 shrink-0" />
+                    <span>Unidade / Polo de Funcionamento</span>
                   </label>
                   <select
                     value={selectedUnitFilter}
                     onChange={(e) => setSelectedUnitFilter(e.target.value)}
                     title="Filtrar turmas por unidade ou polo educacional"
-                    className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-800 focus:ring-1 focus:ring-slate-500/10 focus:border-slate-400 outline-none transition-all cursor-pointer"
+                    className="w-full h-8 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-semibold text-slate-800 focus:ring-2 focus:ring-blue-600/15 focus:border-blue-500 outline-none transition-all cursor-pointer"
                   >
                     <option value="Todos">Todas as Unidades (Geral)</option>
                     {activeUnits.map(u => (
@@ -4404,16 +4488,24 @@ export function Classes() {
             </div>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-400 space-y-4 p-8">
-            <div className="w-20 h-20 bg-slate-50 border border-slate-200/60 rounded-lg flex items-center justify-center text-slate-300">
-              <School size={40} />
-            </div>
-            <div className="text-center space-y-1">
-              <p className="text-sm font-bold text-slate-600 uppercase tracking-wider">Nenhuma Turma Selecionada</p>
-              <p className="text-xs text-slate-400 font-medium max-w-sm">
-                Selecione uma turma na lista ao lado para visualizar os detalhes, alunos matriculados, disciplinas e diário acadêmico.
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8 sm:p-12 space-y-5">
+            <div className="space-y-2">
+              <div className="w-16 h-16 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-center text-slate-400 mx-auto">
+                <School size={32} />
+              </div>
+              <div className="flex items-center justify-center gap-2 pt-1">
+                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Turmas</h2>
+                <span className="text-xs font-mono font-semibold tabular-nums text-slate-500">
+                  {filteredClasses.length}
+                </span>
+              </div>
+              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.18em]">
+                Catálogo e Gestão de Grupos
               </p>
             </div>
+            <p className="text-xs text-slate-500 max-w-md leading-relaxed">
+              Selecione uma turma na lista ao lado para visualizar os detalhes, alunos matriculados, grade de professores, histórico acadêmico e diários.
+            </p>
           </div>
         )}
       </div>
@@ -4598,13 +4690,13 @@ export function Classes() {
                   <RefreshCw size={20} />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900 uppercase tracking-tight">Importar / Promover Turma para Novo Ciclo</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Trânsito seguro de alunos entre anos e períodos letivos</p>
+                  <h3 className="text-lg font-semibold text-slate-900 tracking-tight">Habilitação e Encerramento de Turmas</h3>
+                  <p className="text-xs text-slate-500">Promova turmas ativas ou encerradas para o próximo ano letivo ou encerre ciclos concluídos</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowImportModal(false)}
-                title="Fechar modal de importação e promoção de turma"
+                title="Fechar Habilitação e Encerramento de Turmas"
                 className="p-2 text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
               >
                 <X size={20} />
@@ -4616,9 +4708,9 @@ export function Classes() {
               {/* Left Column: Form Settings */}
               <div className={cn("space-y-5", !importMigrateStudents ? "lg:col-span-6" : "")}>
                 {/* Step 1: Select Source Class */}
-                <div className="space-y-2 bg-slate-50 p-4 border border-slate-200">
+                <div className="space-y-2 bg-slate-50 p-4 rounded-xl border border-slate-200">
                   <label className="block text-[10px] font-bold text-slate-700 uppercase tracking-wider">
-                    1. Selecione a Turma de Origem *
+                    1. Turma de origem (Ativas e Encerradas) *
                   </label>
                   <select
                     value={importSourceClassId}
@@ -4628,15 +4720,17 @@ export function Classes() {
                       const srcCls = classes.find(c => c.id === srcId);
                       if (srcCls) setupImportModalDefaults(srcCls);
                     }}
-                    title="Selecionar a turma de origem cujos alunos serão promovidos"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-bold text-slate-800 uppercase focus:ring-2 focus:ring-blue-500/20 outline-none cursor-pointer"
+                    title="Selecionar a turma de origem (ativa ou encerrada)"
+                    className="w-full h-10 px-3 bg-white border border-slate-300 rounded-lg font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500/20 outline-none cursor-pointer"
                   >
-                    <option value="">-- SELECIONE A TURMA DE ORIGEM --</option>
-                    {classes.map((c, cIdx) => (
-                      <option key={`imp-c-${c.id || c.code || cIdx}-${cIdx}`} value={c.id}>
-                        [{c.code}] {c.name} (Ano {getClassStartYear(c)} - {c.year || 'Sem Ano'})
-                      </option>
-                    ))}
+                    <option value="">-- Selecione a turma de origem --</option>
+                    {[...classes]
+                      .sort((a, b) => getClassStartYear(b) - getClassStartYear(a))
+                      .map((c, cIdx) => (
+                        <option key={`imp-c-${c.id || c.code || cIdx}-${cIdx}`} value={c.id}>
+                          [{c.code}] {c.name} · Ano {getClassStartYear(c)} · {c.year || 'Sem série'} · {normalizeClassStatus(c.status)}
+                        </option>
+                      ))}
                   </select>
 
                   {sourceStudentsCount > 0 && (
@@ -4786,10 +4880,10 @@ export function Classes() {
                 {/* Step 3: Options */}
                 <div className="space-y-3 pt-2 border-t border-slate-100">
                   <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                    3. Opções de Importação e Promoção de Alunos
+                    3. Opções de Habilitação, Alunos e Encerramento
                   </h4>
 
-                  <label className="flex items-start gap-2.5 cursor-pointer bg-slate-50 p-3 border border-slate-200 hover:bg-slate-100/80 transition-colors" title="Alternar entre promover todos os alunos ou selecionar manualmente">
+                  <label className="flex items-start gap-2.5 cursor-pointer bg-slate-50 p-3 rounded-lg border border-slate-200 hover:bg-slate-100/80 transition-colors" title="Alternar entre habilitar todos os alunos ou selecionar manualmente">
                     <input
                       type="checkbox"
                       checked={importMigrateStudents}
@@ -4802,36 +4896,56 @@ export function Classes() {
                           setSelectedStudentIds([]);
                         }
                       }}
-                      title="Promover automaticamente todos os alunos ativos da turma de origem"
-                      className="w-4 h-4 text-blue-800 rounded-lg focus:ring-0 cursor-pointer mt-0.5"
+                      title="Matricular automaticamente todos os alunos da turma de origem"
+                      className="w-4 h-4 text-blue-800 rounded focus:ring-0 cursor-pointer mt-0.5"
                     />
                     <div>
-                      <span className="font-bold text-slate-800 text-xs block">
-                        Matricular automaticamente TODOS os {sourceStudentsCount} aluno(s) ativos na nova turma
+                      <span className="font-semibold text-slate-800 text-xs block">
+                        Matricular automaticamente todos os {sourceStudentsCount} aluno(s) na nova turma
                       </span>
-                      <span className="text-[10px] text-slate-500 font-medium block pt-0.5">
+                      <span className="text-[11px] text-slate-500 block pt-0.5">
                         {importMigrateStudents 
                           ? 'Todos os alunos da turma de origem serão matriculados em bloco.'
-                          : 'Desmarcado: selecione individualmente na listagem ao lado quais alunos deseja promover.'
+                          : 'Desmarcado: selecione individualmente na listagem ao lado quais alunos deseja habilitar.'
                         }
                       </span>
                     </div>
                   </label>
 
+                  {(() => {
+                    const srcCls = classes.find(c => c.id === importSourceClassId);
+                    if (!srcCls || normalizeClassStatus(srcCls.status) === 'Encerrada') return null;
+                    return (
+                      <label className="flex items-start gap-2.5 cursor-pointer bg-amber-50/50 p-3 rounded-lg border border-amber-200 hover:bg-amber-50 transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={importCloseSourceClass}
+                          onChange={(e) => setImportCloseSourceClass(e.target.checked)}
+                          className="w-4 h-4 text-amber-700 rounded focus:ring-0 cursor-pointer mt-0.5"
+                        />
+                        <div>
+                          <span className="font-semibold text-slate-800 text-xs block">
+                            Encerrar a turma anterior após habilitar {importTargetAcademicYear}
+                          </span>
+                          <span className="text-[11px] text-slate-600 block pt-0.5">
+                            Grava o histórico da turma <strong>{srcCls.name}</strong> e altera sua situação para <strong>Encerrada</strong>.
+                          </span>
+                        </div>
+                      </label>
+                    );
+                  })()}
+
                   {/* Preservation Guarantee Banner */}
-                  <div className="bg-emerald-50/90 border border-emerald-300 p-3.5 space-y-1.5 text-emerald-950">
-                    <div className="flex items-center gap-2 font-bold text-xs text-emerald-900">
-                      <CheckCircle2 size={16} className="text-emerald-700 shrink-0" />
-                      <span className="uppercase tracking-wide">Garantia de Preservação Integral da Turma de Origem</span>
+                  <div className="bg-emerald-50/80 border border-emerald-200 rounded-lg p-3.5 space-y-1 text-emerald-950">
+                    <div className="flex items-center gap-2 font-semibold text-xs text-emerald-900">
+                      <CheckCircle2 size={15} className="text-emerald-700 shrink-0" />
+                      <span>Histórico acadêmico preservado</span>
                     </div>
-                    <p className="text-[11px] leading-relaxed text-emerald-950 font-medium">
-                      A turma de origem <strong>{classes.find(c => c.id === importSourceClassId)?.name || 'selecionada'}</strong> (Ano Letivo {classes.find(c => c.id === importSourceClassId) ? getClassStartYear(classes.find(c => c.id === importSourceClassId)) : '---'}) <strong>NÃO</strong> será modificada, nem encerrada e nem excluída. Ela permanecerá 100% ativa e intacta no seu ano letivo.
+                    <p className="text-[11px] leading-relaxed text-emerald-900">
+                      {importCloseSourceClass
+                        ? `A turma de origem "${classes.find(c => c.id === importSourceClassId)?.name || 'selecionada'}" será encerrada com snapshot completo no histórico, mantendo notas, frequências e avaliações intactas.`
+                        : `A turma de origem "${classes.find(c => c.id === importSourceClassId)?.name || 'selecionada'}" permanecerá intacta e preservada no seu ano letivo (${classes.find(c => c.id === importSourceClassId) ? getClassStartYear(classes.find(c => c.id === importSourceClassId)) : '---'}).`}
                     </p>
-                    <div className="flex flex-wrap gap-3 pt-1 text-[10px] font-bold text-emerald-800 border-t border-emerald-200/80">
-                      <span className="flex items-center gap-1">✓ Turma de Origem Intacta</span>
-                      <span className="flex items-center gap-1">✓ Nova Turma Criada no Ano {importTargetAcademicYear}</span>
-                      <span className="flex items-center gap-1">✓ Histórico Preservado</span>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -4989,12 +5103,12 @@ export function Classes() {
                 {isImporting ? (
                   <>
                     <Loader2 size={15} className="animate-spin" />
-                    <span>Importando ({importProgress}%)...</span>
+                    <span>Habilitando ({importProgress}%)...</span>
                   </>
                 ) : (
                   <>
                     <RefreshCw size={15} />
-                    <span>Confirmar Importação</span>
+                    <span>Confirmar Habilitação</span>
                   </>
                 )}
               </button>
