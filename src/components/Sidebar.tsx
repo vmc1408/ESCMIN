@@ -112,7 +112,7 @@ const navItems = [
           { icon: FileText, label: 'Grade Acadêmica', path: '/calendar?view=management', tooltip: 'Acompanhar o cronograma de aulas e progresso por turma' },
           { icon: SettingsIcon, label: 'Parâmetros', path: '/calendar?view=parameters', tooltip: 'Definir dias semanais, turmas vinculadas e períodos semestrais por unidade' },
           { icon: CalendarDays, label: 'Calendário Anual', path: '/calendar?view=annual', tooltip: 'Planejamento anual, recessos, feriados, ajustes pontuais e homologação' },
-          { icon: Sparkles, label: 'Habilitação', path: '/calendar?view=habilitation', tooltip: 'Habilitação e encerramento de turmas para novos anos letivos' },
+          { icon: Sparkles, label: 'Habilitação e Encerramento de Turmas', path: '/calendar?view=habilitation', tooltip: 'Habilitação e encerramento de turmas para novos anos letivos' },
         ]
       },
       {

@@ -5777,16 +5777,17 @@ export function AcademicCalendar() {
             }
           }}
           classes={classes}
+          courses={courses}
           subjects={subjects}
           onUpdated={() => {
             fetchData();
           }}
-          onPromoteClass={(cls, year) => {
+          onOpenClass={(cls, year) => {
             setShowHabilitation(false);
             navigate('/classes', {
               state: {
-                openHabilitationForClassId: cls.id,
-                targetAcademicYear: year
+                openClassId: cls.id,
+                academicYearFilter: year
               }
             });
           }}

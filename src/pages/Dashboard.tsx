@@ -89,7 +89,6 @@ import { supabase, isDbConnected, isSupabaseConfigured, lastLatency, testConnect
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, normalizeClass, normalizeSubject, getClassSubjects, getSubjectClassDetails, formatCurrency, filterStudentsForClass, isStudentActive, isEnrollmentActive, parseSafeDateOrNull, getTodayLocalYYYYMMDD } from '../lib/utils';
 import { PageHeader } from '../components/PageHeader';
-import { HabilitationModal } from '../components/HabilitationModal';
 import { Student, Class, Subject, Teacher, Contribution } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useUnits } from '../contexts/UnitContext';
@@ -680,8 +679,7 @@ export function Dashboard() {
     return {};
   });
 
-  const [showHabilitationModal, setShowHabilitationModal] = useState(false);
-  const [targetHabilitationYear, setTargetHabilitationYear] = useState(() => String(new Date().getFullYear() + 1));
+
 
   const toggleClassHabilitation = useCallback((targetYear: string, classId: string) => {
     setHabilitatedMap(prev => {
@@ -1001,50 +999,7 @@ export function Dashboard() {
     });
   }, [scopedClasses, scopedStudents, enrollments, selectedAcademicYear, isClassActiveInAcademicYear, selectedUnitId]);
 
-  // Eligible active cohorts from past/current years (<= 2026) that can be habilitated for a future cycle (e.g. 2027)
-  const eligibleCohortsForHabilitation = useMemo(() => {
-    const targetYrNum = parseInt(targetHabilitationYear, 10);
-    if (isNaN(targetYrNum)) return [];
 
-    const isClassActive = (c: any) => !c.status || c.status === 'Ativo' || String(c.status).toLowerCase() === 'ativo';
-
-    return scopedClasses
-      .filter(c => {
-        if (c.unallocated) return false;
-        const startYr = getClassStartYear(c);
-        return startYr <= currentYearNum && isClassActive(c);
-      })
-      .map(c => {
-        const startYr = getClassStartYear(c);
-        const yearDiff = targetYrNum - startYr;
-        // Regra: Não existe 5º ano. Se atingir este patamar (yearDiff >= 4), o ano acadêmico projetado é Curso Extra.
-        const projectedLevel = 
-          yearDiff <= 0 ? '1º Ano' :
-          yearDiff === 1 ? '2º Ano' :
-          yearDiff === 2 ? '3º Ano' :
-          yearDiff === 3 ? '4º Ano' :
-          'Curso Extra';
-        
-        const isHabilitated = 
-          (habilitatedMap[targetHabilitationYear] || []).includes(c.id) ||
-          Boolean(
-            (c.observations && (c.observations.includes(`habilitada_${targetYrNum}`) || c.observations.includes(`enabled_for_${targetYrNum}`))) ||
-            (Array.isArray(c.enabled_years) && c.enabled_years.includes(String(targetYrNum)))
-          );
-
-        // Calculate student count for this class (considering active students)
-        const count = filterStudentsForClass(scopedStudents, c.id, enrollments, true).length;
-
-        return {
-          ...c,
-          startYr,
-          projectedLevel,
-          isHabilitated,
-          activeStudentsCount: count
-        };
-      })
-      .sort((a, b) => b.startYr - a.startYr);
-  }, [scopedClasses, scopedStudents, targetHabilitationYear, habilitatedMap, getClassStartYear, selectedUnitId]);
 
   const [isDeactivating, setIsDeactivating] = useState(false);
 
@@ -1840,24 +1795,7 @@ export function Dashboard() {
 
           {/* Barra de Controles Unificada, Moderna e sem Bordas Marcantes */}
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto max-w-full">
-            {/* Atalho de Habilitações quando o banner foi dispensado temporariamente */}
-            {selectedAcademicYear !== 'Todos' && 
-             selectedAcademicYear !== 'ATUAL' && 
-             parseInt(selectedAcademicYear, 10) > currentYearNum && 
-             dismissedNoticeYears.includes(selectedAcademicYear) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setTargetHabilitationYear(selectedAcademicYear);
-                  setShowHabilitationModal(true);
-                }}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100/80 border border-amber-200/80 transition-all cursor-pointer select-none shadow-2xs"
-                title={`Gerenciar Habilitações de Turmas para ${selectedAcademicYear}`}
-              >
-                <Sparkles size={13} className="text-amber-600" />
-                <span className="hidden sm:inline">Habilitações {selectedAcademicYear}</span>
-              </button>
-            )}
+
 
             <div className="inline-flex flex-wrap sm:flex-nowrap items-center p-1 bg-slate-100/80 rounded-xl max-w-full">
               {/* Seletor de Modo: Gráficos vs Cards */}
@@ -2158,23 +2096,11 @@ export function Dashboard() {
                         </span>
                       </div>
                       <p className="text-[11px] text-amber-800/90 leading-relaxed mt-1">
-                        No momento vigente ({currentAcademicYear}), turmas de ciclos anteriores não constam automaticamente até serem expressamente habilitadas para o ciclo de {selectedAcademicYear}.
+                        No momento vigente ({currentAcademicYear}), turmas de ciclos anteriores não constam automaticamente até serem habilitadas em <strong>Cronograma › Habilitação e Encerramento de Turmas</strong>.
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTargetHabilitationYear(selectedAcademicYear);
-                        setShowHabilitationModal(true);
-                      }}
-                      title={`Abrir modal para habilitar turmas em ${selectedAcademicYear}`}
-                      className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider shrink-0 transition-all cursor-pointer shadow-2xs hover:shadow-xs flex items-center justify-center gap-1.5"
-                    >
-                      <Sparkles size={13} />
-                      <span>Habilitações {selectedAcademicYear}</span>
-                    </button>
                     <button
                       type="button"
                       onClick={() => handleDismissNotice(selectedAcademicYear)}
@@ -2720,20 +2646,7 @@ export function Dashboard() {
                           : `Nenhuma turma cadastrada para o ano letivo de ${selectedAcademicYear}.`}
                   </p>
                   
-                  {selectedAcademicYear !== 'Todos' && parseInt(selectedAcademicYear, 10) > currentYearNum && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTargetHabilitationYear(selectedAcademicYear);
-                        setShowHabilitationModal(true);
-                      }}
-                      title={`Abrir habilitação de turmas para o ano letivo de ${selectedAcademicYear}`}
-                      className="flex items-center gap-2 px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold uppercase tracking-wider rounded transition-all cursor-pointer shadow-xs"
-                    >
-                      <Sparkles size={14} />
-                      <span>Habilitar Coortes para {selectedAcademicYear}</span>
-                    </button>
-                  )}
+
 
                   {selectedAcademicYear !== 'Todos' && (
                     <button
@@ -2751,28 +2664,7 @@ export function Dashboard() {
         )}
         </motion.div>
 
-      {/* Modal de Habilitação e Encerramento de Turmas */}
-      <HabilitationModal
-        isOpen={showHabilitationModal}
-        onClose={() => setShowHabilitationModal(false)}
-        initialTargetYear={targetHabilitationYear}
-        classes={classes}
-        students={students}
-        subjects={subjects}
-        teachers={teachers}
-        onUpdated={() => {
-          fetchStats();
-        }}
-        onPromoteClass={(cls, year) => {
-          setShowHabilitationModal(false);
-          navigate('/classes', {
-            state: {
-              openHabilitationForClassId: cls.id,
-              targetAcademicYear: year
-            }
-          });
-        }}
-      />
+
 
       {/* Students Modal */}
       {showStudentsModal && (

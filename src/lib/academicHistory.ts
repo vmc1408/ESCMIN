@@ -168,11 +168,14 @@ export async function recordClassHistorySnapshot(params: {
       recorded_at: new Date().toISOString()
     };
 
+    const todayIso = getTodayIso();
     const eventPayload: any = {
       title: `${CLASS_HISTORY_PREFIX}:${cls.id}:${academicYear}`,
-      date: getTodayIso(),
+      start_date: todayIso,
+      end_date: todayIso,
       type: 'event',
-      description: JSON.stringify(payload)
+      description: JSON.stringify(payload),
+      created_at: new Date().toISOString()
     };
     if (cls.id) eventPayload.class_id = cls.id;
     if (cls.unit_id) eventPayload.unit_id = cls.unit_id;
@@ -218,11 +221,14 @@ export async function recordTeacherChangeSnapshot(params: {
       recorded_at: new Date().toISOString()
     };
 
+    const todayIso = getTodayIso();
     const eventPayload: any = {
       title: `${TEACHER_HISTORY_PREFIX}:${subject.id}:${yr}`,
-      date: getTodayIso(),
+      start_date: todayIso,
+      end_date: todayIso,
       type: 'event',
-      description: JSON.stringify(payload)
+      description: JSON.stringify(payload),
+      created_at: new Date().toISOString()
     };
     if (subject.unit_id) eventPayload.unit_id = subject.unit_id;
 
